@@ -8465,6 +8465,7 @@
         shapeRollLow: 1.7,     // swing audit S7.3: ...and the ground part (the release) grows to this many times as much
         trajLoftDeg: 3,         // degrees of loft per spin level: W takes it off (forward spin, lower), S adds it (backspin, higher)
         lowWoodLoft: 16, lowWoodDeg: 1.5,   // ...but a club under 16° of loft is only lowered 1.5° a level (swing audit S7.2)
+        lowMinDynLoft: 9.3,     // ...and no lowering takes a club below this delivered loft: the stinger the 3 wood and hybrids hit (heightLoftFloor)
         // Deceleration only counts when the club is clearly quitting on the shot, and the penalty scales with how badly.
         decelRatio: 0.70, decelSpan: 0.35, decelSpeedMult: 0.94, decelStrikeMm: 4,
         axisK: 0.7, axisGainMin: 1.0, axisGainMax: 2.5, axisMax: 65,   // AUDIT 7
@@ -8622,8 +8623,11 @@
       // Turns a recorded mouse stroke into swing numbers.
       // S = [{t (ms), x, y}] in raw mouse counts (x<0 = backswing, y>0 = screen-down); iTop = index of the top of the
       // backswing; iImp = index of the sample where x crosses 0.
-      // the most loft a full swing can take off this club (deg, negative): its spin floor, from 1 (none) to 0.5 (9°)
-      const heightLoftFloor = (club) => -9 * (1 - club.floor) / 0.5;
+      // the most loft a full swing can take off this club (deg, negative): its spin floor, from 1 (none) to 0.5 (9°), and never
+      // below TUNE.lowMinDynLoft of delivered loft (user request, 2026-12-01: a blade or base 4 iron's Low 2 took off the
+      // full 6°, launched at 5.9° and peaked at 10 yds, a knuckleball that went less far into the wind than its Low 1; now
+      // it is a stinger like the hybrids' and the 3 wood's, about 7.4° and 17 yds)
+      const heightLoftFloor = (club) => Math.max(-9 * (1 - club.floor) / 0.5, Math.min(0, TUNE.lowMinDynLoft - club.dynLoft));
       // the loft a height level (W/S ladder + ball position, in levels) changes on this club, after its floor
       const heightLoft = (club, levels) => Math.max(heightLoftFloor(club), levels * (levels < 0 && club.loft < TUNE.lowWoodLoft ? TUNE.lowWoodDeg : TUNE.trajLoftDeg));
 
@@ -9867,6 +9871,7 @@
       // CHIPPING: the ground around the green (draped on the same height field, coloured by what grows there), and the
       // dashed flat-rollout preview running on from the landing marker
       const chipGround = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      const chipBowls = new THREE.Group();          // the bunkers drawn smooth over the chip ground (buildChipGround)
       // (user request, 2026-11-20: the rollout was 1-px dashed lines, hard to see from the chipping camera; it is now a dashed
       // amber ribbon with a dark edge, and a ring where the read expects the ball to stop)
       const PREV_SEGS = 60;
@@ -9886,7 +9891,7 @@
         h.rotation.x = r.rotation.x = -Math.PI / 2; r.position.y = 0.002;
         rollEnd.add(h, r);
       }
-      puttG.add(greenMesh, tintMesh, bankMesh, chipGround, gridLines, gridMajor, contourUp, contourDown, beads, cup, cupRim, pinPole, pinFlag, markerG, aimLine, rollTrail, rollPrevBack, rollPrev, rollEnd);
+      puttG.add(greenMesh, tintMesh, bankMesh, chipGround, chipBowls, gridLines, gridMajor, contourUp, contourDown, beads, cup, cupRim, pinPole, pinFlag, markerG, aimLine, rollTrail, rollPrevBack, rollPrev, rollEnd);
 
       function buildGreen() {
         const d = green.distFt * FT, e = green.surface.outline, segs = 72;
@@ -9950,7 +9955,7 @@
 
         // fringe, then a bank falling away to the range floor (which sits 3 m lower in putting mode). Chipping draws the
         // real ground around the green instead.
-        bankMesh.visible = !green.chip; chipGround.visible = !!green.chip;
+        bankMesh.visible = !green.chip; chipGround.visible = chipBowls.visible = !!green.chip;
         if (green.chip) buildChipGround();
         const rm = (e.rx + e.rz) / 2;
         const edgeH = (a) => { const p = outlinePt(1, a); return green.h(p.x, p.z); };
@@ -11838,7 +11843,13 @@
       // course (or the range) without a step
       function buildChipGround() {
         const b = green.bounds, step = 0.5, fade = 26;          // (0.5 m, was 0.8: fine enough for a bunker's face)
-        const ix0 = Math.min(b.xMin, -8) - 12, ix1 = Math.max(b.xMax, 8) + 12, iz0 = Math.min(b.zMin, -4) - 12, iz1 = Math.max(b.zMax, 10) + 12;
+        let ix0 = Math.min(b.xMin, -8) - 12, ix1 = Math.max(b.xMax, 8) + 12, iz0 = Math.min(b.zMin, -4) - 12, iz1 = Math.max(b.zMax, 10) + 12;
+        // (user report, 2026-12-01: bunkers looked sunken / distorted when chipping) A bunker that reached past that box sat in
+        // the fade, half painted as rough and pulled down toward chipBase. The box now takes in every bunker within 20 m of
+        // it whole, with 3 m to spare round its lip.
+        const dipsHere = hp.on && hole.dips && green.fromSurface ? hole.dips.map((d) => ({ d, c: green.fromSurface(d.x, d.z), R: Math.max(d.rx, d.rz) * d.qOut + 3 }))
+          .filter(({ c, R }) => c.x + R > ix0 - 20 && c.x - R < ix1 + 20 && c.z + R > iz0 - 20 && c.z - R < iz1 + 20) : [];
+        for (const { c, R } of dipsHere) { ix0 = Math.min(ix0, c.x - R); ix1 = Math.max(ix1, c.x + R); iz0 = Math.min(iz0, c.z - R); iz1 = Math.max(iz1, c.z + R); }
         let hMin = 0;
         for (let x = ix0; x <= ix1; x += 3) for (let z = iz0; z <= iz1; z += 3) hMin = Math.min(hMin, green.h(x, z));
         chipBase = hMin - 0.35;
@@ -11864,6 +11875,38 @@
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
         geo.setIndex(idx); geo.computeVertexNormals();
         chipGround.geometry = geo;
+        buildChipBowls(dipsHere);
+      }
+      // The bunkers, drawn smooth over the chip ground (user report, 2026-12-01). On the ground's 0.5 m square grid a steep
+      // face came out saw-toothed and the sand's edge stepped; this is the full-swing bowl's own ring geometry (bowlMeshes:
+      // rings from the floor to the crest, then the lip's bank), at the chip ground's own heights, a hair above it.
+      function buildChipBowls(dipsHere) {
+        for (const m of chipBowls.children) { m.geometry.dispose(); m.material.dispose(); }
+        chipBowls.clear();
+        const NS = 72, c = new THREE.Color();
+        for (const { d } of dipsHere) {
+          const qs = [];
+          for (let i = 0; i <= 30; i++) qs.push(i / 30);
+          for (let i = 1; i <= 8; i++) qs.push(1 + (d.qOut - 1) * i / 8);
+          const pos = [], col = [], idx = [], cr = Math.cos(d.rot), sr = Math.sin(d.rot);
+          for (const q of qs) for (let j = 0; j < NS; j++) {
+            const a = j / NS * Math.PI * 2, u = Math.cos(a) * d.rx * q, v = Math.sin(a) * d.rz * q;
+            const X = d.x + u * cr - v * sr, Z = d.z - (u * sr + v * cr), p = green.fromSurface(X, Z), bh = bunkerH(X, Z);
+            pos.push(p.x, green.h(p.x, p.z) + 0.012, p.z);
+            const key = q < 0.999 ? 'bunker' : green.surfAt(p.x, p.z);
+            c.setHex(CHIP_COL[key] || CHIP_COL.light).multiplyScalar(key === 'bunker' && bh < 0 ? lerp(1, 0.72, clamp(-bh / 1.8, 0, 1)) : 1);
+            col.push(c.r, c.g, c.b);
+          }
+          for (let i = 0; i < qs.length - 1; i++) for (let j = 0; j < NS; j++) {
+            const a = i * NS + j, b = i * NS + (j + 1) % NS, a2 = a + NS, b2 = b + NS;
+            idx.push(a, a2, b, b, a2, b2);
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+          geo.setIndex(idx); geo.computeVertexNormals();
+          const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+          mesh.renderOrder = 1; chipBowls.add(mesh);
+        }
       }
 
       // ---- the landing read. A table of flat-ground stock chips (carry and total for each backswing) for this club, shot
