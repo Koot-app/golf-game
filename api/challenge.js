@@ -39,9 +39,9 @@ const { redis, readBody, sessionId, updateCareer, rateLimit } = require('./_redi
 const FORMATS = ['match', 'stroke', 'skins'];
 const HOLES = 9;
 // each hole's stroke index (1 = hardest), by circuit — the `si` in index.html's HOLES (the muni), HOLES_T2 (the club's
-// own course) and HOLES_T3 (the country club's own course), both since 2026-11-20
+// own course) and HOLES_T3 (the country club's own course), both since 2026-11-20, and HOLES_T4 (the Tour's, 2026-11-27)
 const SI_BASE = [5, 9, 4, 2, 7, 3, 6, 8, 1];
-const SI_BY_TIER = { 1: SI_BASE, 2: [7, 5, 3, 6, 1, 8, 2, 9, 4], 3: [3, 7, 5, 4, 6, 8, 1, 9, 2] };
+const SI_BY_TIER = { 1: SI_BASE, 2: [7, 5, 3, 6, 1, 8, 2, 9, 4], 3: [3, 7, 5, 4, 6, 8, 1, 9, 2], 4: [3, 5, 2, 6, 4, 1, 9, 7, 8] };
 const DAYS = 7 * 24 * 3600 * 1000;               // to play it, once accepted (and how long an unanswered one waits)
 const KEEP = 60 * 24 * 3600 * 1000;              // finished challenges drop off the list after this
 const MAX_ACTIVE = 12;                           // pending + open challenges a player can be in
@@ -336,7 +336,7 @@ function cleanCard(card) {
 //     card is marked, and both players see it on the shared card.
 // index.html HOLES (the muni), HOLES_T2 (the club) and HOLES_T3 (the country club)
 const PARS_BASE = [5, 3, 4, 4, 3, 5, 4, 3, 4];
-const PARS_BY_TIER = { 1: PARS_BASE, 2: [4, 5, 4, 4, 3, 4, 3, 5, 4], 3: [4, 4, 4, 5, 4, 3, 5, 3, 4] };
+const PARS_BY_TIER = { 1: PARS_BASE, 2: [4, 5, 4, 4, 3, 4, 3, 5, 4], 3: [4, 4, 4, 5, 4, 3, 5, 3, 4], 4: [4, 4, 4, 3, 5, 4, 3, 5, 4] };
 const parsOf = (tier) => PARS_BY_TIER[tier] || PARS_BASE;
 const parOf = (tier) => parsOf(tier).reduce((a, b) => a + b, 0);
 const holePossible = (h, i, tier) => h.strokes >= Math.max(1, parsOf(tier)[i] - 3);
@@ -455,7 +455,7 @@ module.exports = async (req, res) => {
       if (!to || to === me) return send(400, { error: 'Pick a friend to challenge' });
       if (!FORMATS.includes(format)) return send(400, { error: 'Unknown format' });
       if (!Number.isInteger(stake) || stake < 5 || stake > MAX_STAKE) return send(400, { error: 'Entries are $5 or more, in whole dollars' });
-      if (![1, 2, 3].includes(tier)) return send(400, { error: 'Unknown circuit' });
+      if (![1, 2, 3, 4].includes(tier)) return send(400, { error: 'Unknown circuit' });
       let hcp = 'auto';
       if (b.hcp === 'off') hcp = 'off';
       else if (b.hcp && typeof b.hcp === 'object') {
@@ -496,7 +496,7 @@ module.exports = async (req, res) => {
       if (to.length > INV_MAX - 1) return send(400, { error: `An invitational is ${INV_MAX} players at most` });
       if (!INV_FORMATS.includes(format)) return send(400, { error: 'An invitational is stroke play or skins' });
       if (!Number.isInteger(stake) || stake < 5 || stake > MAX_STAKE) return send(400, { error: 'Entries are $5 or more, in whole dollars' });
-      if (![1, 2, 3].includes(tier)) return send(400, { error: 'Unknown circuit' });
+      if (![1, 2, 3, 4].includes(tier)) return send(400, { error: 'Unknown circuit' });
       const cs = await Promise.all([me, ...to].map(getCareer)), cMe = cs[0];
       if (!cMe) return send(400, { error: 'Your career isn\'t on the server yet — open the clubhouse and try again' });
       const missing = to.filter((_, k) => !cs[k + 1]);

@@ -1,4 +1,4 @@
-// ARCADE (user request, 2026-11-20): the home screen's arcade side. Nine holes on any of the three courses, the same
+// ARCADE (user request, 2026-11-20): the home screen's arcade side. Nine holes on any of the four courses, the same
 // stats and clubs for everyone, a Top 10 for each course. Checks: the home screen (no 9-hole tile on the career side,
 // three courses on the arcade side); for each course a round played from the home screen (its holes, standard stats,
 // the arcade's forgiving bag, its conditions) that goes on ITS board and no other; and the plain holes back afterwards,
@@ -20,9 +20,9 @@
   out.push(`career side tiles: ${[...document.querySelectorAll('#hmMenu .hm-tiles button')].map((b) => b.querySelector('b').textContent.trim()).join(' | ')}`);
   out.push(`arcade side: ${[...document.querySelectorAll('#hmCourses button')].map((b) => `${b.querySelector('b').textContent} ${b.querySelector('em').firstChild.textContent} (${b.querySelector('i').textContent})${b.classList.contains('on') ? ' [picked]' : ''}`).join(' | ')}`);
   if (window.__shot) { document.querySelector('#hmCourses button[data-arc="3"]').click(); await sleep(900); return out.join('\n'); }
-  const before = [await board(1), await board(2), await board(3)];
+  const before = [await board(1), await board(2), await board(3), await board(4)];
   let bagRows = [];
-  for (const c of [1, 2, 3]) {
+  for (const c of [1, 2, 3, 4]) {
     if (!document.body.classList.contains('home-on')) { g.openHome(); await sleep(300); }
     document.querySelector(`#hmCourses button[data-arc="${c}"]`).click(); await sleep(500);
     const head = $('hmBoardH').textContent, btn = $('hmArcPlay').textContent;
@@ -45,7 +45,7 @@
     $('scClose').click(); await sleep(400);                // (the finished round's second button: back to the home screen)
     out.push(`   after "Back to the home screen": home screen open ${document.body.classList.contains('home-on')} · round on ${g.round.on} · on a hole ${g.hp.on}`);
   }
-  const after = [await board(1), await board(2), await board(3)];
+  const after = [await board(1), await board(2), await board(3), await board(4)];
   out.push('', `rounds on each course's board, before -> after: ${before.map((b, i) => `course ${i + 1}: ${b} -> ${after[i]}`).join(' · ')}`);
   out.push(`back on the range: pars ${g.HOLES.map((h) => h.par).join(',')} (the plain holes) · round on ${g.round.on}`);
   out.push('', 'THE ARCADE BAG at its stats (all 8) against the range\'s clubs at the standard 5 (stock full swing): loft · carry yds · sweet spot mm');

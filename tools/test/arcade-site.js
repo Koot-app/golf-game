@@ -28,8 +28,8 @@
   if (window.__shot) return out.join('\n');
   // the API: only the leaderboard
   out.push(`api: profile ${(await fetch('/api/profile', { method: 'POST' })).status} · challenge ${(await fetch('/api/challenge', { method: 'POST' })).status} · leaderboard ${(await fetch('/api/leaderboard?holes=9')).status}`);
-  const before = [await board(1), await board(2), await board(3)];
-  for (const c of [1, 2, 3]) {
+  const before = [await board(1), await board(2), await board(3), await board(4)];
+  for (const c of [1, 2, 3, 4]) {
     if (!document.body.classList.contains('home-on')) { g.openHome(); await sleep(300); }
     document.querySelector(`#hmCourses button[data-arc="${c}"]`).click(); await sleep(400);
     $('hmArcPlay').click(); await sleep(500);
@@ -48,7 +48,7 @@
     $('scClose').click(); await sleep(400);
     out.push(`   then: home open ${document.body.classList.contains('home-on')} · round on ${g.round.on}`);
   }
-  const after = [await board(1), await board(2), await board(3)];
+  const after = [await board(1), await board(2), await board(3), await board(4)];
   out.push('', `boards before -> after: ${before.map((b, i) => `course ${i + 1}: ${b} -> ${after[i]}`).join(' · ')}`);
   for (const h of ['range', 'chip', 'putt']) {
     if (!document.body.classList.contains('home-on')) { g.openHome(); await sleep(300); }

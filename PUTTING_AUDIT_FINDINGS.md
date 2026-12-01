@@ -9,10 +9,10 @@ note that the putting numbers rested on assumed strokes.
 and in what the putters' numbers do.
 
 - A jabbed stroke was better than a pure one (PT1, fixed 2026-11-20). The fix turned up PT11 (always
-  decelerating), fixed the same day. One piece is left: always jabbing still wins with a tight-window mallet and a
-  loose rhythm, and its cure waits on deciding what rhythm is pure.
+  decelerating), fixed the same day. On 2026-12-01 the user moved pure to a 2:1 golf rhythm and the tempo fault now
+  keeps growing past the window, so jabbing is the best way to play for no hand.
 - The tempo number depended on how long the stroke was, so a true pendulum read as a decel (PT2 and PT3, fixed
-  2026-11-20). Still open there: a golfer's 2:1 rhythm reads as a jab, by design.
+  2026-11-20). Since 2026-12-01 pure is a 2:1 golf rhythm (the user's decision), not a pendulum.
 - Of the four putter attributes, start line is worth about 1.3–1.6 putts per nine across the shop's range, pace feel
   about 0.5–0.8, and stability and sweet spot nothing measurable (PT4, PT5). So the putters are a ladder with the
   mallets on top, not a trade (PT6). PT4 and PT5 were fixed 2026-11-20: stability is now worth 0.6 to a loose
@@ -70,7 +70,7 @@ below will move; the function names won't.
 | PT8 | Medium | Feel / balance | ✅ Fixed for Dexterity (1 to 10 is worth 0.5 to 1.5); Perception left as it is. Dexterity changes nothing on the green; Perception is worth about 0.15 putts per nine | S, after a decision |
 | PT9 | Medium | Feel | ✅ Fixed (now about 14 and 38 ft). The automatic scale switches at 11 and 30 ft, long before the smaller scale runs out | S |
 | PT10 | Low | Shown | ✅ Fixed. Three screens name and scale the same four numbers differently | S |
-| PT11 | Medium | Feel / balance | ✅ Fixed for the decel; always jabbing still wins with a tight-window mallet and a loose rhythm (waits on PT2's open question). For a loose tempo, always decelerating beats trying for a pure stroke (found while fixing PT1) | S |
+| PT11 | Medium | Feel / balance | ✅ Fixed (the decel 2026-11-20; the jab 2026-12-01, with pure moved to a 2:1 rhythm). For a loose tempo, always decelerating beats trying for a pure stroke (found while fixing PT1) | S |
 
 ## The stroke
 
@@ -250,6 +250,7 @@ below will move; the function names won't.
   - **A golfer's 2:1 still reads as a full jab** (1.74), now at every length. Pure is "the same pace back and
     through" by design (P3). Moving it toward a golf rhythm is one constant, and a decision for the user. Logged
     putts from a real hand would show which rhythm people actually make with a mouse.
+    **✅ Done 2026-12-01 (user's decision):** pure is now a 2:1 golf rhythm. See "Pure is a golf rhythm" below.
   - **A false start** (back, forward a little, back again) reads as a jab: 2.3. It read 1.22 to 1.29 before, which
     was already quick of every window.
   - **Tap-ins** under 5% of a full stroke have little middle to time and read a little low (0.73 to 0.84; they
@@ -324,6 +325,72 @@ below will move; the function names won't.
 - **Fix (S):** measure the pause to the first sample that has come forward of the top (by the top hysteresis, or by
   2–3 counts), not to the next sample of any kind.
 
+### Pure is a golf rhythm, and the tempo fault keeps growing (user decision, 2026-12-01)
+- **What was left open:** pure tempo was "the same pace back and through" (design P3), so a golfer's natural 2:1
+  stroke read as a full jab (PT2), and jabbing every putt still beat trying for a pure stroke with a tight-window
+  mallet and a loose rhythm (PT11). The user chose to move pure toward a 2:1 golf rhythm and let the fault grow.
+- **Two changes**, measured with `tools/test/putt-fix11.js`:
+  - **Pure is a 2:1 rhythm.** `analyzePutt` divides the reading by `PUTT.tempoPure` (1.75, what a smooth stroke whose
+    backstroke takes twice the time from the top to the ball reads). The card's tempo, the putters' windows and
+    `debugSwing` all work in that unit, so 1.00× is still pure and nothing else had to change. The tips, the hints at
+    address and two tutorial slides now teach "back slowly, through about twice as fast".
+  - **The pace a fault costs keeps growing past the ramp**, at half the ramp's rate (`PUTT.tempoGrow` 0.5), up to 4
+    ramps out (`tempoFaultMax`). A quicker jab runs further and a deeper decel stops shorter, so no tempo past the
+    window is one steady, repeatable ball. The fault's scatter and twist stop at the end of the ramp, as before.
+    (Growing them too was tried first: a 20 ft stroke at 1.4× then ran anywhere from 20 to 51 ft, and shaky hands
+    lost up to 3 putts per nine trying to putt properly.)
+
+  What a true rhythm reads now, at every stroke length (four hand shapes: how the backstroke starts and stops, and
+  whether the putter is still speeding up at the ball):
+
+  | True rhythm (back time ÷ time from the top to the ball) | 1:1 | 1.5:1 | 2:1 | 2.5:1 | 3:1 |
+  |---|---|---|---|---|---|
+  | Tempo read | 0.43–0.59 | 0.64–0.88 | **0.86–1.18** | 1.07–1.47 | 1.29–1.76 |
+
+  A 1:1 stroke, which was pure until now, reads about 0.5: a full decel. `debugSwing` asked for 0.7 / 1.0 / 1.3
+  reads exactly that.
+
+  A 20 ft stroke by tempo, feet rolled (least to most), before → after:
+
+  | Tempo | 0.4 | 0.6 | 0.8 | 1.0 | 1.2 | 1.4 | 1.6 | 2.0 |
+  |---|---|---|---|---|---|---|---|---|
+  | OZ.1, before | 12.2–19.2 | 12.2–19.2 | 12.2–19.2 | 20.0 | 20.0–30.8 | 20.0–30.8 | 20.0–30.8 | 20.0–30.8 |
+  | OZ.1, after | 7.5–13.2 | 9.6–15.9 | 11.9–18.9 | 20.0 | 20.3–31.2 | 23.7–35.3 | 27.3–39.6 | 27.8–40.3 |
+  | Newport 2, after | 8.4–14.4 | 10.6–17.2 | 15.6–19.6 | 20.0 | 20.0–25.4 | 22.1–33.4 | 25.6–37.6 | 27.8–40.3 |
+
+  Putts per nine, before → after. Each hand aims at whatever is pure, with its own spread, so the move to 2:1 does
+  not show here: only the growing fault does. Jab and decel are a tempo of 1.6× and 0.55× pure, with the stroke
+  shortened or lengthened by what that fault does on average.
+
+  | Hand (tempo spread) | Putter | Pure attempt | Always jab | Always decel |
+  |---|---|---|---|---|
+  | Steady (0.06) | any | unchanged (10.59 to 11.13) | 13.8–14.0 → 13.7–14.0 | 14.8 → 15.0–15.1 |
+  | Average (0.12) | any | +0.01 to +0.07 | 14.2–14.9 → 14.4–15.2 | 14.9–15.4 → 15.5–15.9 |
+  | Loose (0.20) | Newport 2 | 16.31 → 16.55 | 16.87 → 17.76 | 17.17 → 18.10 |
+  | | Spider | 15.50 → **15.95** | **15.37** → 16.32 | 15.69 → 16.56 |
+  | | OZ.1 | 15.65 → 16.35 | **15.24** → **16.13** | 15.65 → 16.54 |
+  | Good line, shaky rhythm (0.20) | Newport 2 | 12.49 → 12.62 | 14.11 → 14.95 | 14.77 → 15.58 |
+  | | OZ.1 | 13.83 → 14.34 | 13.88 → 14.68 | 14.78 → 15.68 |
+  | Good line, very shaky rhythm (0.30) | Newport 2 | 13.51 → **14.22** | 14.47 → 15.74 | 14.73 → 16.14 |
+  | | OZ.1 | 14.62 → 15.98 | **14.23** → **15.37** | 14.78 → 16.29 |
+
+  **The best way for each hand to play**, over all five shop putters and the three ways of putting: steady,
+  PLD Anser putted properly (unchanged); average, the same; good line with a shaky rhythm, Newport 2 putted
+  properly (unchanged); very shaky rhythm, Newport 2 putted properly (unchanged). **Loose: before, "OZ.1, jab every
+  putt" (15.24); now "Spider, putted properly" (15.95).** Jabbing is now the best way to play for no hand.
+- **What it costs:** a shaky rhythm costs more than it did, because tempo past the window now costs pace instead of
+  stopping at a fixed fault: the loose hand 0.2 to 0.7 putts per nine, the very shaky one 0.7 to 1.4. The steady and
+  average hands are unchanged. It also widens the blades' edge for a shaky rhythm (very shaky: Newport 14.22, OZ.1
+  15.98), which is what the putters' trade says.
+- **What is left:** with the OZ.1 itself, a loose or very shaky rhythm still does a little better jabbing every putt
+  than trying for pure (16.13 against 16.35; 15.37 against 15.98). That hand's best putter is another one either
+  way. Closing it with the OZ.1 too would take the full growth rate, which costs shaky hands about twice as much.
+  A real player who learned the old 1:1 rhythm will now decelerate every putt until they slow their backstroke.
+- **Where:** `PUTT.tempoPure`, `tempoGrow`, `tempoFaultMax`; `analyzePutt`; `computePutt` (tempo); `debugSwing`
+  (putting); the putting tips, hints and tutorial slides putt-05 and putt-06 (their pictures were unchanged:
+  putt-05 shows only the swing guide, putt-06 a stroke read at 1.00×). Also: the tips' stroke diagram reads "back
+  slowly · through 2× faster", and the putting card's Tempo row explains 1.00× on hover.
+
 ### PT11 [Medium, feel / balance] For a loose tempo, always decelerating beats trying for a pure stroke
 - **✅ Fixed 2026-11-20.** A decel is no longer repeatable in pace: its 12% of lost speed is now give or take 10%
   (`PUTT.decelScatter`, scaled by how far below the window the tempo is, like its twist). A fully decelerated 20 ft
@@ -353,7 +420,11 @@ below will move; the function names won't.
   Bold is a strategy that beat the pure attempt. Decelerating every putt now beats it for no hand and no putter
   (the closest is the loose hand's OZ.1, level at 15.65 against 15.66). Ordinary play barely moved: at most 0.08.
 
-  **What is left: jabbing every putt still wins with a tight-window mallet and a loose rhythm.** OZ.1: 15.23 against
+  **✅ Closed 2026-12-01 by "Pure is a golf rhythm" above:** the fault's pace now keeps growing past the ramp, and
+  jabbing is the best way to play for no hand. It is still a little better than trying for pure with the OZ.1
+  itself, for a loose rhythm, but that hand does better again with the Spider putted properly.
+
+  **What was left: jabbing every putt still wins with a tight-window mallet and a loose rhythm.** OZ.1: 15.23 against
   15.66 for the loose hand and 14.23 against 14.62 for the very shaky one; Spider: 15.37 against 15.50. That hand is
   outside the OZ.1's ±0.03 window on nearly every stroke, so its "pure" attempts are a random mix of full faults
   both ways, and one steady fault is easier to allow for.
@@ -932,6 +1003,7 @@ real spread for direction, length, miss and tempo. PT2 and PT6 would be worth re
 - **Putting precision follows the calibration.** The gate and the miss are shares of the calibrated full swing
   (800 counts by default). A small calibrated swing makes every putt coarser: at the default, one count sideways at
   the top of a 5% stroke is 0.57° of start line with the blade.
-- **Real putting rhythm is about 2:1.** The game's pure is 1:1 by design. See the last option under PT2.
+- **Real putting rhythm is about 2:1.** The game's pure was 1:1 by design; since 2026-12-01 it is 2:1 (see "Pure is
+  a golf rhythm").
 - **Not audited:** the green-reading display, the aim preview, opponents' putting, and putting on contoured greens
   in the Monte Carlo.

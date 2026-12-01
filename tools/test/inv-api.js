@@ -10,7 +10,7 @@
   const tag = Date.now() % 1e7;
   // handicap rounds: gross over par 35 at the muni -> handicaps about 2, 6, 10, 14
   const rounds = (over) => [0, 1, 2].map((k) => ({ gross: 35 + over, par: 35, tier: 1, date: Date.now() - k * 1000 }));
-  const mk = async (n, over) => { const r = await post(null, 'signup', { name: n, password: 'testpass1', career: { v: 1, name: n, stats: { power: 2, dex: 2, composure: 2, perception: 2 }, cash: 1000, rep: 0, tier: 1, tierMax: 1, history: [], rounds: rounds(over) } }, '/api/profile'); return { name: n, id: n.toLowerCase(), token: r.token }; };
+  const mk = async (n, over, t = 1) => { const r = await post(null, 'signup', { name: n, password: 'testpass1', career: { v: 1, name: n, stats: { power: 2, dex: 2, composure: 2, perception: 2 }, cash: 1000, rep: 0, tier: t, tierMax: t, history: [], rounds: rounds(over) } }, '/api/profile'); return { name: n, id: n.toLowerCase(), token: r.token }; };
   const P = [await mk('Ho' + tag, 2), await mk('Aa' + tag, 6), await mk('Bb' + tag, 10), await mk('Cc' + tag, 14)];
   if (P.some((p) => !p.token)) return 'sign-ups refused (rate limit?)';
   const cash = async (p) => { const r = await post(p.token, 'load', {}, '/api/profile'); return r.career ? r.career.cash : NaN; };
@@ -97,5 +97,23 @@
   const rv = (cid, o) => ((rl.find((h) => h.ch === cid) || {}).vs || []).find((v) => v.id === ids[o]);
   say(rl.length === 3 && rv(sid, 'H').r === 'won' && rv(fid, 'A').r === 'lost' && rv(id, 'H').r === vsOf('B', id, 'H').r,
     `B's trophy room for a visitor: ${rl.length} invitational lines with records (skins vs H ${rv(sid, 'H') && rv(sid, 'H').r}, the forfeit vs A ${rv(fid, 'A') && rv(fid, 'A').r})`);
+  // ---- 7. the Tour's course (COURSE4_PLAN.md, 2026-11-27): closed to players without the circuit; two who have it play
+  // a stroke-play invitational on Blackwater's pars, and a career saved on tier 4 stays on tier 4
+  r = await post(H.token, 'invite', { to: [A.id], format: 'stroke', stake: 10, tier: 4, hcp: 'off' });
+  say(r.status === 400, `tier 4 with nobody on the Tour: refused "${r.error}"`);
+  const T1 = await mk('Tp' + tag, 2, 4), T2 = await mk('Tq' + tag, 6, 4);
+  if (!T1.token || !T2.token) return out.concat('sign-ups for the Tour refused (rate limit?)').join('\n');
+  const t4 = ((await post(T1.token, 'load', {}, '/api/profile')).career || {});
+  say(t4.tier === 4 && t4.tierMax === 4, `a career saved on the Tour stays there: tier ${t4.tier}, open to ${t4.tierMax}`);
+  r = await post(T1.token, 'invite', { to: [T2.id], format: 'stroke', stake: 20, tier: 4, hcp: 'off' });
+  const tid = r.challenge && r.challenge.id;
+  say(r.status === 200, `a tier 4 invitational between two Tour players: ${r.status} ${r.error || ''}`);
+  await post(T2.token, 'accept', { id: tid }); await post(T1.token, 'start', { id: tid });
+  const P4 = [4, 4, 4, 3, 5, 4, 3, 5, 4];
+  const play4 = async (p, over) => { for (let i = 0; i < 9; i++) await post(p.token, 'hole', { id: tid, i, strokes: P4[i] + over, putts: 2, pen: 0 }); return post(p.token, 'submit', { id: tid, card: P4.map((x) => ({ strokes: x + over, putts: 2, pen: 0 })) }); };
+  r = await post(T1.token, 'hole', { id: tid, i: 4, strokes: 1, putts: 0, pen: 0 });
+  say(r.status === 400, `a 1 on the 5th (a par 5 on Blackwater, a par 3 at the muni) is refused: "${r.error}"`);
+  await play4(T1, 0); r = await play4(T2, 1);
+  say(r.challenge && r.challenge.status === 'done' && /Tp/.test(r.challenge.result.line || ''), `settled on Blackwater's pars: "${r.challenge && r.challenge.result.line}"`);
   return out.join('\n');
 })()

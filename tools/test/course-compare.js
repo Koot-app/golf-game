@@ -1,5 +1,5 @@
-// The three career courses measured the same way, to check they get harder from tier 1 to tier 3 (user direction,
-// 2026-11-20: the third course is the most difficult). Per course: length, the fairway's width and the tree line in
+// The career courses measured the same way, to check they get harder from tier 1 to the last (user direction,
+// 2026-11-20: the third course was to be the most difficult; since 2026-11-27, COURSE4_PLAN.md, the fourth is). Per course: length, the fairway's width and the tree line in
 // the landing zone, the sand, the hazards, the greens (size, slope, speed), the wind and the out of bounds.
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/course-compare.js "0" compare
 (async () => {
@@ -7,7 +7,7 @@
   for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
   const g = window.__golf, YD = 0.9144, FT = 0.3048, out = [], rows = {};
   const avg = (a) => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length), f = (v, n = 0) => v.toFixed(n);
-  for (const t of [1, 2, 3]) {
+  for (const t of [1, 2, 3, 4]) {
     g.setCourse(t);
     const m = { yds: 0, par: 0, width: [], minWidth: [], treeLine: [], bunkers: 0, greenside: 0, depth: [], water: 0, fescue: 0, area: [], slope: [], steep: [], stimp: [], wind: [], ob: [], trees: [], narrowGreen: [] };
     for (let i = 0; i < g.HOLES.length; i++) {
@@ -32,8 +32,8 @@
     rows[t] = m;
   }
   g.setCourse(null);
-  const line = (label, fn) => out.push(`${label.padEnd(46)} ${[1, 2, 3].map((t) => String(fn(rows[t])).padStart(12)).join('')}`);
-  out.push(`${''.padEnd(46)} ${[1, 2, 3].map((t) => g.TIERS[t].course.replace(/ (Golf|Country) Club| Muni/, '').padStart(12)).join('')}`);
+  const line = (label, fn) => out.push(`${label.padEnd(46)} ${[1, 2, 3, 4].map((t) => String(fn(rows[t])).padStart(12)).join('')}`);
+  out.push(`${''.padEnd(46)} ${[1, 2, 3, 4].map((t) => g.TIERS[t].course.replace(/ (Golf|Country) Club| Muni| National/, '').padStart(12)).join('')}`);
   line('par', (m) => m.par);
   line('yards (along the fairways)', (m) => f(m.yds));
   line('fairway width in the landing zone (yds, avg)', (m) => f(avg(m.width), 1));

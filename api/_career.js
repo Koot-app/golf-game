@@ -7,7 +7,7 @@
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const tierOf = (v) => ([1, 2, 3].includes(v) ? v : 1);
+const tierOf = (v) => ([1, 2, 3, 4].includes(v) ? v : 1);          // (4: the Tour, COURSE4_PLAN.md)
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 // a short line of text with nothing that could be markup (for anything shown to other players; "&" stays, as in
 // "3 & 2": without "<" it can't start a tag, and the page escapes it anyway)
@@ -15,10 +15,10 @@ const plain = (s) => String(s ?? '').replace(/[<>"'`\\]/g, '').slice(0, 200);
 const strs = (a, n) => arr(a).filter((x) => typeof x === 'string').slice(-n);
 
 // the handicap rounds that are well formed: { gross, par, tier, date } with numbers
-const goodRounds = (c) => arr(c && c.rounds).filter((r) => obj(r) && Number.isFinite(r.gross) && Number.isFinite(r.par) && [1, 2, 3].includes(r.tier) && Number.isFinite(r.date));
+const goodRounds = (c) => arr(c && c.rounds).filter((r) => obj(r) && Number.isFinite(r.gross) && Number.isFinite(r.par) && [1, 2, 3, 4].includes(r.tier) && Number.isFinite(r.date));
 
 // a career's handicap (M2) — the same as handicapOf() in index.html: keep both alike
-const HCP = { rating: { 1: 0, 2: 1.5, 3: 3 }, recent: 10, best: 4, factor: 0.96, min: 3 };
+const HCP = { rating: { 1: 0, 2: 1.5, 3: 3, 4: 4.5 }, recent: 10, best: 4, factor: 0.96, min: 3 };
 function handicapOf(c) {
   const r = goodRounds(c).slice(-HCP.recent);
   if (r.length < HCP.min) return null;

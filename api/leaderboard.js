@@ -23,11 +23,12 @@
 const MAX_KEEP = 1000;
 const TOP_N = 10;
 const RATE_MAX = 5, RATE_WINDOW_S = 60;
-// The arcade's three courses (index.html ARCADE), a board each: course 1 is the first course (HOLES, the board there
-// has always been: its key is unchanged), 2 is HOLES_T2 and 3 is HOLES_T3 (user request, 2026-11-20). A score must be
-// one a real round could have (audit 3.6: nine holes-in-one went straight to the top): no better than two under par on
-// any hole (so a hole-in-one only on a par 3), and the round no better than one under par a hole.
-const PARS_BY_COURSE = { 1: [5, 3, 4, 4, 3, 5, 4, 3, 4], 2: [4, 5, 4, 4, 3, 4, 3, 5, 4], 3: [4, 4, 4, 5, 4, 3, 5, 3, 4] };
+// The arcade's courses (index.html ARCADE), a board each: course 1 is the first course (HOLES, the board there has
+// always been: its key is unchanged), 2 is HOLES_T2 and 3 is HOLES_T3 (user request, 2026-11-20), 4 is HOLES_T4
+// (COURSE4_PLAN.md, 2026-11-27). A score must be one a real round could have (audit 3.6: nine holes-in-one went
+// straight to the top): no better than two under par on any hole (so a hole-in-one only on a par 3), and the round no
+// better than one under par a hole.
+const PARS_BY_COURSE = { 1: [5, 3, 4, 4, 3, 5, 4, 3, 4], 2: [4, 5, 4, 4, 3, 4, 3, 5, 4], 3: [4, 4, 4, 5, 4, 3, 5, 3, 4], 4: [4, 4, 4, 3, 5, 4, 3, 5, 4] };
 const courseOf = (v) => { const c = parseInt(v === undefined || v === null || v === '' ? '1' : v, 10); return PARS_BY_COURSE[c] ? c : 0; };
 const keyOf = (holes, course) => `golf:lb:${holes}h${course > 1 ? `:c${course}` : ''}`;
 

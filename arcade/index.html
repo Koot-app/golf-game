@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Back Nine Golf</title>
-  <meta name="description" content="Back Nine Golf: a golf game played with the mouse, with realistic ball flight, chipping and putting. Nine holes on three courses, with a Top 10 on each.">
+  <meta name="description" content="Back Nine Golf: a golf game played with the mouse, with realistic ball flight, chipping and putting. Nine holes on four courses, with a Top 10 on each.">
   <meta name="rating" content="general">
   <style>
     :root {
@@ -5120,7 +5120,7 @@
     <div class="hm-side">
       <div class="hm-brand">
         <div class="hm-logo">⛳</div>
-        <div><h1 id="hmTitle"></h1><div class="hm-sub">A golf game · three courses, nine holes, a Top 10 on each</div></div>
+        <div><h1 id="hmTitle"></h1><div class="hm-sub">A golf game · four courses, nine holes, a Top 10 on each</div></div>
       </div>
       <div class="hm-arc-golfer" id="hmArcStats"></div>
     </div>
@@ -6098,7 +6098,10 @@
         dexStrike: [1.20, 0.75],
         tiltShake: 0.006, tiltShakeMin: 0.25,
         tempoSpan: [0.2, 0.8],
+        tempoPure: 1.75,
         tempoRamp: 0.15,
+        tempoGrow: 0.5,
+        tempoFaultMax: 4,
         hotSpeed: 0.12,
         hotScatter: 0.12,
         hotTwistDeg: 1.0,
@@ -6289,7 +6292,8 @@
         const a = analyzeSwing(S, iTop, iImp, cal);
         let exc = 0;
         for (let i = iTop; i <= iImp; i++) if (S[i].x >= -PUTT.gateZone * cal.swingPx) exc = Math.max(exc, Math.abs(S[i].y));
-        return { ...a, len: Math.min(1.10, Math.abs(S[iTop].x) / cal.swingPx), tempo: puttTempo(S, iTop, iImp), excursion: exc / cal.swingPx };
+        const raw = puttTempo(S, iTop, iImp);
+        return { ...a, len: Math.min(1.10, Math.abs(S[iTop].x) / cal.swingPx), tempo: raw / PUTT.tempoPure, tempoRaw: raw, excursion: exc / cal.swingPx };
       }
 
       function computePutt(sw, putter, cfg, rnd = Math.random) {
@@ -6305,13 +6309,14 @@
         let railV = 0;
         if (over > 0) { flags.push('HIT THE RAIL'); start += Math.min(PUTT.railTwistMax, PUTT.railTwistDeg * over) * (rnd() * 2 - 1); railV = Math.min(PUTT.railSlowMax, PUTT.railSlow * over); }
 
-        const hot = clamp((sw.tempo - (1 + putter.tempoZone)) / PUTT.tempoRamp, 0, 1);
-        const dec = clamp(((1 - putter.tempoZone) - sw.tempo) / PUTT.tempoRamp, 0, 1);
+        const hotK = clamp((sw.tempo - (1 + putter.tempoZone)) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const decK = clamp(((1 - putter.tempoZone) - sw.tempo) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const hot = Math.min(1, hotK), dec = Math.min(1, decK), grow = (k) => Math.min(1, k) + PUTT.tempoGrow * Math.max(0, k - 1);
         if (hot >= 0.66) flags.push('SKID / HOT');
         if (dec >= 0.66) flags.push('DECEL');
-        let decV = PUTT.decelSpeed * dec;
+        let decV = PUTT.decelSpeed * grow(decK);
         if (dec > 0) { start += PUTT.decelTwistDeg * dec * (rnd() * 2 - 1); decV += PUTT.decelScatter * dec * (rnd() * 2 - 1); }
-        let hotV = PUTT.hotSpeed * hot;
+        let hotV = PUTT.hotSpeed * grow(hotK);
         if (hot > 0) { start += PUTT.hotTwistDeg * hot * (rnd() * 2 - 1); hotV += PUTT.hotScatter * hot * (rnd() * 2 - 1); }
 
         let mm = sw.sigma * 1.2 * (1 - 0.4 * dexF) + Math.abs(sw.miss || 0) * PUTT.strikeMm * dexStrike;
@@ -7258,6 +7263,149 @@
           hardpan: [], water: [], fescue: [{ x: 6, z: -102, rx: 24, rz: 44 }],
         },
       ];
+      const HOLES_T4 = [
+        {
+          name: 'Hole 1', par: 4, si: 3, desc: 'Dogleg right round a stand of trees to a two-lobed green', ob: 40, wind: { mph: 10, from: 300 }, stimp: 11.5,
+          path: [[0, 0], [-18, -63], [-43, -134], [-61, -191], [-68, -233], [-62, -276], [-50, -311], [-34, -343], [-18, -372], [0, -397]],
+          halfWidth: 14.5, firstCut: 5, treeGap: 4,
+          fairway: [[-34, -105, 10.5, 12], [-48, -144, 13.5, 14.5], [-58, -176, 15, 15], [-65, -215, 15, 15.5], [-67, -240, 15, 15], [-63, -272, 13.5, 13.5], [-54, -304, 13.5, 13.5], [-40, -335, 13.5, 12.5], [-26, -359, 12, 11.5], [-11, -381, 9.5, 9]],
+          green: { x: 0, z: -397, rx: 15, rz: 21.5, rot: -0.375, shape: [[2, -0.24, 0]] }, pin: [2, -410],
+          greenSurface: { tilt: { x: -0.005, z: -0.015 }, bumps: [{ x: 1, z: 0, amp: 3, sigma: 4 }, { x: 5, z: -12, amp: -2, sigma: 4 }] },
+          bunkers: [
+            { x: -4, z: -428, rx: 4.2, rz: 4.8, rot: 0, type: 'bunker', depth: 4 },
+            { x: -12, z: -400, rx: 4.5, rz: 7, rot: 0.37, type: 'bunker', depth: 4.5 },
+            { x: 20, z: -393, rx: 4.5, rz: 8, rot: -0.8, type: 'bunker', depth: 4.5 },
+            { x: -65, z: -300, rx: 4, rz: 5, rot: 0, type: 'fbunker', depth: 3 },
+            { x: -64, z: -286, rx: 3.5, rz: 4, rot: 0, type: 'fbunker', depth: 3 },
+            { x: -78, z: -269, rx: 4.5, rz: 5.5, rot: 0, type: 'fbunker', depth: 3 },
+          ],
+          hardpan: [], water: [], groves: [{ x: -20, z: -233, rx: 16, rz: 35 }],
+        },
+        {
+          name: 'Hole 2', par: 4, si: 5, desc: 'Tee shot up the right, then a short iron over the pond', ob: 40, wind: { mph: 8, from: 200 }, stimp: 12,
+          path: [[0, 0], [5, -49], [14, -106], [24, -164], [37, -207], [46, -229], [40, -256], [23, -297], [3, -334]],
+          halfWidth: 14.5, firstCut: 5, treeGap: 4,
+          fairway: [[5, -43, 10, 11], [10, -77, 12.5, 12.5], [15, -112, 13.5, 13.5], [23, -150, 13.5, 13.5], [31, -187, 13.5, 13.5], [43, -222, 13.5, 13.5], [44, -245, 11, 11], [39, -259, 7.5, 7.5]],
+          fairwayGaps: [[[39, -259], [8, -326]]],
+          green: { x: 3, z: -334, rx: 19, rz: 16.5, rot: 0, shape: [[2, -0.03, 300], [3, -0.04, 270]] }, pin: [-1, -337],
+          greenSurface: { tilt: { x: -0.008, z: -0.014 }, bumps: [{ x: -6, z: -4, amp: 3, sigma: 5 }] },
+          bunkers: [
+            { x: 14, z: -356, rx: 3.1, rz: 3.9, rot: 0, type: 'bunker', depth: 4 },
+            { x: 25, z: -339, rx: 4.5, rz: 4, rot: 0, type: 'bunker', depth: 4 },
+            { x: 29, z: -327, rx: 5.5, rz: 5.5, rot: 0, type: 'bunker', depth: 4 },
+          ],
+          hardpan: [], water: [{ x: 22, z: -287, rx: 13, rz: 33, rot: 0.39 }], trees: [{ x: 9, z: -381, h: 18 }, { x: 13, z: -273, h: 16 }],
+        },
+        {
+          name: 'Hole 3', par: 4, si: 2, desc: 'Long and narrow between the trees, out of bounds left', ob: 34, wind: { mph: 11, from: 160 }, stimp: 11.5,
+          path: [[0, 0], [6, -64], [16, -140], [29, -197], [40, -239], [36, -292], [25, -349], [14, -391], [2, -440]],
+          halfWidth: 14.5, firstCut: 5, treeGap: 3,
+          fairway: [[8, -71, 11.5, 13], [14, -121, 13, 14.5], [21, -170, 14.5, 16], [32, -212, 16, 17], [40, -239, 17, 17], [37, -284, 17, 15.5], [29, -330, 15.5, 14], [19, -368, 14, 13], [12, -398, 13, 12.5], [6, -417, 9.5, 9.5]],
+          green: { x: 2, z: -440, rx: 14, rz: 25, rot: 0.05, shape: [[1, -0.05, 270], [3, 0.05, 90]] }, pin: [-2, -448],
+          greenSurface: { tilt: { x: 0.005, z: -0.016 }, bumps: [{ x: 4, z: -12, amp: 5, sigma: 4 }, { x: -4, z: 0, amp: -4, sigma: 4.5 }, { x: 3, z: 12, amp: 3, sigma: 4 }] },
+          bunkers: [
+          ],
+          hardpan: [], water: [],
+        },
+        {
+          name: 'Hole 4', par: 3, si: 6, desc: 'Long par 3 over the creek that wraps round the green', ob: 40, wind: { mph: 9, from: 20 }, stimp: 12,
+          path: [[0, 0], [-1, -50], [-1, -102], [-1, -136], [-2, -199]],
+          halfWidth: 12, firstCut: 5, treeGap: 4,
+          fairway: [[-1, -50, 8, 8], [-1, -102, 16, 14], [-1, -136, 17, 13], [-1, -162, 14.5, 13], [-1, -171, 9, 9]],
+          green: { x: -2, z: -199, rx: 16.5, rz: 14, rot: 0, shape: [[2, -0.06, 100], [3, -0.07, 330]] }, pin: [1, -201],
+          greenSurface: { tilt: { x: -0.007, z: -0.016 }, bumps: [{ x: -5, z: -5, amp: 3, sigma: 4 }] },
+          bunkers: [
+            { x: -9, z: -183, rx: 5.7, rz: 4.9, rot: -0.2, type: 'bunker', depth: 4.5 },
+          ],
+          hardpan: [], water: [{ x: -4, z: -77, rx: 20, rz: 1.5, rot: 0.05 }, { x: -16, z: -173, rx: 12.6, rz: 1.5, rot: 0.197 }, { x: 7, z: -177, rx: 11.2, rz: 1.5, rot: 0.11 }, { x: 20, z: -193, rx: 1.5, rz: 15 }, { x: 17, z: -217, rx: 1.5, rz: 10, rot: 0.32 }, { x: 8, z: -230, rx: 7, rz: 1.5, rot: -0.49 }],
+        },
+        {
+          name: 'Hole 5', par: 5, si: 4, desc: 'Long par 5 down a tree-lined corridor to a green pinched by sand', ob: 36, wind: { mph: 10, from: 190 }, stimp: 12,
+          path: [[0, 0], [14, -75], [32, -166], [45, -243], [42, -313], [35, -387], [35, -418], [25, -475], [14, -526], [2, -565]],
+          halfWidth: 13.5, firstCut: 5, treeGap: 3,
+          fairway: [[18, -93, 9.5, 11], [29, -148, 12.5, 13], [40, -203, 14, 14], [45, -243, 14, 14], [43, -295, 13, 13], [38, -350, 13, 12.5], [35, -401, 12.5, 12.5], [30, -446, 12, 11], [21, -490, 10.5, 10], [12, -526, 8.5, 8.5]],
+          green: { x: 2, z: -565, rx: 12, rz: 22, rot: 0.3, shape: [[1, -0.12, 270], [3, 0.12, 90]] }, pin: [3, -569],
+          greenSurface: { tilt: { x: 0.004, z: -0.008 }, tiers: [{ x: 0, z: 0, ang: -Math.PI / 2, rise: 7, width: 5 }], bumps: [{ x: 2, z: 10, amp: -2, sigma: 4 }] },
+          bunkers: [
+            { x: -8, z: -559, rx: 4.5, rz: 10, rot: 0.72, type: 'bunker', depth: 4.5 },
+            { x: 19, z: -547, rx: 4.5, rz: 8, rot: -0.48, type: 'bunker', depth: 4.5 },
+            { x: -5, z: -511, rx: 5.2, rz: 4.9, rot: 0, type: 'bunker', depth: 4 },
+          ],
+          hardpan: [], water: [],
+        },
+        {
+          name: 'Hole 6', par: 4, si: 1, desc: 'The hardest hole: long, straight and tight, a pond front right', ob: 36, wind: { mph: 12, from: 10 }, stimp: 12,
+          path: [[0, 0], [4, -77], [12, -153], [22, -232], [19, -305], [12, -381], [5, -438], [0, -476]],
+          halfWidth: 14.5, firstCut: 5, treeGap: 3,
+          fairway: [[5, -84, 9.5, 11.5], [10, -134, 12.5, 13], [16, -183, 14.5, 15.5], [21, -229, 16, 17], [21, -275, 15.5, 16], [17, -320, 14.5, 14.5], [14, -366, 13.5, 13.5], [9, -404, 13, 12.5], [5, -430, 10.5, 9.5]],
+          green: { x: 0, z: -476, rx: 14.5, rz: 17, rot: 0.3, shape: [[4, 0.05, 180]] }, pin: [-2, -479],
+          greenSurface: { tilt: { x: -0.008, z: -0.017 }, bumps: [{ x: -5, z: -5, amp: 4, sigma: 3.5 }, { x: 5, z: 2, amp: -4, sigma: 3.5 }, { x: -3, z: 7, amp: -3, sigma: 3.5 }] },
+          bunkers: [
+            { x: -19, z: -472, rx: 4.3, rz: 4.3, rot: 0, type: 'bunker', depth: 4 },
+            { x: -13, z: -455, rx: 9.8, rz: 6.3, rot: -0.33, type: 'bunker', depth: 4.5 },
+            { x: 23, z: -476, rx: 7.5, rz: 3.8, rot: -0.7, type: 'bunker', depth: 4 },
+          ],
+          hardpan: [], water: [{ x: 30, z: -447, rx: 13, rz: 10 }], fescue: [{ x: 40, z: -458, rx: 12, rz: 9 }],
+        },
+        {
+          name: 'Hole 7', par: 3, si: 9, desc: 'Par 3 over the creek, the pond waiting short right', ob: 40, wind: { mph: 9, from: 240 }, stimp: 12,
+          path: [[0, 0], [0, -38], [-1, -93], [-1, -145], [-1, -200]],
+          halfWidth: 12, firstCut: 5, treeGap: 4,
+          fairway: [[0, -38, 9.5, 9.5], [-1, -66, 14, 12.5], [-1, -103, 17, 14], [-1, -130, 19, 14], [-1, -145, 15.5, 12.5]],
+          fairwayGaps: [[[-1, -148], [-1, -180]]],
+          green: { x: 0, z: -196, rx: 17.2, rz: 14.9, rot: 0.22, shape: [[4, 0.06, 0]] }, pin: [-1, -200],
+          greenSurface: { tilt: { x: -0.008, z: -0.015 }, bumps: [{ x: 5, z: -4, amp: 3, sigma: 4 }] },
+          bunkers: [
+            { x: -19, z: -186, rx: 3.2, rz: 2.8, rot: 0, type: 'bunker', depth: 4 },
+            { x: -9, z: -178, rx: 3.7, rz: 3.2, rot: 0, type: 'bunker', depth: 4 },
+            { x: 10, z: -183, rx: 10, rz: 3.2, rot: 0.81, type: 'bunker', depth: 4.5 },
+            { x: 25, z: -194, rx: 3, rz: 2.7, rot: 0, type: 'bunker', depth: 4 },
+          ],
+          hardpan: [], water: [{ x: 14, z: -167, rx: 18, rz: 7.5, rot: 0.1 }, { x: 24, z: -178, rx: 7, rz: 8 }, { x: -17, z: -148, rx: 26, rz: 1.5, rot: -0.05 }],
+        },
+        {
+          name: 'Hole 8', par: 5, si: 7, desc: 'The longest hole: marsh left, sand right, a long green between bunkers', ob: 42, wind: { mph: 11, from: 330 }, stimp: 11.5,
+          path: [[0, 0], [-6, -121], [-15, -197], [-16, -256], [-19, -351], [-20, -408], [-20, -442], [-15, -504], [-8, -550], [-4, -596]],
+          halfWidth: 15.5, firstCut: 5, treeGap: 4,
+          fairway: [[-6, -121, 13, 13], [-12, -178, 18, 16.5], [-16, -236, 21, 18], [-17, -293, 23, 16.5], [-19, -351, 23, 14.5], [-20, -408, 21, 14.5], [-19, -458, 19.5, 14.5], [-15, -504, 18, 14.5], [-10, -543, 14.5, 13], [-7, -566, 11.5, 10]],
+          green: { x: -4, z: -596, rx: 14, rz: 25, rot: -0.12, shape: [[1, -0.08, 90], [3, 0.08, 270]] }, pin: [-1, -601],
+          greenSurface: { tilt: { x: 0.003, z: -0.014 }, bumps: [{ x: 0, z: -12, amp: 3, sigma: 4 }, { x: -2, z: 2, amp: -3, sigma: 4.5 }, { x: -5, z: 14, amp: 2, sigma: 4 }] },
+          bunkers: [
+            { x: -12, z: -625, rx: 6, rz: 5, rot: 0, type: 'bunker', depth: 4 },
+            { x: -22, z: -610, rx: 4.5, rz: 7.3, rot: 0.2, type: 'bunker', depth: 4.5 },
+            { x: -21, z: -592, rx: 4.1, rz: 6.8, rot: -0.2, type: 'bunker', depth: 4.5 },
+            { x: 18, z: -599, rx: 4.5, rz: 8, rot: -0.35, type: 'bunker', depth: 4.5 },
+            { x: 10, z: -581, rx: 4.5, rz: 8, rot: -0.6, type: 'bunker', depth: 4.5 },
+            { x: 11, z: -546, rx: 5, rz: 5.5, rot: 0, type: 'bunker', depth: 4 },
+            { x: -2, z: -327, rx: 5, rz: 10, rot: 0.2, type: 'fbunker', depth: 3 },
+            { x: 4, z: -303, rx: 5, rz: 10, rot: 0, type: 'fbunker', depth: 3 },
+            { x: -38, z: -282, rx: 4.8, rz: 7.7, rot: 0, type: 'fbunker', depth: 3 },
+          ],
+          hardpan: [], water: [], fescue: [{ x: -82, z: -228, rx: 25, rz: 40 }],
+        },
+        {
+          name: 'Hole 9', par: 4, si: 8, desc: 'Short closing hole with sand everywhere, houses right', ob: 34, wind: { mph: 8, from: 120 }, stimp: 12,
+          path: [[0, 0], [7, -67], [19, -135], [30, -181], [29, -226], [20, -269], [12, -313], [5, -347], [-1, -374]],
+          halfWidth: 15.5, firstCut: 5, treeGap: 5,
+          fairway: [[6, -57, 10, 11.5], [12, -98, 13, 15.5], [20, -141, 15.5, 18.5], [30, -181, 21.5, 20], [29, -219, 20, 18.5], [24, -256, 20, 15.5], [16, -293, 17, 14.5], [9, -327, 13, 12], [3, -354, 10, 10]],
+          green: { x: -1, z: -374, rx: 12.5, rz: 19.3, rot: 0.52, shape: [[2, -0.18, 0]] }, pin: [1, -378],
+          greenSurface: { tilt: { x: 0.005, z: -0.014 }, bumps: [{ x: 0, z: 0, amp: 3, sigma: 3.5 }, { x: -6, z: -10, amp: -2, sigma: 4 }] },
+          bunkers: [
+            { x: 14, z: -392, rx: 4, rz: 12.5, rot: 0.48, type: 'bunker', depth: 4.5 },
+            { x: -24, z: -374, rx: 4, rz: 9.4, rot: 0.48, type: 'bunker', depth: 4.5 },
+            { x: -5, z: -355, rx: 4.2, rz: 7, rot: 0.76, type: 'bunker', depth: 4 },
+            { x: 31, z: -337, rx: 4.2, rz: 5.7, rot: 0, type: 'bunker', depth: 3.5 },
+            { x: -1, z: -317, rx: 3.7, rz: 5, rot: 0, type: 'fbunker', depth: 3 },
+            { x: -3, z: -276, rx: 7, rz: 6, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 7, z: -263, rx: 6, rz: 7, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 10, z: -250, rx: 5, rz: 5, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 49, z: -237, rx: 5, rz: 6.7, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 64, z: -242, rx: 5, rz: 6.7, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 53, z: -215, rx: 5, rz: 6.7, rot: 0, type: 'fbunker', depth: 3 },
+          ],
+          hardpan: [], water: [],
+        },
+      ];
       const HOLES_BASE = HOLES.slice();
       const BUNKER = {
         gapYd: 1.5,
@@ -7277,7 +7425,7 @@
         slopeLie: 0.12,
       };
       (function seatGreensideBunkers() {
-        for (const h of [...HOLES, ...HOLES_T2, ...HOLES_T3]) {
+        for (const h of [...HOLES, ...HOLES_T2, ...HOLES_T3, ...HOLES_T4]) {
           const gr = { rot: 0, ...h.green }, k = 1 + BUNKER.gapYd / Math.min(gr.rx, gr.rz);
           for (const b of h.bunkers) {
             if (b.type !== 'bunker') continue;
@@ -7521,6 +7669,7 @@
         1: { course: 'Rolling Pines Muni', stimpAdd: -1, windMult: 0.7, mirror: false, obMult: 1, treeMult: 1, bunkerDepth: 0.75, bunkerFaceDeg: 22 },
         2: { course: 'Cedar Hollow Golf Club', holes: HOLES_T2, stimpAdd: 1, windMult: 1.0, mirror: false, obMult: 1, treeMult: 1.5, bunkerDepth: 1 },
         3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, bunkerDepth: 1.3 },
+        4: { course: 'Blackwater National', holes: HOLES_T4, stimpAdd: 3, windMult: 1.4, mirror: false, obMult: 0.8, treeMult: 1.5, bunkerDepth: 1.3 },
       };
       let courseV = null;
       const holesFor = (v) => (v && v.holes) || HOLES_BASE;
@@ -7540,6 +7689,7 @@
           if (i < 0) i = HOLES_BASE.indexOf(def);
           if (i < 0) i = HOLES_T2.indexOf(def);
           if (i < 0) i = HOLES_T3.indexOf(def);
+          if (i < 0) i = HOLES_T4.indexOf(def);
           if (i >= 0) def = hs[i];
         }
         if (!v) return def;
@@ -8451,6 +8601,7 @@
           };
         L.btnChip = chip ? 'Back to the driving range (C)' : 'Go to the chipping green (C)';
         for (const id in L) $(id).textContent = L[id];
+        $('lblDs').parentElement.title = putt ? 'Tempo: 1.00× is a golf rhythm, back slowly and through about twice as fast. The shaded zone is your putter\'s pure window: quicker jabs it long, slower leaves it short, and the further out the worse' : '';
         for (const id of ['barBs', 'barDs', 'barCx']) { $(id).style.left = '0'; $(id).style.width = '0'; $(id).className = 'fill'; }
         for (const id of ['tmCx', 'tmDex', 'tmPass', 'badges', 'lmShape']) $(id).textContent = '';
         $('toast').classList.remove('on');
@@ -8699,11 +8850,18 @@
         trails.forEach((t) => { t.group.visible = !putt || onHole; });
       }
 
+      function wetOnLine(i) {
+        const st = lieRead(i);
+        if (!hole.water.length || pinDist() <= st.totalMid * YD + 12) return false;
+        const s0 = pathNear(hp.ball.x, hp.ball.z).s, b = Math.min(hole.length, s0 + (st.totalMid + 6) * YD);
+        for (let s = Math.max(s0, s0 + (st.carryMid * 0.97 - 8) * YD); s <= b; s += 2) { const p = pathPoint(s); if (surfaceAt(p.x, p.z) === 'water') return true; }
+        return false;
+      }
       function suggestClub() {
-        if (hp.onTee && HOLE.par > 3 && canUseClub(0)) return 0;
+        if (hp.onTee && HOLE.par > 3 && canUseClub(0) && !wetOnLine(0)) return 0;
         const d = pinDist() / YD;
         const getsOut = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !fr || (!fr.stays && !fr.just); };
-        for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i)) return i;
+        for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i) && !wetOnLine(i)) return i;
         return usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
       }
       function holeAim(toPin = false) {
@@ -9069,7 +9227,7 @@
           <path d="M30 ${by} H${bx}" stroke="#fff" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>
           ${tick(52, '100%')}${tick(114, '75%')}${tick(176, '50%')}${tick(238, '25%')}
           <path d="M200 ${by - (band ? 36 : 18)} H58" stroke="#fff" stroke-width="1.4" marker-end="url(#tgS)" opacity=".85"/>
-          <text x="128" y="${by - (band ? 42 : 24)}" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">${putt ? 'stroke back' : 'backswing'}</text>
+          <text x="128" y="${by - (band ? 42 : 24)}" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">${putt ? 'back slowly · through 2× faster' : 'backswing'}</text>
           ${band ? `<rect x="${putt ? 165 : 150}" y="${by - 10}" width="40" height="20" fill="rgba(255,194,74,.35)" stroke="#ffc24a" stroke-width="1.5"/>
                <text x="${putt ? 185 : 170}" y="${by - 15}" text-anchor="middle" fill="#ffe082" font-size="10.5" font-weight="800">${putt ? 'MARKER' : 'LANDING'}</text>` : ''}
           ${putt ? `<path d="M238 ${by - 11} H332 M238 ${by + 11} H332" stroke="#fff" stroke-width="2"/>
@@ -9195,7 +9353,7 @@
           sec('How to putt', 'pace and line', [
             'Put the <b>cyan marker</b> where a <b>flat</b> putt should stop — it starts on the cup',
             'Pull back into the amber <b>MARKER</b> band — that sets the pace',
-            'Stroke through at the <b>same rhythm</b> you took it back',
+            'A <b>golf rhythm</b>: back <b>slowly</b>, through about <b>twice as fast</b> — the same rhythm for every length',
             'Keep the putter between the <b>GATE</b> rails just before the ball',
             '<b style="color:#35e0ff">Down-right</b> pushes it right · <b style="color:#ffc24a">up-right</b> pulls it left · come through the middle of the ball',
           ], '', tipsGuideSvg('putt'));
@@ -9209,7 +9367,7 @@
           ]);
           sec('The putting card', 'bottom right', [
             `${n(1)}<b>Stroke:</b> how far back — finish inside the amber marker band`,
-            `${n(2)}<b>Tempo:</b> 1.00× is the same pace back and through, at any stroke length (a pause at the top doesn't count) · in the green zone is pure · <span class="con">faster</span> jabs it: skids, and runs hot and offline · <span class="con">slower</span> decelerates: short and offline · either way by a different amount each time`,
+            `${n(2)}<b>Tempo:</b> 1.00× is a golf rhythm, through about twice as fast as back, at any stroke length (a pause at the top doesn't count) · in the green zone is pure · <span class="con">faster</span> jabs it: skids, and runs hot and offline · <span class="con">slower</span> decelerates: short and offline · the further out, the worse, and by a different amount each time`,
             `${n(3)}<b>Gate:</b> how much of the gate you used — over 100% clipped a rail: it twists offline and loses pace`,
             `${n(4)}<b>Stroke path</b> and ${n(5)}<b>start line:</b> where the putter went and where the ball started`,
             `${n(6)}<b>Roll:</b> PURE, or what went wrong — SKID, DECEL, RAIL, or a TOE / HEEL strike outside the sweet spot: it loses roll and starts toward that side`,
@@ -9420,8 +9578,8 @@
             { img: 'putt-02', t: 'Read the slope from above', pts: [`${tutK('V')} looks straight down.`, 'The white marbles roll downhill; the lines mark the height.', 'Click or drag the marker.'] },
             { img: 'putt-03', marks: [[53.6, 15.5, 1]], t: 'Pace: uphill and downhill', pts: ['Uphill: put the marker <b>past</b> the cup.', 'Downhill: put it <b>short</b> of the cup.', 'Faster greens roll further, and break more.'] },
             { img: 'putt-04', marks: [[43.2, 24, 2]], t: 'Line: aim up the slope', pts: ['The ball falls toward the low side.', 'Put the marker on the <b>high</b> side, and let it fall in.'] },
-            { img: 'putt-05', marks: [[42.6, 37, 1], [70.5, 41, 3]], t: 'The stroke', pts: ['Pull back into the amber <b>MARKER</b> band: that sets the pace.', 'Stroke through at the <b>same rhythm</b> you took it back.', 'Keep the putter between the <b>GATE</b> rails.'] },
-            { img: 'putt-06', marks: [[42, 22.5, 1], [42, 29.2, 2], [41.6, 51, 3]], t: 'What the stroke did', pts: ['<b>Tempo</b> 1.00× is even. Faster jabs it long, slower leaves it short.', '<b>Gate</b> over 100% clipped a rail: it twists off line.', '<b>Roll</b>: PURE, or what went wrong.'] },
+            { img: 'putt-05', marks: [[42.6, 37, 1], [70.5, 41, 3]], t: 'The stroke', pts: ['Pull back into the amber <b>MARKER</b> band: that sets the pace.', 'Back <b>slowly</b>, through about <b>twice as fast</b>: a golf rhythm.', 'Keep the putter between the <b>GATE</b> rails.'] },
+            { img: 'putt-06', marks: [[42, 22.5, 1], [42, 29.2, 2], [41.6, 51, 3]], t: 'What the stroke did', pts: ['<b>Tempo</b> 1.00× is that 2:1 rhythm. Faster jabs it long, slower leaves it short: the further out, the worse.', '<b>Gate</b> over 100% clipped a rail: it twists off line.', '<b>Roll</b>: PURE, or what went wrong.'] },
             { img: 'putt-07', marks: [[75.9, 16.8, 1], [31.6, 5, 2]], t: 'Putters, and the long ones', pts: [`${tutK('[')} ${tutK(']')} switches putter: a blade forgives your rhythm, a mallet your line.`, `${tutK('1')} ${tutK('2')} ${tutK('3')} set how far a full stroke rolls. <b>Auto</b> picks for you.`] },
           ],
         },
@@ -10031,7 +10189,7 @@
       }
       function renderHomeBoard() {
         renderArcStats();
-        $('hmCourses').innerHTML = ARCADE.map((a) => `<button data-arc="${a.id}" class="${a.id === arcCourse ? 'on' : ''}"><b>${a.name}</b><em title="How hard it plays">${'★'.repeat(a.stars)}<s>${'★'.repeat(3 - a.stars)}</s></em>`
+        $('hmCourses').innerHTML = ARCADE.map((a) => `<button data-arc="${a.id}" class="${a.id === arcCourse ? 'on' : ''}"><b>${a.name}</b><em title="How hard it plays">${'★'.repeat(a.stars)}<s>${'★'.repeat(ARCADE.length - a.stars)}</s></em>`
           + `<i>Par ${arcHoles(a.id).reduce((s, hd) => s + hd.par, 0)} · ${arcadeYards(a.id).toLocaleString()} yds · ${a.blurb}</i></button>`).join('');
         setText('hmArcPlay', `⛳ Play ${arcOf().name}`);
         setText('hmBoardH', `🏆 ${lbOnline === false ? 'Top 10 on this device' : 'World Top 10'} · ${arcOf().short}`);
@@ -10292,6 +10450,7 @@
         { id: 1, tier: null, name: TIERS[1].course, short: 'Rolling Pines', stars: 1, blurb: 'The opener: wide enough, slow enough' },
         { id: 2, tier: 2, name: TIERS[2].course, short: 'Cedar Hollow', stars: 2, blurb: 'Ponds, trees and faster greens' },
         { id: 3, tier: 3, name: TIERS[3].course, short: 'Hawthorne', stars: 3, blurb: 'Long, narrow, deep sand, lightning greens' },
+        { id: 4, tier: 4, name: TIERS[4].course, short: 'Blackwater', stars: 4, blurb: 'The longest: water on five holes, the quickest greens, the most wind' },
       ];
       let arcCourse = ARCADE.some((a) => String(a.id) === lsGet('golfArcadeCourse')) ? +lsGet('golfArcadeCourse') : 1;
       const arcOf = (id = arcCourse) => ARCADE.find((a) => a.id === id) || ARCADE[0];
@@ -11769,9 +11928,9 @@
         else if (state.view === 'scout' && hp.on) hint = '<kbd>V</kbd> overhead view · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move marker · <kbd>C</kbd> cup · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> scale · <kbd>[</kbd><kbd>]</kbd> putter · <kbd>Space</kbd> step in';
         else if (state.view === 'scout') hint = '<kbd>V</kbd> overhead view · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move marker · <kbd>C</kbd> cup · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> scale · <kbd>[</kbd><kbd>]</kbd> putter · <kbd>N</kbd> new putt · <kbd>Shift+N</kbd> new green · <kbd>Space</kbd> step in · <kbd>G</kbd> range';
         else if (state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> putt it again · <kbd>N</kbd> new putt · <kbd>Shift+N</kbd> new green';
-        else if (swing.active) hint = swing.phase === 'ready' || swing.phase === 'back' ? 'Draw the putter <b>back</b> into the marker band…' : 'Stroke it <b>through the gate</b> at the same rhythm you took it back';
+        else if (swing.active) hint = swing.phase === 'ready' || swing.phase === 'back' ? 'Draw the putter <b>back</b> slowly into the marker band…' : 'Stroke it <b>through the gate</b>, about twice as fast as you took it back';
         else if (peek) hint = 'Looking down your start line — the stroke is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> adjust marker · <kbd>C</kbd> cup';
-        else hint = 'Hold <kbd>Left-Click</kbd>: pull back to set the pace, then stroke through the ball at the same rhythm · <kbd>Shift</kbd> peek · <kbd>V</kbd> overhead · <kbd>P</kbd> practice · <kbd>Space</kbd> back';
+        else hint = 'Hold <kbd>Left-Click</kbd>: pull back slowly to set the pace, then stroke through the ball about twice as fast · <kbd>Shift</kbd> peek · <kbd>V</kbd> overhead · <kbd>P</kbd> practice · <kbd>Space</kbd> back';
         if (hp.on && !hp.done && !isPutt() && hint && state.view !== 'flight' && !swing.active) hint += ' · <kbd>U</kbd> take a drop';
         if (round.on && hint && !hp.done) hint += ' · <kbd>K</kbd> scorecard';
         if (txtCache.get('hint') !== hint) { txtCache.set('hint', hint); $('hint').innerHTML = hint; }
@@ -12144,7 +12303,7 @@
         if (isPutt()) {
           for (let i = 1; i <= 60; i++) { const u = 0.5 - 0.5 * Math.cos(Math.PI * i / 60); feed(top * u, yTop * u, t += 10); }
           const [a, b] = PUTT.tempoSpan, spanBack = 600 * (Math.acos(1 - 2 * b) - Math.acos(1 - 2 * a)) / Math.PI;
-          const tFwd = spanBack / tempo / ((Math.acos(a) - Math.acos(b)) / (Math.PI / 2));
+          const tFwd = spanBack / (tempo * PUTT.tempoPure) / ((Math.acos(a) - Math.acos(b)) / (Math.PI / 2));
           for (let i = 1; i <= 70 && swing.phase !== 'through'; i++) {
             const dx = Math.abs(top) * (1 - Math.cos(Math.PI / 2 * Math.min(1, i / 60)) + Math.max(0, i - 60) * 0.026);
             feed(top + dx, yTop - slope * dx + wobble * Math.sin(i * 0.3), t += tFwd / 60);
@@ -12175,7 +12334,7 @@
         LIES, SLOPES, AERO, windVector, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
-        BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, setCourse, TIERS, holeGeom, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
+        BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,
