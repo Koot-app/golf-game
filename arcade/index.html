@@ -10727,7 +10727,18 @@
             g.fillStyle = '#ffc24a';
             g.beginPath(); g.arc(lx, ly, 2, 0, 7); g.arc(hx, hy, 2, 0, 7); g.fill();
           } else {
-            g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(cx, cz), Y(cx, cz), 2.5, 0, 7); g.fill();
+            let px = cx, pz = cz;
+            if (ptr && ptr.length > 1) {
+              const want = st.carry * YD;
+              for (let i = 1; i < ptr.length; i++) {
+                const p0 = ptr[i - 1], p1 = ptr[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
+                if (d1 < want && i < ptr.length - 1) continue;
+                const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
+                toWorld(tv.set(lerp(p0.x, p1.x, u) * k2, 0, lerp(p0.z, p1.z, u) * k2)); px = ball.x + tv.x; pz = ball.z + tv.z;
+                break;
+              }
+            }
+            g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(px, pz), Y(px, pz), 2.5, 0, 7); g.fill();
           }
         }
       }
