@@ -422,7 +422,7 @@
 
     .bag-head, .bag-row {
       display: grid;
-      grid-template-columns: 26px 1fr 54px 54px;
+      grid-template-columns: 26px 1fr 64px;
       align-items: center;
       gap: 6px;
       padding: 3.5px 14px;
@@ -5309,7 +5309,7 @@
         <div class="card-h"><span id="bagTitle">Bag</span><span class="tag" id="bagTag"
             title="Average full swing from the current lie: 100% backswing, full tempo, centre strike, no wind, at your current Power">full
             swing, yds</span></div>
-        <div class="bag-head"><span></span><span>Club</span><span>Carry</span><span>Total</span></div>
+        <div class="bag-head"><span></span><span>Club</span><span>Carry</span></div>
         <div id="bagList"></div>
       </div>
       <div id="telemetry" class="card">
@@ -9545,11 +9545,11 @@
         swing: {
           name: 'The full swing', sub: 'Driver, woods and irons: distance, a draw or a fade by hand, spin', icon: '⛳', go: 'range', tryName: 'Try it on the range',
           slides: [
-            { img: 'swing-01', marks: [[52.6, 49, 1], [74.6, 10.5, 2], [23.8, 95.5, 3]], t: 'Look, aim, pick a club', pts: [`${tutK('A')} ${tutK('D')} turn your aim.`, `The bag shows how far each club carries and rolls: ${tutK('[')} ${tutK(']')} or the wheel picks one.`, `${tutK('Space')} steps in to the ball.`] },
+            { img: 'swing-01', marks: [[52.6, 49, 1], [74.6, 10.5, 2], [23.8, 95.5, 3]], t: 'Look, aim, pick a club', pts: [`${tutK('A')} ${tutK('D')} turn your aim.`, `The bag shows how far each club carries: ${tutK('[')} ${tutK(']')} or the wheel picks one.`, `${tutK('Space')} steps in to the ball.`] },
             { img: 'swing-02', marks: [[82, 56, 1], [10, 81, 2]], t: 'The swing guide', pts: ['The ring is your club, the white ball is the ball.', 'The marks along the line are how far back you swing: <b>100%</b> is a full swing.', `Hold ${tutK('Left-click')} to start a swing.`] },
             { img: 'swing-03', marks: [[20.5, 56, 1], [36.5, 80, 2]], t: 'Back for distance', pts: ['Pull the ring <b>left</b>, along the line.', 'The further back, the further the ball goes.', 'Past 100% adds a little distance, and a little risk.'] },
             { img: 'swing-04', t: 'Through the ball', pts: ['Swing the ring back <b>through the ball</b>.', 'Keep it moving: slowing down into the ball comes up short and crooked.', 'Missing the ball with the ring costs the most.'] },
-            { img: ['swing-05a', 'swing-05b'], marks: [[50.5, 66.4, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
+            { img: ['swing-05a', 'swing-05b'], marks: [[51.5, 66.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
             { img: ['swing-06a', 'swing-06b'], marks: [[49.6, 66.4, 2, 1]], cap: ['Your swing', 'The result'], t: 'A fade, by hand', pts: ['Swing <b>up and right</b> through the ball (out-to-in).', 'It curves <b>left to right</b>, and lands softer.', 'Straight along the line is your set-up shape.'] },
             { img: 'swing-07', marks: [[56, 37.5, 1], [56, 68.6, 2], [78.6, 83.5, 3]], t: 'What your swing did', pts: ['<b>Backswing</b>: how far back. <b>Downswing</b>: how briskly you came through.', '<b>Swing path</b> and <b>face</b>: why it curved.', '<b>Strike</b>: where on the face you hit it. Off the sweet spot loses distance.'] },
             { img: 'swing-08', marks: [[75.8, 52, 1], [75.8, 69, 2]], t: 'Set it up before you swing', pts: [`${tutK('F')} sets a draw or a fade, ${tutK('W')} ${tutK('S')} lower or higher, ${tutK('B')} more or less spin.`, 'Each one adds to the <b>difficulty</b>.', 'Stack several and even good swings start to miss.'] },
@@ -10606,8 +10606,8 @@
             padU0 = padU1 = padV = 8; minU = 28;
           } else {
             const r = lieRead(state.club), a = heading(state.aim);
-            const cLo = r.carryLo * YD, totHi = Math.max(r.totalMid, r.totalHi) * YD;
-            const ex = hp.ball.x + a.x * totHi, ez = hp.ball.z + a.z * totHi;
+            const cLo = r.carryLo * YD, cHi = r.carryHi * YD;
+            const ex = hp.ball.x + a.x * cHi, ez = hp.ball.z + a.z * cHi;
             pts = [{ x: hp.ball.x + a.x * cLo, z: hp.ball.z + a.z * cLo }, { x: ex, z: ez }, ...landAreaPts()];
             if (hp.aimPin || Math.hypot(hole.pin.x - ex, hole.pin.z - ez) <= 35 * YD) pts.push(hole.pin);
             if (shot && !shot.done && Math.hypot(shot.flight.p.x, shot.flight.p.z) >= cLo * 0.5) pts.push({ x: hp.ball.x + shot.flight.p.x, z: hp.ball.z + shot.flight.p.z });
@@ -10618,7 +10618,7 @@
           if (onGreenView()) {
             pts.push(hole.pin, { x: hole.green.x, z: hole.green.z });
           } else {
-            const r = lieRead(state.club), a = heading(state.aim), dist = Math.max(r.totalMid, r.carryHi) * YD;
+            const r = lieRead(state.club), a = heading(state.aim), dist = r.carryHi * YD;
             pts.push({ x: hp.ball.x + a.x * dist, z: hp.ball.z + a.z * dist }, ...landAreaPts());
             if (hp.aimPin || pinDist() <= dist + 15 * YD) pts.push(hole.pin);
             const ballS = pathNear(hp.ball.x, hp.ball.z).s, endS = Math.min(hole.length, ballS + dist);
@@ -10696,10 +10696,10 @@
       function drawShotPreview(g, X, Y, ball) {
         const bx = X(ball.x, ball.z), by = Y(ball.x, ball.z);
         {
-          const r = lieRead(state.club), a = heading(state.aim), tot = r.totalMid * YD, car = r.carryMid * YD;
-          const ex = ball.x + a.x * tot, ez = ball.z + a.z * tot, cx = ball.x + a.x * car, cz = ball.z + a.z * car;
+          const r = lieRead(state.club), a = heading(state.aim), car = r.carryMid * YD;
+          const cx = ball.x + a.x * car, cz = ball.z + a.z * car;
           const x1 = X(ball.x + a.x * r.carryLo * YD, ball.z + a.z * r.carryLo * YD), y1 = Y(ball.x + a.x * r.carryLo * YD, ball.z + a.z * r.carryLo * YD);
-          const st = stockShot(state.club), k2 = st.total > 0 ? r.totalMid / st.total : 1, tv = new THREE.Vector3();
+          const st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tv = new THREE.Vector3();
           {
             const la = landArea(ball), M = (x, z) => ({ x: X(x, z), y: Y(x, z) });
             const c = M(la.c.x, la.c.z), p1 = M(la.c.x + la.u.x, la.c.z + la.u.z), p2 = M(la.c.x + la.v.x, la.c.z + la.v.z);
@@ -10717,8 +10717,9 @@
           }
           g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by);
           const ptr = previewTrack(state.club);
-          if (ptr) for (const p of ptr) { toWorld(tv.set(p.x * k2, 0, p.z * k2)); g.lineTo(X(ball.x + tv.x, ball.z + tv.z), Y(ball.x + tv.x, ball.z + tv.z)); }
-          else g.lineTo(X(ex, ez), Y(ex, ez));
+          let px = cx, pz = cz;
+          if (ptr) for (const p of ptr) { toWorld(tv.set(p.x * k2, 0, p.z * k2)); px = ball.x + tv.x; pz = ball.z + tv.z; g.lineTo(X(px, pz), Y(px, pz)); }
+          else g.lineTo(X(cx, cz), Y(cx, cz));
           g.stroke(); g.setLineDash([]);
           if (!r.exact) {
             const cHi = r.carryHi * YD;
@@ -10727,17 +10728,6 @@
             g.fillStyle = '#ffc24a';
             g.beginPath(); g.arc(lx, ly, 2, 0, 7); g.arc(hx, hy, 2, 0, 7); g.fill();
           } else {
-            let px = cx, pz = cz;
-            if (ptr && ptr.length > 1) {
-              const want = st.carry * YD;
-              for (let i = 1; i < ptr.length; i++) {
-                const p0 = ptr[i - 1], p1 = ptr[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
-                if (d1 < want && i < ptr.length - 1) continue;
-                const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
-                toWorld(tv.set(lerp(p0.x, p1.x, u) * k2, 0, lerp(p0.z, p1.z, u) * k2)); px = ball.x + tv.x; pz = ball.z + tv.z;
-                break;
-              }
-            }
             g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(px, pz), Y(px, pz), 2.5, 0, 7); g.fill();
           }
         }
@@ -10748,7 +10738,7 @@
         if (!rangeZoom) return makeMapTransform(-14, 305 * YD, -88, 88);
         const r = lieRead(state.club), a = heading(state.aim), pts = [];
         const la = landArea(RANGE_TEE), ends = [1, -1].flatMap((s) => [{ x: la.c.x + s * la.u.x, z: la.c.z + s * la.u.z }, { x: la.c.x + s * la.v.x, z: la.c.z + s * la.v.z }]);
-        const tot = Math.max(r.totalMid, r.totalHi) * YD, cLo = r.carryLo * YD, pin = PINS[state.pin].pos;
+        const tot = r.carryHi * YD, cLo = r.carryLo * YD, pin = PINS[state.pin].pos;
         if (rangeZoom === 1) pts.push(RANGE_TEE, { x: a.x * tot, z: a.z * tot }, ...ends);
         else pts.push({ x: a.x * cLo, z: a.z * cLo }, { x: a.x * tot, z: a.z * tot }, ...ends);
         if (Math.hypot(pin.x - a.x * tot, pin.z - a.z * tot) <= 40 * YD) pts.push(pin);
@@ -10978,27 +10968,30 @@
         const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed };
         const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
         if (spreadCache.has(key)) return spreadCache.get(key);
-        const rnd = rng32(90210), P = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
+        const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
         for (let i = 0; i < n; i++) {
           const sw = spreadSwing(rnd);
           const r = computeImpact(sw, su, club, env0, rnd);
           const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, teed ? 0.04 : 0);
           for (let n = 0; f.phase !== 'stopped' && n < 20000; n++) stepFlight(f, 1 / 120);
           P.push({ x: f.p.x, z: f.p.z });
+          C.push(f.land ? { x: f.land.x, z: f.land.z } : { x: f.p.x, z: f.p.z });
         }
-        const mx = P.reduce((s, p) => s + p.x, 0) / P.length, mz = P.reduce((s, p) => s + p.z, 0) / P.length;
-        let sxx = 0, szz = 0, sxz = 0;
-        for (const p of P) { sxx += (p.x - mx) ** 2; szz += (p.z - mz) ** 2; sxz += (p.x - mx) * (p.z - mz); }
-        sxx /= P.length; szz /= P.length; sxz /= P.length;
-        const out = { mx, mz, sxx, szz, sxz, pts: P };
+        const stats = (Q) => {
+          const mx = Q.reduce((s, p) => s + p.x, 0) / Q.length, mz = Q.reduce((s, p) => s + p.z, 0) / Q.length;
+          let sxx = 0, szz = 0, sxz = 0;
+          for (const p of Q) { sxx += (p.x - mx) ** 2; szz += (p.z - mz) ** 2; sxz += (p.x - mx) * (p.z - mz); }
+          return { mx, mz, sxx: sxx / Q.length, szz: szz / Q.length, sxz: sxz / Q.length, pts: Q };
+        };
+        const out = { ...stats(P), carry: stats(C) };
         if (spreadCache.size > 200) spreadCache.clear();
         spreadCache.set(key, out);
         return out;
       }
       function landArea(ball = hp.ball) {
-        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.total > 0 ? r.totalMid / (st.total * (r.lieK ? r.lieK.total : 1)) : 1;
-        const sp = landSpread(state.club, true), tot = r.totalMid * YD;
-        const [a1, a2] = spreadAxes(sp.sxx, sp.szz + (r.exact ? 0 : (r.half * tot / 2) ** 2), sp.sxz);
+        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / (st.carry * (r.lieK ? r.lieK.carry : 1)) : 1;
+        const sp = landSpread(state.club, true).carry, car = r.carryMid * YD;
+        const [a1, a2] = spreadAxes(sp.sxx, sp.szz + (r.exact ? 0 : (r.half * car / 2) ** 2), sp.sxz);
         const tv = new THREE.Vector3(), w = (x, z) => { toWorld(tv.set(x * k2, 0, z * k2)); return { x: tv.x, z: tv.z }; };
         const c = w(sp.mx, sp.mz);
         return { c: { x: ball.x + c.x, z: ball.z + c.z }, u: w(a1.x, a1.z), v: w(a2.x, a2.z), exact: r.exact };
@@ -11019,15 +11012,22 @@
       function previewTrack(ci = state.club) {
         const st = stockShot(ci);
         if (!st.track || isChip()) return st.track;
-        const sp = landSpread(ci, ci === state.club), e = st.track[st.track.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
-        if (Math.abs(dx) < 0.3 * YD || L < 1) return st.track;
-        const c = previewCache.get(st.track);
+        const T = st.track, want = st.carry * YD, to = [T[0]];
+        for (let i = 1; i < T.length; i++) {
+          const p0 = T[i - 1], p1 = T[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
+          if (d1 < want && i < T.length - 1) { to.push(p1); continue; }
+          const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
+          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u) });
+          break;
+        }
+        const sp = landSpread(ci, ci === state.club).carry, e = to[to.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
+        const c = previewCache.get(T);
         if (c && Math.abs(c.dx - dx) < 1e-6) return c.tr;
-        const tr = st.track.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
-        previewCache.set(st.track, { dx, tr });
+        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
+        previewCache.set(T, { dx, tr });
         return tr;
       }
-      const previewSide = (ci = state.club) => (isChip() ? stockShot(ci).side : landSpread(ci, ci === state.club).mx / YD);
+      const previewSide = (ci = state.club) => (isChip() ? stockShot(ci).side : landSpread(ci, ci === state.club).carry.mx / YD);
       function stockShot(ci, bs = 1) {
         const club = CLUBS[ci], teed = isTeed(club), chip = isChip();
         let su = chip ? { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 } : setup();
@@ -11193,7 +11193,7 @@
           const shown = null;
           const make = shown && CLUB_MODELS[shown] ? `<em class="bag-tag">${CLUB_MODELS[shown].brand} ${CLUB_MODELS[shown].name.replace(/ \(\d{4}\)/, '')}</em>` : '';
           const cname = make ? WEDGE_SHORT[c.name] || c.name : c.name;
-          h += `<div class="bag-row${i === state.club ? ' on' : ''}${risk}${snapped ? ' snapped' : ''}${lux ? ' lux' : ''}" data-i="${i}"${tip}><kbd>${CLUB_KEYS[pos] || '·'}</kbd><span>${lux ? '✦ ' : ''}${cname}${snapped ? ' ✕ snapped' : fit.s >= 0.5 ? ' ✕' : fit.s > 0.02 ? ' ⚠' : ''}${make}</span><b>${snapped ? '—' : r.carryTxt}</b><i>${snapped ? '—' : r.totalTxt}</i></div>`;
+          h += `<div class="bag-row${i === state.club ? ' on' : ''}${risk}${snapped ? ' snapped' : ''}${lux ? ' lux' : ''}" data-i="${i}"${tip}><kbd>${CLUB_KEYS[pos] || '·'}</kbd><span>${lux ? '✦ ' : ''}${cname}${snapped ? ' ✕ snapped' : fit.s >= 0.5 ? ' ✕' : fit.s > 0.02 ? ' ⚠' : ''}${make}</span><b>${snapped ? '—' : r.carryTxt}</b></div>`;
         });
         $('bagList').innerHTML = h;
         const list = $('bagList'), on = list.querySelector('.bag-row.on');
@@ -11701,10 +11701,10 @@
         const read = lieRead(state.club);
         const fitNow = clubFit(club, state.lie, isTeed(club));
         const fitTxt = fitNow.s > 0.02 ? `  ·  ${fitNow.s >= 0.5 ? '✕ WRONG CLUB FOR THIS LIE' : '⚠ risky from this lie'} (${Math.round(fitNow.mishit * 100)}% mishit, −${Math.round((1 - fitNow.power) * 100)}% speed)` : '';
-        const pSide = chip ? 0 : previewSide(state.club), sideTxt = !chip && Math.abs(pSide) >= 1 ? ` · finishes ${Math.abs(pSide).toFixed(0)} yd ${pSide > 0 ? 'R' : 'L'}` : '';
+        const pSide = chip ? 0 : previewSide(state.club), sideTxt = !chip && Math.abs(pSide) >= 1 ? ` · lands ${Math.abs(pSide).toFixed(0)} yd ${pSide > 0 ? 'R' : 'L'}` : '';
         const demoTxt = '';
         setText('tbClub', chip ? `${club.name}${demoTxt} · ${CHIP_TYPES[state.chipType].name}${fitTxt}`
-          : `${club.name}${demoTxt}${shotName() !== 'Stock' ? ` · ${shotName()}` : ''} · ${read.carryTxt} yd carry / ${read.totalTxt} total${sideTxt}${fitTxt}`);
+          : `${club.name}${demoTxt}${shotName() !== 'Stock' ? ` · ${shotName()}` : ''} · ${read.carryTxt} yd carry${sideTxt}${fitTxt}`);
         $('tbClub').style.color = fitNow.s >= 0.5 ? 'var(--red)' : fitNow.s > 0.02 ? 'var(--amber)' : '';
         if (chip) {
           const offYd = Math.tan(state.aim * D2R) * green.distFt * FT / YD;

@@ -535,7 +535,7 @@
     .bag-head,
     .bag-row {
       display: grid;
-      grid-template-columns: 26px 1fr 54px 54px;
+      grid-template-columns: 26px 1fr 64px;      /* (carry only: user request, 2026-12-01, the roll-out is the player's to judge) */
       align-items: center;
       gap: 6px;
       padding: 3.5px 14px;
@@ -7929,7 +7929,7 @@
         <div class="card-h"><span id="bagTitle">Bag</span><span class="tag" id="bagTag"
             title="Average full swing from the current lie: 100% backswing, full tempo, centre strike, no wind, at your current Power">full
             swing, yds</span></div>
-        <div class="bag-head"><span></span><span>Club</span><span>Carry</span><span>Total</span></div>
+        <div class="bag-head"><span></span><span>Club</span><span>Carry</span></div>
         <div id="bagList"></div>
       </div>
       <div id="telemetry" class="card">
@@ -11317,7 +11317,7 @@
       function updateShapeLine() {
         let tr = null;
         if (!onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active) {
-          const ptr = previewTrack(state.club);      // (swing audit S9.3: to the shots' mean finish)
+          const ptr = previewTrack(state.club);      // (to where the shots land on average: no roll-out, user request 2026-12-01)
           if (ptr && ptr.some((p) => Math.abs(p.x) > 0.8 * YD)) tr = ptr;
         }
         shapeLine.visible = !!tr;
@@ -13092,11 +13092,11 @@
         swing: {
           name: 'The full swing', sub: 'Driver, woods and irons: distance, a draw or a fade by hand, spin', icon: '⛳', go: 'range', tryName: 'Try it on the range',
           slides: [
-            { img: 'swing-01', marks: [[52.6, 49, 1], [74.6, 10.5, 2], [23.8, 95.5, 3]], t: 'Look, aim, pick a club', pts: [`${tutK('A')} ${tutK('D')} turn your aim.`, `The bag shows how far each club carries and rolls: ${tutK('[')} ${tutK(']')} or the wheel picks one.`, `${tutK('Space')} steps in to the ball.`] },
+            { img: 'swing-01', marks: [[52.6, 49, 1], [74.6, 10.5, 2], [23.8, 95.5, 3]], t: 'Look, aim, pick a club', pts: [`${tutK('A')} ${tutK('D')} turn your aim.`, `The bag shows how far each club carries: ${tutK('[')} ${tutK(']')} or the wheel picks one.`, `${tutK('Space')} steps in to the ball.`] },
             { img: 'swing-02', marks: [[82, 56, 1], [10, 81, 2]], t: 'The swing guide', pts: ['The ring is your club, the white ball is the ball.', 'The marks along the line are how far back you swing: <b>100%</b> is a full swing.', `Hold ${tutK('Left-click')} to start a swing.`] },
             { img: 'swing-03', marks: [[20.5, 56, 1], [36.5, 80, 2]], t: 'Back for distance', pts: ['Pull the ring <b>left</b>, along the line.', 'The further back, the further the ball goes.', 'Past 100% adds a little distance, and a little risk.'] },
             { img: 'swing-04', t: 'Through the ball', pts: ['Swing the ring back <b>through the ball</b>.', 'Keep it moving: slowing down into the ball comes up short and crooked.', 'Missing the ball with the ring costs the most.'] },
-            { img: ['swing-05a', 'swing-05b'], marks: [[50.5, 66.4, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
+            { img: ['swing-05a', 'swing-05b'], marks: [[51.5, 66.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
             { img: ['swing-06a', 'swing-06b'], marks: [[49.6, 66.4, 2, 1]], cap: ['Your swing', 'The result'], t: 'A fade, by hand', pts: ['Swing <b>up and right</b> through the ball (out-to-in).', 'It curves <b>left to right</b>, and lands softer.', 'Straight along the line is your set-up shape.'] },
             { img: 'swing-07', marks: [[56, 37.5, 1], [56, 68.6, 2], [78.6, 83.5, 3]], t: 'What your swing did', pts: ['<b>Backswing</b>: how far back. <b>Downswing</b>: how briskly you came through.', '<b>Swing path</b> and <b>face</b>: why it curved.', '<b>Strike</b>: where on the face you hit it. Off the sweet spot loses distance.'] },
             { img: 'swing-08', marks: [[75.8, 52, 1], [75.8, 69, 2]], t: 'Set it up before you swing', pts: [`${tutK('F')} sets a draw or a fade, ${tutK('W')} ${tutK('S')} lower or higher, ${tutK('B')} more or less spin.`, 'Each one adds to the <b>difficulty</b>.', 'Stack several and even good swings start to miss.'] },
@@ -18685,8 +18685,8 @@
             padU0 = padU1 = padV = 8; minU = 28;
           } else {
             const r = lieRead(state.club), a = heading(state.aim);
-            const cLo = r.carryLo * YD, totHi = Math.max(r.totalMid, r.totalHi) * YD;
-            const ex = hp.ball.x + a.x * totHi, ez = hp.ball.z + a.z * totHi;
+            const cLo = r.carryLo * YD, cHi = r.carryHi * YD;          // (the carry: the map shows where it lands, not the roll-out)
+            const ex = hp.ball.x + a.x * cHi, ez = hp.ball.z + a.z * cHi;
             pts = [{ x: hp.ball.x + a.x * cLo, z: hp.ball.z + a.z * cLo }, { x: ex, z: ez }, ...landAreaPts()];
             if (hp.aimPin || Math.hypot(hole.pin.x - ex, hole.pin.z - ez) <= 35 * YD) pts.push(hole.pin);
             if (shot && !shot.done && Math.hypot(shot.flight.p.x, shot.flight.p.z) >= cLo * 0.5) pts.push({ x: hp.ball.x + shot.flight.p.x, z: hp.ball.z + shot.flight.p.z });
@@ -18697,7 +18697,7 @@
           if (onGreenView()) {
             pts.push(hole.pin, { x: hole.green.x, z: hole.green.z });
           } else {
-            const r = lieRead(state.club), a = heading(state.aim), dist = Math.max(r.totalMid, r.carryHi) * YD;
+            const r = lieRead(state.club), a = heading(state.aim), dist = r.carryHi * YD;
             pts.push({ x: hp.ball.x + a.x * dist, z: hp.ball.z + a.z * dist }, ...landAreaPts());
             if (hp.aimPin || pinDist() <= dist + 15 * YD) pts.push(hole.pin);
             const ballS = pathNear(hp.ball.x, hp.ball.z).s, endS = Math.min(hole.length, ballS + dist);
@@ -18762,7 +18762,7 @@
           g.strokeStyle = '#35e0ff'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(X(m.x, m.z), Y(m.x, m.z)); g.stroke(); g.setLineDash([]);
           g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(X(m.x, m.z), Y(m.x, m.z), 3, 0, 7); g.fill();
         }
-        if (!onGreenView() && !hp.done && state.view !== 'flight') drawShotPreview(g, X, Y, hp.ball);     // aim line: tick at carry, end at total + landing area
+        if (!onGreenView() && !hp.done && state.view !== 'flight') drawShotPreview(g, X, Y, hp.ball);     // the shot's path to its carry, and where it lands
         if (shot && !shot.done) { const s = shotHolePos(); g.fillStyle = '#ff3ea5'; g.beginPath(); g.arc(X(s.x, s.z), Y(s.x, s.z), 2.5, 0, 7); g.fill(); }
         const px = X(hole.pin.x, hole.pin.z), py = Y(hole.pin.x, hole.pin.z);
         g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 9); g.stroke();
@@ -18781,18 +18781,19 @@
         g.fillStyle = '#c9d4e0'; g.textBaseline = 'middle'; g.fillText(lbl, W - tw, H - 13.5);
         g.restore();
       }
-      // the shot that's set up, on a map (the hole's or the range's): its path (curved for a draw / fade), a tick at the carry
-      // (or the carry band from a rough lie), and the landing area. ball = where it's hit from, in the map's world frame.
+      // the shot that's set up, on a map (the hole's or the range's): its path (curved for a draw / fade) as far as it LANDS,
+      // a dot at the carry (or the carry band from a rough lie), and the landing area. Nothing shows the roll-out (user
+      // request, 2026-12-01: the player judges it, from the ground it lands on). ball = where it's hit from, in the map's frame.
       function drawShotPreview(g, X, Y, ball) {
         const bx = X(ball.x, ball.z), by = Y(ball.x, ball.z);
         {
-          const r = lieRead(state.club), a = heading(state.aim), tot = r.totalMid * YD, car = r.carryMid * YD;
-          const ex = ball.x + a.x * tot, ez = ball.z + a.z * tot, cx = ball.x + a.x * car, cz = ball.z + a.z * car;
+          const r = lieRead(state.club), a = heading(state.aim), car = r.carryMid * YD;
+          const cx = ball.x + a.x * car, cz = ball.z + a.z * car;
           const x1 = X(ball.x + a.x * r.carryLo * YD, ball.z + a.z * r.carryLo * YD), y1 = Y(ball.x + a.x * r.carryLo * YD, ball.z + a.z * r.carryLo * YD);
           // the shot's path (curved for a draw / fade), scaled to the read so a rough lie's fuzz is not given away
-          const st = stockShot(state.club), k2 = st.total > 0 ? r.totalMid / st.total : 1, tv = new THREE.Vector3();
-          // the landing area: where this shot is likely to finish (see landSpread), scaled to the read like the path; from
-          // a rough lie the read's own uncertainty stretches it down the line
+          const st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tv = new THREE.Vector3();
+          // the landing area: where this shot is likely to LAND (see landSpread's .carry), scaled to the read like the path;
+          // from a rough lie the read's own uncertainty stretches it down the line
           {
             const la = landArea(ball), M = (x, z) => ({ x: X(x, z), y: Y(x, z) });
             const c = M(la.c.x, la.c.z), p1 = M(la.c.x + la.u.x, la.c.z + la.u.z), p2 = M(la.c.x + la.v.x, la.c.z + la.v.z);
@@ -18809,9 +18810,10 @@
             g.restore();
           }
           g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by);
-          const ptr = previewTrack(state.club);      // (S9.3: to the shots' mean finish, as the landing area is)
-          if (ptr) for (const p of ptr) { toWorld(tv.set(p.x * k2, 0, p.z * k2)); g.lineTo(X(ball.x + tv.x, ball.z + tv.z), Y(ball.x + tv.x, ball.z + tv.z)); }
-          else g.lineTo(X(ex, ez), Y(ex, ez));
+          const ptr = previewTrack(state.club);      // (to where the shots land on average, the landing area's centre)
+          let px = cx, pz = cz;                      // (the path's end: the carry)
+          if (ptr) for (const p of ptr) { toWorld(tv.set(p.x * k2, 0, p.z * k2)); px = ball.x + tv.x; pz = ball.z + tv.z; g.lineTo(X(px, pz), Y(px, pz)); }
+          else g.lineTo(X(cx, cz), Y(cx, cz));
           g.stroke(); g.setLineDash([]);
           if (!r.exact) {
             const cHi = r.carryHi * YD;
@@ -18820,19 +18822,7 @@
             g.fillStyle = '#ffc24a';
             g.beginPath(); g.arc(lx, ly, 2, 0, 7); g.arc(hx, hy, 2, 0, 7); g.fill();
           } else {
-            // the carry, ON the path (user report, 2026-12-01: it sat on the straight aim line, off a draw's or fade's curve):
-            // the path's point at the stock carry's distance from the ball, scaled to the read as the path is
-            let px = cx, pz = cz;
-            if (ptr && ptr.length > 1) {
-              const want = st.carry * YD;
-              for (let i = 1; i < ptr.length; i++) {
-                const p0 = ptr[i - 1], p1 = ptr[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
-                if (d1 < want && i < ptr.length - 1) continue;
-                const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
-                toWorld(tv.set(lerp(p0.x, p1.x, u) * k2, 0, lerp(p0.z, p1.z, u) * k2)); px = ball.x + tv.x; pz = ball.z + tv.z;
-                break;
-              }
-            }
+            // the carry, at the path's end (user report, 2026-12-01: it sat on the straight aim line, off a draw's or fade's curve)
             g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(px, pz), Y(px, pz), 2.5, 0, 7); g.fill();
           }
         }
@@ -18847,7 +18837,7 @@
         if (!rangeZoom) return makeMapTransform(-14, 305 * YD, -88, 88);
         const r = lieRead(state.club), a = heading(state.aim), pts = [];
         const la = landArea(RANGE_TEE), ends = [1, -1].flatMap((s) => [{ x: la.c.x + s * la.u.x, z: la.c.z + s * la.u.z }, { x: la.c.x + s * la.v.x, z: la.c.z + s * la.v.z }]);
-        const tot = Math.max(r.totalMid, r.totalHi) * YD, cLo = r.carryLo * YD, pin = PINS[state.pin].pos;
+        const tot = r.carryHi * YD, cLo = r.carryLo * YD, pin = PINS[state.pin].pos;      // (to the carry: no roll-out shown)
         if (rangeZoom === 1) pts.push(RANGE_TEE, { x: a.x * tot, z: a.z * tot }, ...ends);
         else pts.push({ x: a.x * cLo, z: a.z * cLo }, { x: a.x * tot, z: a.z * tot }, ...ends);
         if (Math.hypot(pin.x - a.x * tot, pin.z - a.z * tot) <= 40 * YD) pts.push(pin);
@@ -19149,30 +19139,36 @@
         const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed };
         const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');     // (the model: a demo shares its slot)
         if (spreadCache.has(key)) return spreadCache.get(key);
-        const rnd = rng32(90210), P = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
+        const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
         for (let i = 0; i < n; i++) {
           const sw = spreadSwing(rnd);
           const r = computeImpact(sw, su, club, env0, rnd);
           const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, teed ? 0.04 : 0);
           for (let n = 0; f.phase !== 'stopped' && n < 20000; n++) stepFlight(f, 1 / 120);
           P.push({ x: f.p.x, z: f.p.z });
+          C.push(f.land ? { x: f.land.x, z: f.land.z } : { x: f.p.x, z: f.p.z });          // where it first came down
         }
-        const mx = P.reduce((s, p) => s + p.x, 0) / P.length, mz = P.reduce((s, p) => s + p.z, 0) / P.length;
-        let sxx = 0, szz = 0, sxz = 0;
-        for (const p of P) { sxx += (p.x - mx) ** 2; szz += (p.z - mz) ** 2; sxz += (p.x - mx) * (p.z - mz); }
-        sxx /= P.length; szz /= P.length; sxz /= P.length;
-        const out = { mx, mz, sxx, szz, sxz, pts: P };
+        const stats = (Q) => {
+          const mx = Q.reduce((s, p) => s + p.x, 0) / Q.length, mz = Q.reduce((s, p) => s + p.z, 0) / Q.length;
+          let sxx = 0, szz = 0, sxz = 0;
+          for (const p of Q) { sxx += (p.x - mx) ** 2; szz += (p.z - mz) ** 2; sxz += (p.x - mx) * (p.z - mz); }
+          return { mx, mz, sxx: sxx / Q.length, szz: szz / Q.length, sxz: sxz / Q.length, pts: Q };
+        };
+        // the finishes (the bag's spread, the S9.2 ratio) and, as .carry, where the same shots LANDED: the minimap's area,
+        // its path and the course's shape line stop at the carry (user request, 2026-12-01: the roll-out is the player's to judge)
+        const out = { ...stats(P), carry: stats(C) };
         if (spreadCache.size > 200) spreadCache.clear();
         spreadCache.set(key, out);
         return out;
       }
       // The minimap's landing area in WORLD coordinates: centre and the two axis vectors, scaled to the read like the path
-      // (k2), and stretched down the line by a rough lie's read uncertainty.
+      // (k2), and stretched down the line by a rough lie's read uncertainty. It is where the shots LAND, not where they stop
+      // (user request, 2026-12-01: a player knows their carry; the roll-out on a fairway, green or rough is theirs to judge).
       function landArea(ball = hp.ball) {                    // (ball: where it's hit from — the hole's ball, or the range's tee)
         // (k2 is only the read's bias: the spread's own mean already includes the lie, which lieRead's centre now does too)
-        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.total > 0 ? r.totalMid / (st.total * (r.lieK ? r.lieK.total : 1)) : 1;
-        const sp = landSpread(state.club, true), tot = r.totalMid * YD;
-        const [a1, a2] = spreadAxes(sp.sxx, sp.szz + (r.exact ? 0 : (r.half * tot / 2) ** 2), sp.sxz);
+        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / (st.carry * (r.lieK ? r.lieK.carry : 1)) : 1;
+        const sp = landSpread(state.club, true).carry, car = r.carryMid * YD;
+        const [a1, a2] = spreadAxes(sp.sxx, sp.szz + (r.exact ? 0 : (r.half * car / 2) ** 2), sp.sxz);
         const tv = new THREE.Vector3(), w = (x, z) => { toWorld(tv.set(x * k2, 0, z * k2)); return { x: tv.x, z: tv.z }; };
         const c = w(sp.mx, sp.mz);
         return { c: { x: ball.x + c.x, z: ball.z + c.z }, u: w(a1.x, a1.z), v: w(a2.x, a2.z), exact: r.exact };
@@ -19192,24 +19188,32 @@
         const a = SPREAD.sigmas * Math.sqrt(Math.max(0, m + d)), b = SPREAD.sigmas * Math.sqrt(Math.max(0, m - d));
         return [{ x: Math.cos(th) * a, z: Math.sin(th) * a }, { x: -Math.sin(th) * b, z: Math.cos(th) * b }];
       }
-      // Swing audit S9.3: the shot preview's path bent to finish where the shots really average sideways (landSpread's mean,
-      // the landing ellipse's centre), not where a perfect swing finishes. A scatter error that opens the face adds more
-      // curve than one that closes it takes away, so the average fade bends further: the driver's 5 yds. The bend grows
-      // with the square of the distance (like a curve's); the length stays the read's.
+      // The shot preview's path (the minimap's dashed line, the course's cyan shape line): the stock shot's ground track up
+      // to where it LANDS, its carry (user request, 2026-12-01: the roll-out is the player's to judge, so no preview shows
+      // it), bent so it lands where the shots really average sideways (landSpread's carry mean, the landing ellipse's
+      // centre) and not where a perfect swing lands (swing audit S9.3: a scatter error that opens the face adds more curve
+      // than one that closes it takes away). The bend grows with the square of the distance, like a curve's.
       const previewCache = new WeakMap();
       function previewTrack(ci = state.club) {
         const st = stockShot(ci);
         if (!st.track || isChip()) return st.track;
-        const sp = landSpread(ci, ci === state.club), e = st.track[st.track.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
-        if (Math.abs(dx) < 0.3 * YD || L < 1) return st.track;
-        const c = previewCache.get(st.track);
+        const T = st.track, want = st.carry * YD, to = [T[0]];
+        for (let i = 1; i < T.length; i++) {
+          const p0 = T[i - 1], p1 = T[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
+          if (d1 < want && i < T.length - 1) { to.push(p1); continue; }
+          const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
+          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u) });
+          break;
+        }
+        const sp = landSpread(ci, ci === state.club).carry, e = to[to.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
+        const c = previewCache.get(T);
         if (c && Math.abs(c.dx - dx) < 1e-6) return c.tr;
-        const tr = st.track.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
-        previewCache.set(st.track, { dx, tr });
+        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
+        previewCache.set(T, { dx, tr });
         return tr;
       }
-      // where the shot finishes sideways on average (yds, + right): the preview's end
-      const previewSide = (ci = state.club) => (isChip() ? stockShot(ci).side : landSpread(ci, ci === state.club).mx / YD);
+      // where the shot lands sideways on average (yds, + right): the preview's end
+      const previewSide = (ci = state.club) => (isChip() ? stockShot(ci).side : landSpread(ci, ci === state.club).carry.mx / YD);
       function stockShot(ci, bs = 1) {
         const club = CLUBS[ci], teed = isTeed(club), chip = isChip();
         // the selected club uses the live setup (tweaks included); every other bag row uses ITS OWN solved shape with the
@@ -19415,7 +19419,7 @@
           const shown = /*<tour>*/careerOn && demo && demo.idx === i && demo.on ? demo.model : careerOn ? career.bag[i] : /*</tour>*/null;
           const make = shown && CLUB_MODELS[shown] ? `<em class="bag-tag">${CLUB_MODELS[shown].brand} ${CLUB_MODELS[shown].name.replace(/ \(\d{4}\)/, '')}</em>` : '';
           const cname = make ? WEDGE_SHORT[c.name] || c.name : c.name;      // (with the make beside it, a wedge is PW / AW / GW / SW / LW)
-          h += `<div class="bag-row${i === state.club ? ' on' : ''}${risk}${snapped ? ' snapped' : ''}${lux ? ' lux' : ''}" data-i="${i}"${tip}><kbd>${CLUB_KEYS[pos] || '·'}</kbd><span>${lux ? '✦ ' : ''}${cname}${snapped ? ' ✕ snapped' : fit.s >= 0.5 ? ' ✕' : fit.s > 0.02 ? ' ⚠' : ''}${make}</span><b>${snapped ? '—' : r.carryTxt}</b><i>${snapped ? '—' : r.totalTxt}</i></div>`;
+          h += `<div class="bag-row${i === state.club ? ' on' : ''}${risk}${snapped ? ' snapped' : ''}${lux ? ' lux' : ''}" data-i="${i}"${tip}><kbd>${CLUB_KEYS[pos] || '·'}</kbd><span>${lux ? '✦ ' : ''}${cname}${snapped ? ' ✕ snapped' : fit.s >= 0.5 ? ' ✕' : fit.s > 0.02 ? ' ⚠' : ''}${make}</span><b>${snapped ? '—' : r.carryTxt}</b></div>`;     // (carry only: user request, 2026-12-01)
         });
         $('bagList').innerHTML = h;
         // keep the selected club in view when the list is short (on a hole the map shares the column)
@@ -19458,10 +19462,10 @@
           + `${cell('Depth', A.deep, Bn.deep, r0, ' yd', 'down', 'How much the distance varies, short to long (about 85% of shots): smaller is more consistent')}</div>`;
         const short = (id) => CLUB_MODELS[id].name.replace(/ \(\d{4}\)/, '');
         return `<div class="bag-row bag-own${sel && !demo.on ? ' on' : ''}" data-i="${i}" data-pick="own" title="Your ${modelName(own)} — click to hit it"><kbd>${CLUB_KEYS[pos] || '·'}</kbd>`
-          + `<span>${c.name} <em class="bag-tag">yours · ${short(own)}</em></span><b>${a.carryTxt}</b><i>${a.totalTxt}</i></div>`
+          + `<span>${c.name} <em class="bag-tag">yours · ${short(own)}</em></span><b>${a.carryTxt}</b></div>`
           + `<div class="bag-row bag-demo${sel && demo.on ? ' on' : ''}" data-i="${i}" data-pick="demo" title="${modelName(demo.model)}: ${CLUB_MODELS[demo.model].note} — click to hit it"><kbd>⇄</kbd>`
-          + `<span>${c.name} <em class="bag-tag demo">demo · ${short(demo.model)}</em></span><b>${b.carryTxt}</b><i>${b.totalTxt}</i></div>`
-          + `<div class="bag-cmp"><span>Demo vs yours: carry ${d(a.carryMid, b.carryMid)} · total ${d(a.totalMid, b.totalMid)} yds</span>`
+          + `<span>${c.name} <em class="bag-tag demo">demo · ${short(demo.model)}</em></span><b>${b.carryTxt}</b></div>`
+          + `<div class="bag-cmp"><span>Demo vs yours: carry ${d(a.carryMid, b.carryMid)} yds</span>`
           + `<span class="hint">${sel ? `${CLUB_KEYS[pos] || 'Click'} ${CLUB_KEYS[pos] ? 'again ' : ''}swaps · hitting ${demo.on ? 'the demo' : 'yours'}` : 'click a row to hit it'}</span>${stats}</div>`;
       }
       /*</tour>*/function setPin(i) { state.pin = (i + PINS.length) % PINS.length; state.aim = PINS[state.pin].brg; }
@@ -20120,10 +20124,10 @@
         const read = lieRead(state.club);
         const fitNow = clubFit(club, state.lie, isTeed(club));
         const fitTxt = fitNow.s > 0.02 ? `  ·  ${fitNow.s >= 0.5 ? '✕ WRONG CLUB FOR THIS LIE' : '⚠ risky from this lie'} (${Math.round(fitNow.mishit * 100)}% mishit, −${Math.round((1 - fitNow.power) * 100)}% speed)` : '';
-        const pSide = chip ? 0 : previewSide(state.club), sideTxt = !chip && Math.abs(pSide) >= 1 ? ` · finishes ${Math.abs(pSide).toFixed(0)} yd ${pSide > 0 ? 'R' : 'L'}` : '';     // (S9.3: the average finish)
+        const pSide = chip ? 0 : previewSide(state.club), sideTxt = !chip && Math.abs(pSide) >= 1 ? ` · lands ${Math.abs(pSide).toFixed(0)} yd ${pSide > 0 ? 'R' : 'L'}` : '';     // (S9.3; since 2026-12-01 where it lands on average, as the map's area)
         const demoTxt = /*<tour>*/careerOn && demo && demo.model && demo.idx === state.club ? (demo.on ? ' (DEMO)' : ' (yours)') : /*</tour>*/'';       // a pro-shop demo in this slot
         setText('tbClub', chip ? `${club.name}${demoTxt} · ${CHIP_TYPES[state.chipType].name}${fitTxt}`
-          : `${club.name}${demoTxt}${shotName() !== 'Stock' ? ` · ${shotName()}` : ''} · ${read.carryTxt} yd carry / ${read.totalTxt} total${sideTxt}${fitTxt}`);
+          : `${club.name}${demoTxt}${shotName() !== 'Stock' ? ` · ${shotName()}` : ''} · ${read.carryTxt} yd carry${sideTxt}${fitTxt}`);     // (carry only: user request, 2026-12-01)
         $('tbClub').style.color = fitNow.s >= 0.5 ? 'var(--red)' : fitNow.s > 0.02 ? 'var(--amber)' : '';
         if (chip) {             // the pin's distance is read through the same band as the landing spot, so it cannot give the answer away
           const offYd = Math.tan(state.aim * D2R) * green.distFt * FT / YD;
