@@ -6119,6 +6119,7 @@
         diePastFt: 1.5,
         fringeDrag: 2.5, roughDrag: 6,
         maxSlope: 0.038, maxSlopeAtPin: 0.022,
+        surroundFade: 9,
       };
       const PUTTERS = {
         blade: { name: 'Blade Putter', gate: 0.030, pathGain: 0.40, sweet: 4, tempoZone: 0.08 },
@@ -6230,7 +6231,29 @@
           return { x: gx, z: gz };
         };
         const surf = { h, grad, inside, outline, pin, stimp, decel: rollDecel(stimp), tilt, bumps, tiers, seed };
-        return fitSurface(surf);
+        fitSurface(surf);
+        {
+          const ring = outlinePts(outline, 1, 96);
+          let L = Infinity;
+          for (const [x, z] of ring) L = Math.min(L, h(x, z));
+          const F = PUTT.surroundFade, hGreen = h, gGreen = grad;
+          const fadeAt = (x, z) => {
+            const e = inEllipse(outline, x, z);
+            if (e <= 1) return 0;
+            const q = Math.sqrt(e), dist = Math.hypot(x - outline.x, z - outline.z), w = clamp(dist * (1 - 1 / q) / F, 0, 1);
+            return w * w * (3 - 2 * w);
+          };
+          surf.groundLevel = L;
+          surf.h = (x, z) => { const s = fadeAt(x, z); return s >= 1 ? L : s <= 0 ? hGreen(x, z) : lerp(hGreen(x, z), L, s); };
+          surf.grad = (x, z) => {
+            const s = fadeAt(x, z);
+            if (s <= 0) return gGreen(x, z);
+            if (s >= 1 && fadeAt(x + 0.06, z) >= 1 && fadeAt(x - 0.06, z) >= 1 && fadeAt(x, z + 0.06) >= 1 && fadeAt(x, z - 0.06) >= 1) return { x: 0, z: 0 };
+            const e = 0.05;
+            return { x: (surf.h(x + e, z) - surf.h(x - e, z)) / (2 * e), z: (surf.h(x, z + e) - surf.h(x, z - e)) / (2 * e) };
+          };
+        }
+        return surf;
       }
 
       function greenView(surface, ball = { x: 0, z: 0 }) {

@@ -9246,6 +9246,8 @@
         diePastFt: 1.5,                  // the target pace finishes this far past the hole
         fringeDrag: 2.5, roughDrag: 6,   // friction multipliers on the collar and rough off the green
         maxSlope: 0.038, maxSlopeAtPin: 0.022,    // safety caps so a ball can always come to rest on any legal stimp
+        surroundFade: 9,                 // m: off the green, the ground eases from the green's edge to one flat level over this (makeSurface):
+                                         // the back of a raised green banks down at most 6% on the first two courses, 12% at Blackwater
       };
       // gate = half-width of the putter gate (fraction of the 100% stroke length); pathGain = degrees of start line per
       // degree of stroke direction; sweet = sweet-spot radius (mm); tempoZone = +/- band around 1.00 (pure, PUTT.tempoPure)
@@ -9368,7 +9370,36 @@
           return { x: gx, z: gz };
         };
         const surf = { h, grad, inside, outline, pin, stimp, decel: rollDecel(stimp), tilt, bumps, tiers, seed };
-        return fitSurface(surf);
+        fitSurface(surf);
+        // THE GREEN'S SURROUNDS (user report, 2026-12-01: "the green looks sunken into the ground"). The green's tilt is a plane,
+        // and it used to run on forever: the ground round the green, and wherever a chip was played from, tilted with it. The
+        // course is flat, and a chip view draws the green relative to the ball, so from the green's high side the whole green
+        // sat in a pit (6-10 in from 30 yds behind a 1.3% green, up to about 2 ft on a steep one from further out), and from
+        // its low side it stood up on a plinth. Now the green keeps every slope it has; off it, the ground eases over
+        // PUTT.surroundFade metres to one flat level, the green's lowest edge: a green can sit a little proud at the back,
+        // as a built-up green does, but never below the ground round it. (Its slopes were fitted above, inside the green only.)
+        {
+          const ring = outlinePts(outline, 1, 96);
+          let L = Infinity;
+          for (const [x, z] of ring) L = Math.min(L, h(x, z));
+          const F = PUTT.surroundFade, hGreen = h, gGreen = grad;
+          const fadeAt = (x, z) => {             // 0 on the green, easing to 1 at F metres beyond its edge
+            const e = inEllipse(outline, x, z);
+            if (e <= 1) return 0;
+            const q = Math.sqrt(e), dist = Math.hypot(x - outline.x, z - outline.z), w = clamp(dist * (1 - 1 / q) / F, 0, 1);
+            return w * w * (3 - 2 * w);
+          };
+          surf.groundLevel = L;
+          surf.h = (x, z) => { const s = fadeAt(x, z); return s >= 1 ? L : s <= 0 ? hGreen(x, z) : lerp(hGreen(x, z), L, s); };
+          surf.grad = (x, z) => {
+            const s = fadeAt(x, z);
+            if (s <= 0) return gGreen(x, z);
+            if (s >= 1 && fadeAt(x + 0.06, z) >= 1 && fadeAt(x - 0.06, z) >= 1 && fadeAt(x, z + 0.06) >= 1 && fadeAt(x, z - 0.06) >= 1) return { x: 0, z: 0 };
+            const e = 0.05;
+            return { x: (surf.h(x + e, z) - surf.h(x - e, z)) / (2 * e), z: (surf.h(x, z + e) - surf.h(x, z - e)) / (2 * e) };
+          };
+        }
+        return surf;
       }
 
       function greenView(surface, ball = { x: 0, z: 0 }) {
@@ -19465,7 +19496,8 @@
           + `<span>${c.name} <em class="bag-tag">yours · ${short(own)}</em></span><b>${a.carryTxt}</b></div>`
           + `<div class="bag-row bag-demo${sel && demo.on ? ' on' : ''}" data-i="${i}" data-pick="demo" title="${modelName(demo.model)}: ${CLUB_MODELS[demo.model].note} — click to hit it"><kbd>⇄</kbd>`
           + `<span>${c.name} <em class="bag-tag demo">demo · ${short(demo.model)}</em></span><b>${b.carryTxt}</b></div>`
-          + `<div class="bag-cmp"><span>Demo vs yours: carry ${d(a.carryMid, b.carryMid)} yds</span>`
+          // (user request, 2026-12-01: the club list shows carry only, but a demo shows how much more or less it rolls out)
+          + `<div class="bag-cmp"><span>Demo vs yours: carry ${d(a.carryMid, b.carryMid)} · roll ${(() => { const v = Math.round(Bn.roll - A.roll); return `<b>${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}</b>`; })()} yds</span>`
           + `<span class="hint">${sel ? `${CLUB_KEYS[pos] || 'Click'} ${CLUB_KEYS[pos] ? 'again ' : ''}swaps · hitting ${demo.on ? 'the demo' : 'yours'}` : 'click a row to hit it'}</span>${stats}</div>`;
       }
       /*</tour>*/function setPin(i) { state.pin = (i + PINS.length) % PINS.length; state.aim = PINS[state.pin].brg; }
