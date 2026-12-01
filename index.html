@@ -111,7 +111,8 @@
    C9. Tilt (bad streak), changed after playtest for every stroke: only the lie the ball finishes in counts (tiltFromLie).
        Rough or sand adds a level; fairway or tee clears it; hardpan leaves it alone. The swing itself no longer adds
        Tilt. (User, 2026-11-20, putting audit PT7: the green or fringe takes one level off; it used to clear it, so Tilt
-       never reached a putt or the next tee. A putt that stays on the green leaves Tilt as it is.)
+       never reached a putt or the next tee. A putt that stays on the green leaves Tilt as it is. User, 2026-12-01: it
+       stops at 5, and finishing in a better lie than you played from halves it, even if that lie is still rough or sand.)
 -->
   <style>
     :root {
@@ -8426,6 +8427,8 @@
         // Was 0.45 × n × (1 + 0.15(n − 1)): 0.45, 1.04, 1.76, 2.61. Past the ladder each extra bad shot adds tiltLadderMore.
         tiltLadder: [0.10, 0.55, 1.35, 2.30],
         tiltLadderMore: 1.0,
+        tiltMax: 5,                     // user request, 2026-12-01: the most Tilt there is (it had no ceiling: double figures happened)
+        tiltBetterLie: 0.5,             // ...and a shot that finishes in a better lie than it was played from keeps this share (rounded down)
         compOffsetMax: 0.85,            // fraction of Tilt difficulty offset at Composure 10 (0% at Composure 1)
         fitPower: 0.45,                 // share of ball speed lost at a total misfit (the club cannot get to the ball cleanly)
         fitLaunch: 0.35,                // share of launch angle lost at a total misfit (it comes out low and thin)
@@ -11596,7 +11599,7 @@
         syncPanel();
       }
       function setBadStreak(n) {
-        state.badStreak = Math.max(0, Math.round(n));
+        state.badStreak = clamp(Math.round(n), 0, TUNE.tiltMax);      // (capped: user request, 2026-12-01)
         if (telemetry && telemetry.res) applyTiltToRes(telemetry.res);
         syncPanel();
       }
@@ -11631,9 +11634,16 @@
       // the fairway does, so Tilt was always zero on a green and at the end of every hole: nobody putted under pressure,
       // nothing followed you to the next tee and a caddie's calm had nothing to walk off. A putt that stays on the green
       // leaves Tilt as it is (updatePutt), and so does holing it: what is left goes to the next tee.
-      function tiltFromLie(key) {
-        if (key === 'light' || key === 'heavy' || key === 'fescue' || key === 'bunker' || key === 'fbunker' || key === 'ob' || key === 'water') setBadStreak(state.badStreak + 1);
-        else if (key === 'green' || key === 'fringe') setBadStreak(state.badStreak - 1);
+      // (User, 2026-12-01: Tilt was too punishing for a beginner.) It stops at TUNE.tiltMax, and a shot that finishes in a
+      // BETTER lie than it was played from takes it down by half (TUNE.tiltBetterLie, rounded down) instead of adding a level,
+      // even if that lie is still rough or sand: heavy rough to light rough, or a bunker to the rough, is progress.
+      // fromLie: the lie it was played from (a LIES key; state.lie until the next shot is set up). Ranks, best first:
+      const TILT_LIE_RANK = { fairway: 0, tee: 0, green: 0, fringe: 0, hardpan: 1, light: 2, heavy: 3, fescue: 3, fbunker: 4, bunker: 4, ob: 5, water: 5 };
+      function tiltFromLie(key, fromLie = state.lie) {
+        if (key === 'light' || key === 'heavy' || key === 'fescue' || key === 'bunker' || key === 'fbunker' || key === 'ob' || key === 'water') {
+          const was = TILT_LIE_RANK[fromLie], now = TILT_LIE_RANK[key];
+          setBadStreak(was !== undefined && now < was ? Math.floor(state.badStreak * TUNE.tiltBetterLie) : state.badStreak + 1);
+        } else if (key === 'green' || key === 'fringe') setBadStreak(state.badStreak - 1);
         else if (key === 'fairway' || key === 'tee') setBadStreak(0);
       }
 
@@ -11670,7 +11680,7 @@
         // (the hole straight ahead: that's the practice green's and the hole's own frame; long > 0 is past the hole)
         // a putt that stays on the green (or its collar), holed or not, leaves Tilt as it is; one that runs off into the rough
         // adds to it. (Putting audit PT7: it used to clear it.)
-        if (!q.holed && green.inside && !green.inside(q.p.x, q.p.z, 1.3)) tiltFromLie('light');
+        if (!q.holed && green.inside && !green.inside(q.p.x, q.p.z, 1.3)) tiltFromLie('light', 'green');     // (played from the green: worse, so +1)
         const fl = puttRun.res.flags.length ? puttRun.res.flags.join(' · ') + '\n' : '';
         const where = `${Math.abs(long) < 0.03 ? 'pin high' : `${fmtFtIn(long)} ${long > 0 ? 'long' : 'short'}`}, ${Math.abs(side) < 0.03 ? 'on line' : `${fmtFtIn(side)} ${side > 0 ? 'right' : 'left'}`}`;
         toast(q.holed ? `${fl}HOLED IT\nfrom ${green.distFt < 10 ? green.distFt.toFixed(1) : green.distFt.toFixed(0)} ft` : `${fl}${q.lip ? 'LIPPED OUT · ' : ''}${fmtFtIn(left)} left\n${where}`, 4500);
@@ -12866,8 +12876,8 @@
       }
       // How tilt stacks: one bar per bad shot in a row, sized by the raw penalty (it grows faster than the count).
       function tipsTiltLadder() {
-        const top = tiltPenalty(1, 4), cur = Math.min(4, state.badStreak);
-        const rows = ['Calm', '1 bad shot', '2 in a row', '3 in a row', '4+ in a row'].map((name, i) => {
+        const top = tiltPenalty(1, TUNE.tiltMax), cur = Math.min(TUNE.tiltMax, state.badStreak);
+        const rows = ['Calm', '1 bad shot', '2 in a row', '3 in a row', '4 in a row', `${TUNE.tiltMax}: the most`].slice(0, TUNE.tiltMax + 1).map((name, i) => {
           const w = i ? Math.max(4, tiltPenalty(1, i) / top * 100) : 0;
           return `<div class="tl-row${i === cur ? ' on' : ''}"><span>${name}${i === cur ? ' ◀' : ''}</span>
             <div class="bar"><div class="fill ${i >= 3 ? 'bad' : i ? 'over' : ''}" style="width:${w.toFixed(0)}%"></div></div></div>`;
@@ -13071,9 +13081,10 @@
         liePage();
         sec('Tilt', state.badStreak > 0 ? `you're tilted${state.badStreak > 1 ? ' ×' + state.badStreak : ''}` : 'calm', [
           'Tilt is <b>nerves after bad shots</b>: finishing in rough, sand, water or out of bounds adds a level',
-          'One bad shot only <b>rattles you a little</b>; bad shots in a row <b>stack</b>, and each level costs a lot more than the last',
+          `One bad shot only <b>rattles you a little</b>; bad shots in a row <b>stack</b>, and each level costs a lot more than the last · it stops at <b>${TUNE.tiltMax}</b>`,
           'It adds to the difficulty <b>and exaggerates your swing</b>: a crooked line curves more, an off-centre strike drifts further',
           '<span class="pro">Reach the fairway</span> and it clears completely · the <span class="pro">green or fringe</span> takes one level off · hardpan leaves it as it is',
+          '<span class="pro">Improve your lie</span> and it <b>halves</b>, even if you\'re still in trouble: heavy rough to light rough, or sand to the rough',
           'It <b>follows you onto the green</b>: a narrower gate and shaking hands',
           round.on && 'In a round it follows you to the next tee',
           'Shows as <b>TILTED</b> on the swing card',
