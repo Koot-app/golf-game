@@ -3028,6 +3028,10 @@
       font-variant-numeric: tabular-nums;
     }
 
+    #windDial.band .wd-txt b {
+      font-size: 21px;
+    }
+
     .wd-txt b small {
       font-size: 12px;
       font-weight: 700;
@@ -5249,7 +5253,7 @@
             title="Stat points assigned to Composure (1–10). Consecutive bad shots stack a Tilt difficulty penalty behind the scenes; higher Composure offsets that penalty."><span>Composure</span><input
               type="range" id="inComp" min="1" max="10" step="1" value="5"><b id="outComp"></b></label>
           <label class="row dev-only"
-            title="How accurately you read club distances from rough/sand lies and pace/slope on the green."><span>Perception</span><input
+            title="How accurately you read club distances from rough/sand lies, pace/slope on the green, and the wind's strength."><span>Perception</span><input
               type="range" id="inPer" min="1" max="10" step="1" value="5"><b id="outPer"></b></label>
 
           <details class="pn-more"><summary>⚙ Settings · swing calibration</summary>
@@ -5334,9 +5338,9 @@
           <div class="chip-pill" data-shape="draw"><b>Draw</b><i>Right → left</i></div>
           <div class="chip-pill" data-shape="fade"><b>Fade</b><i>Left → right</i></div>
           <div class="shot-sep"></div>
-          <div class="chip-pill" data-spinctl="-1" title="Less spin: a shallow sweep. Less backspin, a touch higher, rolls out further, curves a bit more. Strong with lofted clubs, little effect with woods."><b>Less</b><i>Sweep</i></div>
+          <div class="chip-pill" data-spinctl="-1" title="Less spin: held off, a shallow strike a touch higher on the face. Less backspin, a touch higher, rolls out further, curves a bit more. Strongest on pitches and chips; on a full swing a wedge loses about 15%, a long club next to nothing."><b>Less</b><i>Hold off</i></div>
           <div class="chip-pill on" data-spinctl="0" title="Normal spin for this club and height."><b>Normal</b><i>Spin · B</i></div>
-          <div class="chip-pill" data-spinctl="1" title="More spin: a steeper, trapping strike. More backspin, a touch lower and shorter, stops quicker. Full effect with wedges, little with long clubs, capped from rough and sand. The riskier strike."><b>More</b><i>Trap</i></div>
+          <div class="chip-pill" data-spinctl="1" title="More spin: a crisp, slightly de-lofted strike low on the face. More backspin, a touch lower and shorter, stops quicker. Best low (a low wedge checks hardest; a high one stops by its steep landing, not its spin), strongest on pitches and chips; on a full swing a wedge gains about 12%, a long club next to nothing. Capped from rough and sand. The riskier strike."><b>More</b><i>Crisp</i></div>
         </div>
         <div class="bar-row only-range"
           title="Height at address: W lowers, S raises (two levels each way), or click a level. Lower = less loft and less spin, so it runs out; higher = more of both. Ball position (A/D) counts toward the same height difficulty.">
@@ -5546,6 +5550,8 @@
         cxHeight: [0, 0.25, 0.60, 1.05],
         spinAuthLoLoft: 14, spinAuthHiLoft: 44, spinAuthMin: 0.08,
         spinMore: 0.30, spinLess: 0.25,
+        spinMoreFull: 0.12, spinLessFull: 0.15, cxSpinMoreFull: 0.22, cxSpinLessFull: 0.10, spinFullFrom: 0.5, spinFullAt: 0.9,
+        spinMoreHigh: 0.5, slipLoft: 50, slipSpan: 20,
         spinMoreLaunch: -1.0, spinLessLaunch: 0.8,
         spinMoreSpeed: 0.02,
         sideLiftMaxDeg: 25,
@@ -5588,6 +5594,7 @@
         lowWoodLoft: 16, lowWoodDeg: 1.5,
         highWoodDeg: 1.5, highWoodSpin: 0.25,
         highCxBlade: 2, highCxGi: 0.6,
+        windReadHalf: [0.35, 0.03], windReadMph: 2, windReadBias: 0.2,
         lowMinDynLoft: 9.3,
         knuckleFrom: 1.5, knuckleSpan: 1.8, knuckleSpin: 0.45, knuckleVar: 0.6, knuckleSpeed: 0.08,
         decelRatio: 0.70, decelSpan: 0.35, decelSpeedMult: 0.94, decelStrikeMm: 4,
@@ -5797,10 +5804,15 @@
         if (knuckle > 0.5) flags.push('KNUCKLEBALL');
         const levelLoft = loftRaw - faceLoft, spinLoft = Math.max(12, club.dynLoft - club.aoa);
         const setupBase = clamp(1 + faceLoft * (0.2 / 3.0), club.floor, 1.5);
-        const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft * (club.loft < TUNE.lowWoodLoft ? TUNE.highWoodSpin : 1) : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
+        const raiseSpin = club.loft < TUNE.lowWoodLoft ? TUNE.highWoodSpin : clamp((TUNE.slipLoft - spinLoft) / TUNE.slipSpan, 0, 1);
+        const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft * raiseSpin : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
         const spinCtl = clamp(Math.round(setup.spinCtl || 0), -1, 1);
         const spinAuth = clamp((club.loft - TUNE.spinAuthLoLoft) / (TUNE.spinAuthHiLoft - TUNE.spinAuthLoLoft), TUNE.spinAuthMin, 1);
-        const spinGain = spinCtl > 0 ? 1 + TUNE.spinMore * spinAuth * (lie.spinCap ?? 1) : spinCtl < 0 ? 1 - TUNE.spinLess * spinAuth : 1;
+        const swingFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
+        const spinFullK = align ? 0 : clamp((swingFrac - TUNE.spinFullFrom) / (TUNE.spinFullAt - TUNE.spinFullFrom), 0, 1);
+        const moreHigh = levels > 0 ? lerp(1, TUNE.spinMoreHigh, clamp(levels / 2, 0, 1)) : 1;
+        const moreAmt = lerp(TUNE.spinMore, TUNE.spinMoreFull, spinFullK) * moreHigh, lessAmt = lerp(TUNE.spinLess, TUNE.spinLessFull, spinFullK);
+        const spinGain = spinCtl > 0 ? 1 + moreAmt * spinAuth * (lie.spinCap ?? 1) : spinCtl < 0 ? 1 - lessAmt * spinAuth : 1;
         if (spinCtl) flags.push(spinCtl > 0 ? 'MORE SPIN' : 'LESS SPIN');
         const spinCapAsk = (a, own) => (a > 1 ? Math.max(1, Math.min(a, TUNE.spinAskMax, TUNE.spinMaxRpm / Math.max(1, own))) : a);
         const spinRef = club.spin * setupBase * lie.spin * powerFromBackswing(sw.bs) * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1);
@@ -5836,7 +5848,8 @@
             if (hk !== 1) return hk * (i >= 3 ? TUNE.cxHeight[3] : lerp(TUNE.cxHeight[i], TUNE.cxHeight[i + 1], L - i));
             return i >= 3 ? TUNE.cxHeight[3] : lerp(TUNE.cxHeight[i], TUNE.cxHeight[i + 1], L - i);
           })(),
-          spin: spinCtl > 0 ? TUNE.cxSpinMore * spinAuth * (lie.spinCap ?? 1) * moreKept : spinCtl < 0 ? TUNE.cxSpinLess * spinAuth : 0,
+          spin: spinCtl > 0 ? lerp(TUNE.cxSpinMore, TUNE.cxSpinMoreFull, spinFullK) * moreHigh * spinAuth * (lie.spinCap ?? 1) * moreKept
+            : spinCtl < 0 ? lerp(TUNE.cxSpinLess, TUNE.cxSpinLessFull, spinFullK) * spinAuth : 0,
           lie: (lie.cx || 0) * (1 - bounceK),
           flop: flop ? CHIP.flopCx * (club.flopX || 1) : 0,
           grain: (ftpIntent < 0 && traj > 0) || (ftpIntent > 0 && traj < 0)
@@ -9555,8 +9568,9 @@
               if (c.highCx < 1) return '<span class="pro">These irons get the ball up easily: <b>High</b> adds less difficulty than with players\' irons</span>';
               if (c.highCx > 1) return '<span class="con">A blade takes more to hit high: <b>High</b> adds more difficulty than with a forgiving set</span>';
               return c.loft < TUNE.lowWoodLoft && '<span class="pro">High with a wood is teed up and hit on the way up: a little higher, hardly more spin</span>'; })(),
-            `${on(sc > 0, 'More spin (B)')} checks up fast — best with wedges</span>`,
-            `${on(sc < 0, 'Less spin')} runs out, curves a little more</span>`,
+            `${on(sc > 0, 'More spin (B)')} a crisp strike low on the face: checks up — best with wedges, and best <b>low</b> (a low wedge checks hardest; raised, it fades)</span>`,
+            `${on(sc < 0, 'Less spin')} held off and shallow: runs out, curves a little more</span>`,
+            'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
             'Each one adds difficulty — the more you ask, the more it adds',
             ((sh === 'draw' && h > 0) || (sh === 'fade' && h < 0)) && '<span class="con">High draw / low fade fight the shape — extra difficulty</span>',
           ]);
@@ -9571,7 +9585,8 @@
             '<b>Across:</b> pushes the ball sideways — allow for it',
             '<span class="con">More affected:</span> high shots, high spin · <span class="pro">less:</span> low shots and short chips',
           ]);
-          else sec('Wind', `${mph} mph · ${windText(mph, rel).replace(/^\d+ mph /, '')}`, [
+          else sec('Wind', `${windRead().txt} mph · ${windText(mph, rel).replace(/^\d+ mph /, '')}`, [
+            !windRead().exact && `Your read: ${windRead().txt} mph — the real strength is somewhere in there. More Perception, a tighter read`,
             'The stronger the wind, the more it moves the ball',
             head > 0.38 && '<b>Into you:</b> plays longer, the ball climbs and curves more',
             head < -0.38 && '<b>Behind you:</b> plays shorter, lands with less spin and runs',
@@ -9871,7 +9886,7 @@
           const cell = document.createElement('div');
           cell.className = 'ri-hole';
           cell.innerHTML = `<div class="ri-top"><b>${i + 1}</b><span>Par ${def.par} · ${len.toFixed(0)} yds</span><i>${def.desc}</i></div>`
-            + `<canvas></canvas><div class="ri-cond"><span>Wind ${windText(w.mph, w.from)}</span><span>Stimp ${def.stimp || 11.5}</span></div>`;
+            + `<canvas></canvas><div class="ri-cond"><span>Wind ${windText(w.mph, w.from, i)}</span><span>Stimp ${def.stimp || 11.5}</span></div>`;
           grid.appendChild(cell);
           const cv = cell.querySelector('canvas'), CW = Math.max(200, cv.clientWidth || 290), CH = 130;
           cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr);
@@ -9881,7 +9896,7 @@
           const px = t.X(geo.pin.x, geo.pin.z), py = t.Y(geo.pin.x, geo.pin.z);
           g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 9); g.stroke();
           g.fillStyle = '#ff3b3b'; g.fillRect(px, py - 9, 6, 4);
-          drawMapWind(g, w.mph, w.from);
+          drawMapWind(g, w.mph, w.from, i);
         });
         $('riTag').textContent = `${HOLES.length} holes · par ${par} · ${Math.round(yds).toLocaleString()} yds`;
       }
@@ -10195,7 +10210,7 @@
         telemetry = null; syncPanel(); renderBag();
       }
       const CAREER_STATS = [['power', 'Power', 'longer shots'], ['dex', 'Dexterity', 'steadier when the shot is hard'],
-        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies and greens']];
+        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind']];
       let arcadePractice = false;
       
       const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -10432,7 +10447,20 @@
         if (introMode === 'test') { setCourse(null); openHome(); }
       }
       const holeStimp = () => (round.on && HOLE.stimp) || state.greenCfg.stimp;
-      const windText = (mph, from) => mph ? `${mph} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
+      function windRead(mph = state.windMph, from = state.windDir, holeI = hp.on ? hp.holeIdx : -1) {
+        const m = Math.round(mph || 0);
+        if (!m) return { lo: 0, hi: 0, mid: 0, exact: true, txt: '0' };
+        const perF = clamp((state.perception - 1) / 9, 0, 1);
+        if (windRead.session === undefined) windRead.session = (Math.random() * 4294967296) >>> 0;
+        let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(from || 0) + 1, 2246822519);
+        for (const ch of (courseV && courseV.course) || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+        const u = rng32(h >>> 0)();
+        const half = m * lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF) + lerp(TUNE.windReadMph, 0, perF);
+        const bias = (u * 2 - 1) * m * lerp(TUNE.windReadBias, 0, perF);
+        const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
+        return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
+      }
+      const windText = (mph, from, holeI = null) => mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
       function applyRoundConditions() {
         const w = HOLE.wind || { mph: 0, from: 0 };
         state.windMph = w.mph; state.windDir = w.from;
@@ -10447,11 +10475,11 @@
         setText('htPar', `Par ${HOLE.par}`);
         setText('htDist', `${yds} yards to the pin`);
         setText('htDesc', HOLE.desc || '');
-        setText('htCond', `Wind ${windText(w.mph, w.from)}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
+        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         clearTimeout(holeTitleTimer); holeTitleTimer = setTimeout(() => el.classList.remove('on'), 2700);
       }
-      function cardRows(pars, winds, scores, myName, cur = -1) {
+      function cardRows(pars, winds, scores, myName, cur = -1, read = false) {
         const n = pars.length;
         let head = '<tr><th>Hole</th>', parRow = '<tr><td>Par</td>', windRow = '<tr><td>Wind</td>', scRow = `<tr class="me"><td>${myName}</td>`, ptRow = '<tr><td>Putts</td>', pnRow = '<tr><td>Penalties</td>', tpRow = '<tr><td>To par</td>';
         let run = 0;
@@ -10460,7 +10488,7 @@
           head += `<th${c}>${i + 1}</th>`;
           parRow += `<td${c}>${pars[i]}</td>`;
           const hw = winds[i] || { mph: 0, from: 0 };
-          windRow += `<td${c} title="${windText(hw.mph, hw.from)}">${hw.mph ? `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span> ${hw.mph}` : '–'}</td>`;
+          windRow += `<td${c} title="${windText(hw.mph, hw.from, read ? i : null)}">${hw.mph ? `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span> ${read ? windRead(hw.mph, hw.from, i).txt : hw.mph}` : '–'}</td>`;
           if (s) {
             const d = s.strokes - s.par, cls = d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 1 ? 'bogey' : d >= 2 ? 'double' : '';
             run += d;
@@ -10491,7 +10519,7 @@
         round.over = final;
         const cur = hp.on && !hp.done ? hp.holeIdx : -1;
         const myName = 'Score';
-        const { head, parRow, windRow, scRow, ptRow, pnRow, tpRow, totPar } = cardRows(HOLES.map((h) => h.par), HOLES.map((h) => variantDef(h).wind), round.scores, myName, cur);
+        const { head, parRow, windRow, scRow, ptRow, pnRow, tpRow, totPar } = cardRows(HOLES.map((h) => h.par), HOLES.map((h) => variantDef(h).wind), round.scores, myName, cur, true);
 
         $('scTable').innerHTML = head + parRow + windRow + scRow + ptRow + pnRow + tpRow;
         const crsTier = 0;
@@ -10722,9 +10750,9 @@
         return makeMapTransform(u0, u1, v0, v1);
       }
 
-      function drawMapWind(g, mph = state.windMph, dir = state.windDir) {
+      function drawMapWind(g, mph = state.windMph, dir = state.windDir, holeI = hp.on ? hp.holeIdx : -1) {
+        const txt = mph ? `${windRead(mph, dir, holeI).txt} mph` : 'Calm';
         const state = { windMph: mph, windDir: dir };
-        const txt = state.windMph ? `${state.windMph} mph` : 'Calm';
         g.save();
         g.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
         const pw = Math.ceil(28 + g.measureText(txt).width + 9), ph = 22, px = 7, py = 7;
@@ -11423,18 +11451,18 @@
       const WIND_LEVELS = [[0, 'calm', 'calm'], [1, 'light', 'light'], [8, 'moderate', 'moderate'], [15, 'strong', 'strong'], [23, 'gale', 'very strong']];
       const windDialLast = { key: '' };
       function updateWindDial(rel) {
-        const mph = state.windMph || 0, lv = WIND_LEVELS.filter(([m]) => mph >= m).pop();
+        const wr = windRead(), mph = wr.mid, lv = WIND_LEVELS.filter(([m]) => mph >= m).pop();
         const camHeading = Math.atan2(-camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]) * R2D;
         const scr = state.windDir - frameBeta() - camHeading;
-        const key = `${mph}|${Math.round(rel)}|${Math.round(scr)}`;
+        const key = `${wr.txt}|${state.perception}|${Math.round(rel)}|${Math.round(scr)}`;
         if (key === windDialLast.key) return;
         windDialLast.key = key;
         const el = $('windDial');
-        el.className = lv[1];
-        setText('wdMph', String(mph));
+        el.className = lv[1] + (wr.exact ? '' : ' band');
+        setText('wdMph', wr.txt);
         const words = ['Into you', 'Into, off the right', 'From the right', 'Helping, off the right', 'Helping', 'Helping, off the left', 'From the left', 'Into, off the left'];
         setText('wdWords', mph ? words[Math.round((((rel % 360) + 360) % 360) / 45) % 8] : 'No wind');
-        setText('wdLevel', lv[2]);
+        setText('wdLevel', wr.exact ? lv[2] : `${lv[2]} · per ${state.perception}`);
         let a = scr + 180;
         while (a - (windDialLast.a ?? a) > 180) a -= 360;
         while (a - (windDialLast.a ?? a) < -180) a += 360;
@@ -11808,7 +11836,7 @@
         }
         const rel = state.windDir - frameBeta() - state.aim;
         const camHeading = Math.atan2(-camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]) * R2D;
-        setText('tbWind', state.windMph ? `${state.windMph} mph ${windWords(rel)}` : 'Calm');
+        setText('tbWind', state.windMph ? `${windRead().txt} mph ${windWords(rel)}` : 'Calm');
         updateWindDial(rel);
         $('windArrow').style.transform = `rotate(${state.windDir - frameBeta() - camHeading + 180}deg)`;
         $('windArrow').style.opacity = state.windMph ? 1 : 0.25;
@@ -12432,7 +12460,7 @@
       }
       window.__golf = {
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
-        LIES, SLOPES, AERO, windVector, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
+        LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
