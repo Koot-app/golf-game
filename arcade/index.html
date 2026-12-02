@@ -2748,6 +2748,18 @@
       padding: 4px 2px;
     }
 
+    .shot-type-row.nospin {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .shot-type-row.nospin [data-spinctl], .shot-type-row.nospin .shot-sep {
+      display: none;
+    }
+
+    body.chip .shot-type-row.nospin {
+      display: none;
+    }
+
     .shot-type-row .chip-pill b {
       font-size: 10.5px;
     }
@@ -5552,6 +5564,7 @@
         spinMore: 0.30, spinLess: 0.25,
         spinMoreFull: 0.12, spinLessFull: 0.15, cxSpinMoreFull: 0.22, cxSpinLessFull: 0.10, spinFullFrom: 0.5, spinFullAt: 0.9,
         spinMoreHigh: 0.5, slipLoft: 50, slipSpan: 20,
+        spinCtlMinLoft: 23,
         spinMoreLaunch: -1.0, spinLessLaunch: 0.8,
         spinMoreSpeed: 0.02,
         sideLiftMaxDeg: 25,
@@ -5701,6 +5714,7 @@
 
       const heightLoftFloor = (club) => Math.max(-9 * (1 - club.floor) / 0.5, Math.min(0, TUNE.lowMinDynLoft - club.dynLoft));
       const levelDeg = (club, levels) => (club.loft < TUNE.lowWoodLoft ? (levels < 0 ? TUNE.lowWoodDeg : TUNE.highWoodDeg) : TUNE.trajLoftDeg);
+      const spinCtlOn = (club) => !!club && club.loft >= TUNE.spinCtlMinLoft;
       const heightLoft = (club, levels) => Math.max(heightLoftFloor(club), levels * levelDeg(club, levels));
 
       function analyzeSwing(S, iTop, iImp, cal) {
@@ -5806,7 +5820,7 @@
         const setupBase = clamp(1 + faceLoft * (0.2 / 3.0), club.floor, 1.5);
         const raiseSpin = club.loft < TUNE.lowWoodLoft ? TUNE.highWoodSpin : clamp((TUNE.slipLoft - spinLoft) / TUNE.slipSpan, 0, 1);
         const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft * raiseSpin : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
-        const spinCtl = clamp(Math.round(setup.spinCtl || 0), -1, 1);
+        const spinCtl = spinCtlOn(club) ? clamp(Math.round(setup.spinCtl || 0), -1, 1) : 0;
         const spinAuth = clamp((club.loft - TUNE.spinAuthLoLoft) / (TUNE.spinAuthHiLoft - TUNE.spinAuthLoLoft), TUNE.spinAuthMin, 1);
         const swingFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
         const spinFullK = align ? 0 : clamp((swingFrac - TUNE.spinFullFrom) / (TUNE.spinFullAt - TUNE.spinFullFrom), 0, 1);
@@ -9568,9 +9582,11 @@
               if (c.highCx < 1) return '<span class="pro">These irons get the ball up easily: <b>High</b> adds less difficulty than with players\' irons</span>';
               if (c.highCx > 1) return '<span class="con">A blade takes more to hit high: <b>High</b> adds more difficulty than with a forgiving set</span>';
               return c.loft < TUNE.lowWoodLoft && '<span class="pro">High with a wood is teed up and hit on the way up: a little higher, hardly more spin</span>'; })(),
-            `${on(sc > 0, 'More spin (B)')} a crisp strike low on the face: checks up — best with wedges, and best <b>low</b> (a low wedge checks hardest; raised, it fades)</span>`,
-            `${on(sc < 0, 'Less spin')} held off and shallow: runs out, curves a little more</span>`,
-            'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
+            ...(spinCtlOn(CLUBS[state.club]) ? [
+              `${on(sc > 0, 'More spin (B)')} a crisp strike low on the face: checks up — best with wedges, and best <b>low</b> (a low wedge checks hardest; raised, it fades)</span>`,
+              `${on(sc < 0, 'Less spin')} held off and shallow: runs out, curves a little more</span>`,
+              'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
+            ] : [`<b>Spin (B):</b> none with the ${CLUBS[state.club].name} — a long club can't change its spin much, so its height (W / S) does that job`]),
             'Each one adds difficulty — the more you ask, the more it adds',
             ((sh === 'draw' && h > 0) || (sh === 'fade' && h < 0)) && '<span class="con">High draw / low fade fight the shape — extra difficulty</span>',
           ]);
@@ -11235,6 +11251,10 @@
       }
       function setSpinCtl(v, quiet = false) {
         if (swing.active || state.view === 'flight' || isPutt()) return;
+        if (Math.round(v) !== 0 && !spinCtlOn(CLUBS[state.club])) {
+          if (!quiet) toast(`No spin control with the ${CLUBS[state.club].name}\nA long club can't change its spin much: use the height (W / S) instead`, 2000);
+          return;
+        }
         if (Math.round(v) !== 0 && shotLocked('spin')) { if (!quiet) lockedToast('spin'); if (!state.spinCtl) return; v = 0; quiet = true; }
         state.spinCtl = clamp(Math.round(v), -1, 1); telemetry = null;
         refreshShotType(); renderBag();
@@ -11875,8 +11895,11 @@
         setText('tmBallPos', Math.abs(state.ballPos) < 0.05 ? 'Centre' : `${Math.abs(state.ballPos).toFixed(1)} ${state.ballPos > 0 ? 'Fwd' : 'Back'}`);
         $('tmBallPos').style.color = Math.abs(state.ballPos) >= 0.05 ? 'var(--cyan)' : '';
         $('btnResetSetup').classList.toggle('on', Math.abs(state.stance) >= 0.05 || Math.abs(state.face) >= 0.05 || Math.abs(state.ballPos) >= 0.05);
-        if (txtCache.get('shotPill') !== state.shotShape + state.spinCtl) {
-          txtCache.set('shotPill', state.shotShape + state.spinCtl);
+        const spinOn = spinCtlOn(club);
+        if (!spinOn && state.spinCtl) { state.spinCtl = 0; telemetry = null; }
+        if (txtCache.get('shotPill') !== state.shotShape + state.spinCtl + spinOn) {
+          txtCache.set('shotPill', state.shotShape + state.spinCtl + spinOn);
+          $('shotTypeRow').classList.toggle('nospin', !spinOn);
           for (const p of $('shotTypeRow').children) p.classList.toggle('on', p.dataset.shape ? p.dataset.shape === state.shotShape : +p.dataset.spinctl === state.spinCtl);
         }
         if (chip && txtCache.get('chipPill') !== state.chipType) {

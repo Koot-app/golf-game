@@ -4190,6 +4190,20 @@
       padding: 4px 2px;
     }
 
+    /* a long club has no spin control (spinCtlOn): its spin buttons hide, the shapes take the row */
+    .shot-type-row.nospin {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .shot-type-row.nospin [data-spinctl],
+    .shot-type-row.nospin .shot-sep {
+      display: none;
+    }
+
+    body.chip .shot-type-row.nospin {
+      display: none;
+    }
+
     .shot-type-row .chip-pill b {
       font-size: 10.5px;
     }
@@ -8418,6 +8432,9 @@
         // the loft a High level adds spins it less on a wedge: all of it below slipLoft − slipSpan of spin loft (the 9 iron
         // and longer), none at slipLoft (PW ~78%, SW ~35%, LW ~10%). A high lob stops because it comes down steep.
         spinMoreHigh: 0.5, slipLoft: 50, slipSpan: 20,
+        // no spin control at all under spinCtlMinLoft of loft (user request 2026-12-01: the driver to the 4 iron, a strong GI
+        // 5 iron; they could change their spin only 2-8%): the buttons are hidden and B says so (spinCtlOn)
+        spinCtlMinLoft: 23,
         spinMoreLaunch: -1.0, spinLessLaunch: 0.8, // launch change (deg): crisp = a touch lower, held off = a touch higher
         spinMoreSpeed: 0.02,                       // ball speed lost to the strike low on the face
         sideLiftMaxDeg: 25,                        // swing audit S3.3: a curving ball's extra lift stops at this spin-axis tilt
@@ -8661,6 +8678,8 @@
       // degrees of loft a height level is worth on this club: trajLoftDeg, or a wood's smaller step either way (lowWoodDeg,
       // highWoodDeg)
       const levelDeg = (club, levels) => (club.loft < TUNE.lowWoodLoft ? (levels < 0 ? TUNE.lowWoodDeg : TUNE.highWoodDeg) : TUNE.trajLoftDeg);
+      // whether this club has spin control (Less / More spin) at all: not a long club (TUNE.spinCtlMinLoft)
+      const spinCtlOn = (club) => !!club && club.loft >= TUNE.spinCtlMinLoft;
       // the loft a height level (W/S ladder + ball position, in levels) changes on this club, after its floor
       const heightLoft = (club, levels) => Math.max(heightLoftFloor(club), levels * levelDeg(club, levels));
 
@@ -8830,7 +8849,7 @@
         //    lower); Less: held off, shallow, higher on the face (a touch higher). Only lofted clubs can do much with it, grass
         //    or sand between club and ball caps the extra spin, a full swing has far less of it than a pitch or a chip
         //    (spinMoreFull), and More fades as the shot is raised (spinMoreHigh). So a low wedge checks hardest; a driver can't spin.
-        const spinCtl = clamp(Math.round(setup.spinCtl || 0), -1, 1);
+        const spinCtl = spinCtlOn(club) ? clamp(Math.round(setup.spinCtl || 0), -1, 1) : 0;     // (a long club has none)
         const spinAuth = clamp((club.loft - TUNE.spinAuthLoLoft) / (TUNE.spinAuthHiLoft - TUNE.spinAuthLoLoft), TUNE.spinAuthMin, 1);
         const swingFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
         const spinFullK = align ? 0 : clamp((swingFrac - TUNE.spinFullFrom) / (TUNE.spinFullAt - TUNE.spinFullFrom), 0, 1);
@@ -13171,9 +13190,11 @@
               if (c.highCx < 1) return '<span class="pro">These irons get the ball up easily: <b>High</b> adds less difficulty than with players\' irons</span>';
               if (c.highCx > 1) return '<span class="con">A blade takes more to hit high: <b>High</b> adds more difficulty than with a forgiving set</span>';
               return c.loft < TUNE.lowWoodLoft && '<span class="pro">High with a wood is teed up and hit on the way up: a little higher, hardly more spin</span>'; })(),
-            `${on(sc > 0, 'More spin (B)')} a crisp strike low on the face: checks up — best with wedges, and best <b>low</b> (a low wedge checks hardest; raised, it fades)</span>`,
-            `${on(sc < 0, 'Less spin')} held off and shallow: runs out, curves a little more</span>`,
-            'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
+            ...(spinCtlOn(CLUBS[state.club]) ? [
+              `${on(sc > 0, 'More spin (B)')} a crisp strike low on the face: checks up — best with wedges, and best <b>low</b> (a low wedge checks hardest; raised, it fades)</span>`,
+              `${on(sc < 0, 'Less spin')} held off and shallow: runs out, curves a little more</span>`,
+              'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
+            ] : [`<b>Spin (B):</b> none with the ${CLUBS[state.club].name} — a long club can't change its spin much, so its height (W / S) does that job`]),
             'Each one adds difficulty — the more you ask, the more it adds',
             /*<tour>*/careerOn && ['draw', 'fade', 'stinger', 'high', 'spin'].some(shotLocked) && `<span class="con">🔒 Still to learn from the coach:</span> ${['draw', 'fade', 'stinger', 'high', 'spin'].filter(shotLocked).map((k) => COACH.unlocks[k].name.toLowerCase()).join(', ')}`,
             /*</tour>*/
@@ -19527,6 +19548,10 @@
       }
       function setSpinCtl(v, quiet = false) {
         if (swing.active || state.view === 'flight' || isPutt()) return;
+        if (Math.round(v) !== 0 && !spinCtlOn(CLUBS[state.club])) {          // (a long club: no spin control, TUNE.spinCtlMinLoft)
+          if (!quiet) toast(`No spin control with the ${CLUBS[state.club].name}\nA long club can't change its spin much: use the height (W / S) instead`, 2000);
+          return;
+        }
         if (Math.round(v) !== 0 && shotLocked('spin')) { if (!quiet) lockedToast('spin'); if (!state.spinCtl) return; v = 0; quiet = true; }     // (career: spin control is learned)
         state.spinCtl = clamp(Math.round(v), -1, 1); telemetry = null;
         refreshShotType(); renderBag();
@@ -20380,8 +20405,12 @@
         setText('tmBallPos', Math.abs(state.ballPos) < 0.05 ? 'Centre' : `${Math.abs(state.ballPos).toFixed(1)} ${state.ballPos > 0 ? 'Fwd' : 'Back'}`);
         $('tmBallPos').style.color = Math.abs(state.ballPos) >= 0.05 ? 'var(--cyan)' : '';
         $('btnResetSetup').classList.toggle('on', Math.abs(state.stance) >= 0.05 || Math.abs(state.face) >= 0.05 || Math.abs(state.ballPos) >= 0.05);
-        if (txtCache.get('shotPill') !== state.shotShape + state.spinCtl) {
-          txtCache.set('shotPill', state.shotShape + state.spinCtl);
+        // (a long club has no spin control: its buttons hide, and a setting left from another club goes back to Normal)
+        const spinOn = spinCtlOn(club);
+        if (!spinOn && state.spinCtl) { state.spinCtl = 0; telemetry = null; }
+        if (txtCache.get('shotPill') !== state.shotShape + state.spinCtl + spinOn) {
+          txtCache.set('shotPill', state.shotShape + state.spinCtl + spinOn);
+          $('shotTypeRow').classList.toggle('nospin', !spinOn);
           for (const p of $('shotTypeRow').children) p.classList.toggle('on', p.dataset.shape ? p.dataset.shape === state.shotShape : +p.dataset.spinctl === state.spinCtl);
         }
         if (chip && txtCache.get('chipPill') !== state.chipType) {
