@@ -17,7 +17,8 @@ const rd = (a) => {
 };
 const [url, shotName, exprA, setupA, prof] = process.argv.slice(2), expr = rd(exprA), setup = rd(setupA);
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const PORT = 9355, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (PROBE_PORT: Chrome's debugging port, so two probes can run at once; on the same port they drive one page between them)
+const PORT = +process.env.PROBE_PORT || 9355, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // the window size: 1600 × 900 unless PROBE_SIZE says otherwise (e.g. PROBE_SIZE=1280x720)
 const [W, H] = (process.env.PROBE_SIZE || '1600x900').split('x').map(Number);
 (async () => {
