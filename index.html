@@ -3162,6 +3162,20 @@
       color: #7a6a48;
     }
 
+    /* a match decided early: finish the nine and the score still counts (user request, 2026-12-02) */
+    .oc-on {
+      margin: 10px auto 0;
+      max-width: 440px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: rgba(47, 122, 64, .08);
+      border: 1px solid rgba(47, 122, 64, .3);
+      color: #2f5a36;
+      font-size: 13px;
+      line-height: 1.35;
+      text-align: center;
+    }
+
     .oc-btns {
       display: flex;
       gap: 8px;
@@ -14261,7 +14275,7 @@
         ? (round.over ? '<kbd>N</kbd> back to the clubhouse · <kbd>K</kbd> scorecard' : '<kbd>N</kbd> or <kbd>R</kbd> next hole · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave (you can resume)')
         : round.match
         ? (round.over ? '<kbd>N</kbd> back to the clubhouse · <kbd>K</kbd> scorecard'
-          : round.match.settled ? '<kbd>N</kbd> play on for practice · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave the course'
+          : round.match.settled ? '<kbd>N</kbd> finish the round (your score still counts) · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave the course'
           : '<kbd>N</kbd> or <kbd>R</kbd> next hole · <kbd>K</kbd> scorecard · <kbd>H</kbd> forfeit the match')
         /*</tour>*/: round.on
         ? (round.over ? '<kbd>N</kbd> play the round again · <kbd>K</kbd> scorecard · <kbd>H</kbd> back to the range' : '<kbd>N</kbd> or <kbd>R</kbd> next hole · <kbd>K</kbd> scorecard · <kbd>H</kbd> quit the round')
@@ -18746,7 +18760,7 @@
       //  CAREER MATCHES (CAMPAIGN_PLAN.md, chunk 3): match play for an entry against a simulated rival, on the 9 holes with
       //  their own wind and greens. A match is a round (round.match = career.match) played with the career's stats and bag.
       //  The rival's score on each hole is rolled when you hole out, from a seed fixed by the career and the match, so a
-      //  reload can't re-roll it. The match ends as soon as it's decided; the rest can be played for practice. Leaving a
+      //  reload can't re-roll it. The match ends as soon as it's decided; the rest can be played, and the nine then counts (handicap, course record). Leaving a
       //  match that isn't decided forfeits the entry.
       // =====================================================================================================
       // credit (chunk 4): you may put up an entry worth up to base + perRep x reputation more than you have; the green fee is cash only
@@ -19300,7 +19314,10 @@
           + `<div class="oc-foot"><div><b>Cash${ctx.kind === 'tour' ? ' <small>(the entry was paid at the first tee)</small>' : ''}</b>${money(o.cashBefore)} → <span class="${o.cashAfter > o.cashBefore ? 'mw' : o.cashAfter < o.cashBefore ? 'ml' : ''}">${money(o.cashAfter)}</span></div>`
           + `<div><b>Reputation</b><span class="${o.rep > 0 ? 'mw' : o.rep < 0 ? 'ml' : ''}">${o.rep > 0 ? '+' : o.rep < 0 ? '−' : '±'}${Math.abs(o.rep)}</span></div>`
           + `${left > 0 ? `<div><b>Holes left</b>${left} (decided early)</div>` : ''}</div>`
-          + `<div class="oc-btns"><button id="ocCard_card">See the scorecard (K)</button>${playOn ? '<button id="ocCard_on">Play on for practice (N)</button>' : ''}<button id="ocCard_home" class="go">Back to the clubhouse (Enter)</button></div>`;
+          // (user request 2026-12-02: players took "play on for practice" to mean the rest didn't count, and left without a
+          //  score. Finishing the nine still posts it: the handicap and the course record, recordCareerRound)
+          + `${playOn ? `<div class="oc-on">The money's settled, but your round isn't: finish the last ${left === 1 ? 'hole' : `${left} holes`} and your score counts for your handicap and the course record.</div>` : ''}`
+          + `<div class="oc-btns"><button id="ocCard_card">See the scorecard (K)</button>${playOn ? '<button id="ocCard_on">⛳ Finish the round (N)</button>' : ''}<button id="ocCard_home" class="go">Back to the clubhouse (Enter)</button></div>`;
         $('ocCard_card').onclick = () => closeOutcome('card');
         if (playOn) $('ocCard_on').onclick = () => closeOutcome('on');
         $('ocCard_home').onclick = () => closeOutcome('home');
@@ -19319,7 +19336,7 @@
         outOpen = false; $('outcome').className = ''; $('ocFx').innerHTML = '';
         const k = outCtx && outCtx.kind; outCtx = null;
         if (go === 'home') return k === 'tour' ? tourToClubhouse() : matchToClubhouse();
-        if (go === 'on') return scorecardNext();          // the scorecard's Next: on to the next hole for practice
+        if (go === 'on') return scorecardNext();          // the scorecard's Next: on to the next hole, to finish the round (it counts)
         // 'card': the scorecard is under it already
       }
       function outcomeKey(e) {
@@ -19957,7 +19974,7 @@
           $('scBets').innerHTML = betsStrip(m);                    // what's riding, and where you'd be now
           pressBox(m);                                             // you're 2 down in the latest match: the offer, explained
           if (final) $('scMsg').textContent = `${msg ? msg + '\n\n' : ''}Round complete: ${t.strokes} strokes (${fmtToPar(t.toPar)}) · you ${m.result}`;
-          $('scNext').textContent = final ? 'Back to the clubhouse (N)' : hp.done ? (m.settled ? `Play on for practice: Hole ${hp.holeIdx + 2} (N)` : `Next: Hole ${hp.holeIdx + 2} (N)`) : 'Back to the hole (K)';
+          $('scNext').textContent = final ? 'Back to the clubhouse (N)' : hp.done ? (m.settled ? `Finish the round: Hole ${hp.holeIdx + 2} (N)` : `Next: Hole ${hp.holeIdx + 2} (N)`) : 'Back to the hole (K)';
           $('scClose').textContent = final || m.settled ? 'Back to the clubhouse' : 'Close (K)';
           const sc = $('scorecard');
           scMode = 'round';
@@ -20581,14 +20598,19 @@
             const nn = npcById(round.match.npc), a = npc.anim, started = !!(a && a.delay <= 0);
             // (audit 4.7: once the ball has stopped, where it lies, not "in the air…" for the moment it's held there)
             const landed = started && a.t >= a.dur, at = landed ? a.st.to : npc.pos;
-            const n = npc.k + (started ? 1 : 0), d = Math.hypot(hole.pin.x - at.x, hole.pin.z - at.z);
-            const where = npc.holed || (landed && a.st.holed) ? 'holed out'
+            // (user report 2026-12-02: the count read like yours but wasn't. Yours is the shot you're on, his was the shots he
+            //  had taken, so with both of you lying 1 it said "Shot 2" for you and "1" for him. Now his is counted as yours: the
+            //  shot in the air, or the one he plays next; and holed, what he took. A penalty counts as soon as it's given.)
+            const holedNow = npc.holed || (landed && a.st.holed), pen = !!(a && a.st.type === 'pen');
+            const taken = npc.k + (a && (landed || pen) ? 1 : 0);
+            const n = holedNow ? taken : started && !landed && !pen ? npc.k + 1 : taken + 1, d = Math.hypot(hole.pin.x - at.x, hole.pin.z - at.z);
+            const where = holedNow ? 'holed out'
               : a && a.st.type === 'pen' ? 're-teeing (out of bounds)'
               : started && !landed ? (a.st.type === 'putt' ? 'rolling…' : 'in the air…') : (npc.k === 0 && !landed) ? 'on the tee'
               : inEllipse(hole.green, at.x, at.z) < 0.95 ? `on the green · ${Math.max(1, Math.round(d / FT))} ft`
               : `${SURF[surfaceAt(at.x, at.z)].name.toLowerCase()} · ${Math.round(d / YD)} yds`;
-            el.classList.toggle('holed', npc.holed);
-            setText('hbNpcL', npc.holed ? `${nn.first} holed in` : `${nn.first} · ${n === 1 ? 'shot' : 'shots'}`);
+            el.classList.toggle('holed', holedNow);
+            setText('hbNpcL', holedNow ? `${nn.first} holed in` : `${nn.first} · shot`);
             setText('hbNpcN', String(n));
             setText('hbNpcW', where);
           }
@@ -22428,7 +22450,7 @@
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
-        get courseV() { return courseV; }, variantDef, courseFor, setCourse,
+        get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
