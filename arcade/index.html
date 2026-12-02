@@ -6154,7 +6154,8 @@
         tiltShake: 0.006, tiltShakeMin: 0.25,
         tempoSpan: [0.2, 0.8],
         tempoPure: 1.75,
-        tempoRamp: 0.15,
+        tempoForgive: 2,
+        tempoRamp: 0.25,
         tempoGrow: 0.5,
         tempoFaultMax: 4,
         hotSpeed: 0.12,
@@ -6180,6 +6181,7 @@
         blade: { name: 'Blade Putter', gate: 0.030, pathGain: 0.40, sweet: 4, tempoZone: 0.08 },
         mallet: { name: 'High-MOI Mallet', gate: 0.048, pathGain: 0.28, sweet: 9, tempoZone: 0.04 },
       };
+      const tempoZoneOf = (putter) => putter.tempoZone * PUTT.tempoForgive;
       const rollDecel = (stimp) => PUTT.stimpRelease ** 2 / (2 * stimp * FT);
       const puttGate = (putter, composure, badStreak = 0) => {
         const tilt = tiltPenalty(composure, badStreak);
@@ -6387,8 +6389,9 @@
         let railV = 0;
         if (over > 0) { flags.push('HIT THE RAIL'); start += Math.min(PUTT.railTwistMax, PUTT.railTwistDeg * over) * (rnd() * 2 - 1); railV = Math.min(PUTT.railSlowMax, PUTT.railSlow * over); }
 
-        const hotK = clamp((sw.tempo - (1 + putter.tempoZone)) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
-        const decK = clamp(((1 - putter.tempoZone) - sw.tempo) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const zone = tempoZoneOf(putter);
+        const hotK = clamp((sw.tempo - (1 + zone)) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const decK = clamp(((1 - zone) - sw.tempo) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
         const hot = Math.min(1, hotK), dec = Math.min(1, decK), grow = (k) => Math.min(1, k) + PUTT.tempoGrow * Math.max(0, k - 1);
         if (hot >= 0.66) flags.push('SKID / HOT');
         if (dec >= 0.66) flags.push('DECEL');
@@ -9419,7 +9422,7 @@
       function tipsPuttCard(putter) {
         const bar = (inner) => `<div class="bar">${inner}</div>`;
         const lbl = (k, name) => `<span><em class="tnum">${k}</em>${name}</span>`;
-        const z = putter.tempoZone * 100;
+        const z = tempoZoneOf(putter) * 100;
         const cell = (k, name, v, l) => `<div><i><em class="tnum">${k}</em>${name}</i><b>${v}</b><em>${l}</em></div>`;
         return `<div class="tip-tm">
           <div class="bar-row">${lbl(1, 'Stroke')}${bar('<div class="bracket" style="display:block;left:29%;width:6%"></div><div class="fill" style="width:32%"></div><div class="tick"></div>')}<b>37%</b></div>
@@ -12125,7 +12128,7 @@
         $('barDs').style.width = tp === null ? '0' : `${Math.max(1.5, Math.abs(pos - 0.5) * 100)}%`;
         $('barDs').className = 'fill' + (res && (res.hot >= 0.66 || res.dec >= 0.66) ? ' bad' : res && (res.hot > 0 || res.dec > 0) ? ' over' : '');
         setText('valDs', tp === null ? '—' : `${tp.toFixed(2)}×`);
-        $('brkDs').style.left = `${(0.5 - putter.tempoZone) * 100}%`; $('brkDs').style.width = `${putter.tempoZone * 200}%`;
+        $('brkDs').style.left = `${(0.5 - tempoZoneOf(putter)) * 100}%`; $('brkDs').style.width = `${tempoZoneOf(putter) * 200}%`;
         const gr = res ? tel.sw.excursion / res.gate : null;
         $('barCx').style.width = gr === null ? '0' : `${clamp(gr / 2, 0, 1) * 100}%`;
         $('barCx').className = 'fill' + (gr > 1 ? ' bad' : gr > 0.75 ? ' over' : '');

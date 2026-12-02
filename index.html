@@ -9562,7 +9562,11 @@
         tempoPure: 1.75,                 // the reading (puttTempo) that is a pure 1.00×: a golf rhythm, back about twice as long as through.
                                          // A smooth stroke whose backstroke takes twice the time from the top to the ball reads 1.71–1.75
                                          // (user, 2026-12-01: pure was 1:1, the same pace back and through, so a golfer's 2:1 read as a jab)
-        tempoRamp: 0.15,                 // tempo past the putter's green zone ramps to the full fault over this much...
+        tempoForgive: 2,                 // every putter's pure window (tempoZone) is this many times as wide (user, 2026-12-02: getting
+                                         // the rhythm right was far too hard. One 2:1 stroke reads 0.86–1.18 by how the hand moves, wider
+                                         // than the blade's ±8%. The putters keep their order: blades still forgive rhythm more)
+        tempoRamp: 0.25,                 // tempo past the putter's green zone ramps to the full fault over this much (was 0.15: just
+                                         // outside the window now costs a little, not nearly the whole fault)...
         tempoGrow: 0.5,                  // ...and the pace it costs keeps growing past it at this share of the ramp's rate, so a quicker
         tempoFaultMax: 4,                // jab runs further and a deeper decel stops shorter (up to this many ramps out): no floor or ceiling
                                          // to park on (putting audit PT11: past the ramp every jab, or every decel, was the same ball).
@@ -9598,6 +9602,7 @@
         blade: { name: 'Blade Putter', gate: 0.030, pathGain: 0.40, sweet: 4, tempoZone: 0.08 },
         mallet: { name: 'High-MOI Mallet', gate: 0.048, pathGain: 0.28, sweet: 9, tempoZone: 0.04 },
       };
+      const tempoZoneOf = (putter) => putter.tempoZone * PUTT.tempoForgive;     // (the pure window as played and shown)
       const rollDecel = (stimp) => PUTT.stimpRelease ** 2 / (2 * stimp * FT);
       // Pressure visibly narrows the gate as Tilt builds; Composure offsets it.
       const puttGate = (putter, composure, badStreak = 0) => {
@@ -9837,8 +9842,9 @@
         // tempo (sw.tempo is already relative to pure: analyzePutt). hot / dec are how far past the putter's window, in ramps:
         // 1 is the full fault (the flag, the skid, the scatter and the twist). The pace it costs keeps growing past 1, up to
         // tempoFaultMax, so a quicker jab runs further and a deeper decel stops shorter: nobody can park on one steady fault.
-        const hotK = clamp((sw.tempo - (1 + putter.tempoZone)) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
-        const decK = clamp(((1 - putter.tempoZone) - sw.tempo) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const zone = tempoZoneOf(putter);
+        const hotK = clamp((sw.tempo - (1 + zone)) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
+        const decK = clamp(((1 - zone) - sw.tempo) / PUTT.tempoRamp, 0, PUTT.tempoFaultMax);
         const hot = Math.min(1, hotK), dec = Math.min(1, decK), grow = (k) => Math.min(1, k) + PUTT.tempoGrow * Math.max(0, k - 1);
         if (hot >= 0.66) flags.push('SKID / HOT');
         if (dec >= 0.66) flags.push('DECEL');
@@ -13263,7 +13269,7 @@
       function tipsPuttCard(putter) {
         const bar = (inner) => `<div class="bar">${inner}</div>`;
         const lbl = (k, name) => `<span><em class="tnum">${k}</em>${name}</span>`;
-        const z = putter.tempoZone * 100;
+        const z = tempoZoneOf(putter) * 100;
         const cell = (k, name, v, l) => `<div><i><em class="tnum">${k}</em>${name}</i><b>${v}</b><em>${l}</em></div>`;
         return `<div class="tip-tm">
           <div class="bar-row">${lbl(1, 'Stroke')}${bar('<div class="bracket" style="display:block;left:29%;width:6%"></div><div class="fill" style="width:32%"></div><div class="tick"></div>')}<b>37%</b></div>
@@ -21045,7 +21051,7 @@
         $('barDs').style.width = tp === null ? '0' : `${Math.max(1.5, Math.abs(pos - 0.5) * 100)}%`;
         $('barDs').className = 'fill' + (res && (res.hot >= 0.66 || res.dec >= 0.66) ? ' bad' : res && (res.hot > 0 || res.dec > 0) ? ' over' : '');
         setText('valDs', tp === null ? '—' : `${tp.toFixed(2)}×`);
-        $('brkDs').style.left = `${(0.5 - putter.tempoZone) * 100}%`; $('brkDs').style.width = `${putter.tempoZone * 200}%`;
+        $('brkDs').style.left = `${(0.5 - tempoZoneOf(putter)) * 100}%`; $('brkDs').style.width = `${tempoZoneOf(putter) * 200}%`;
         // gate: how much of the tunnel's half-width the stroke used
         const gr = res ? tel.sw.excursion / res.gate : null;
         $('barCx').style.width = gr === null ? '0' : `${clamp(gr / 2, 0, 1) * 100}%`;

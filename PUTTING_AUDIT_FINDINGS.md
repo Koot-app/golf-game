@@ -325,6 +325,24 @@ below will move; the function names won't.
 - **Fix (S):** measure the pause to the first sample that has come forward of the top (by the top hysteresis, or by
   2–3 counts), not to the next sample of any kind.
 
+### A more forgiving tempo (user request, 2026-12-02)
+- **Why:** "it's incredibly hard to get the ratio right." One true 2:1 stroke reads 0.86–1.18 depending only on how the
+  hand moves (the table in the next section), wider than the blade's whole pure window (±8%), and the mallet's was ±4%.
+- **Two changes:** every putter's window is `PUTT.tempoForgive` (2) times as wide, through `tempoZoneOf`, which both
+  the judging and the card's shaded zone use. The putters keep their order. And the fault ramps in over 0.25 instead
+  of 0.15, so a stroke just outside the window costs a little, not nearly all of the fault.
+- **Measured** (`tools/test/putt-fix12.js`, 4,000 20 ft putts per row, nothing else wrong with the stroke). Read pure,
+  and finishing within 2 ft of the right pace, before → after:
+
+  | Hand (tempo spread) | Blade | Mallet | Newport 2 | OZ.1 |
+  |---|---|---|---|---|
+  | Steady (0.06) | 83 → 99%, 98 → 100% | 48 → 83%, 91 → 99% | 96 → 100%, 100% | 37 → 69%, 88 → 98% |
+  | Average (0.12) | 48 → 83%, 79 → 97% | 25 → 48%, 66 → 88% | 69 → 96%, 89 → 100% | 20 → 37%, 63 → 85% |
+  | Loose (0.20) | 31 → 57%, 58 → 84% | 16 → 31%, 46 → 70% | 45 → 78%, 69 → 93% | 12 → 23%, 43 → 65% |
+  | Very shaky (0.30) | 21 → 40%, 41 → 67% | 10 → 21%, 32 → 52% | 31 → 57%, 50 → 78% | 8 → 16%, 30 → 49% |
+
+  To try other values: `window.__T={forgive:2.5,ramp:0.3}` as the probe's setup.
+
 ### Pure is a golf rhythm, and the tempo fault keeps growing (user decision, 2026-12-01)
 - **What was left open:** pure tempo was "the same pace back and through" (design P3), so a golfer's natural 2:1
   stroke read as a full jab (PT2), and jabbing every putt still beat trying for a pure stroke with a tight-window
