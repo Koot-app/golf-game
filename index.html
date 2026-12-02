@@ -8465,7 +8465,19 @@
         shapeRollLow: 1.7,     // swing audit S7.3: ...and the ground part (the release) grows to this many times as much
         trajLoftDeg: 3,         // degrees of loft per spin level: W takes it off (forward spin, lower), S adds it (backspin, higher)
         lowWoodLoft: 16, lowWoodDeg: 1.5,   // ...but a club under 16° of loft is only lowered 1.5° a level (swing audit S7.2)
+        // ...and RAISED only 1.5° a level, with a quarter of the spin that loft would add (user request 2026-12-01: the
+        // driver's High 2 was a +6° sky ball, 3,800 rpm and a 59-yd apex that went no further downwind than Mid). A tour
+        // player hits a driver high by teeing it up and hitting up on it: more launch, hardly more spin.
+        highWoodDeg: 1.5, highWoodSpin: 0.25,
+        // the HIGH side's risk by iron set (user request 2026-12-01, the mirror of the game-improvement knuckleball): an
+        // iron set's high shots cost cx.height × highCx, from its workability against the base set's (x.work, 1): a
+        // blade's 1 + highCxBlade per unit over (the Staff Model Blade 1.3×), down to highCxGi for a GI set (work 0.45)
+        highCxBlade: 2, highCxGi: 0.6,
         lowMinDynLoft: 9.3,     // ...and no lowering takes a club below this delivered loft: the stinger the 3 wood and hybrids hit (heightLoftFloor)
+        // KNUCKLEBALL (user request, 2026-12-01): lowering asked for past a club's floor, beyond knuckleFrom degrees, turns into
+        // a knuckle (full at knuckleFrom + knuckleSpan): the spin drops by knuckleSpin, give or take knuckleVar of that drop
+        // and the ball speed by up to knuckleSpeed (a trapped strike): its distance can't be judged
+        knuckleFrom: 1.5, knuckleSpan: 1.8, knuckleSpin: 0.45, knuckleVar: 0.6, knuckleSpeed: 0.08,
         // Deceleration only counts when the club is clearly quitting on the shot, and the penalty scales with how badly.
         decelRatio: 0.70, decelSpan: 0.35, decelSpeedMult: 0.94, decelStrikeMm: 4,
         axisK: 0.7, axisGainMin: 1.0, axisGainMax: 2.5, axisMax: 65,   // AUDIT 7
@@ -8628,8 +8640,11 @@
       // full 6°, launched at 5.9° and peaked at 10 yds, a knuckleball that went less far into the wind than its Low 1; now
       // it is a stinger like the hybrids' and the 3 wood's, about 7.4° and 17 yds)
       const heightLoftFloor = (club) => Math.max(-9 * (1 - club.floor) / 0.5, Math.min(0, TUNE.lowMinDynLoft - club.dynLoft));
+      // degrees of loft a height level is worth on this club: trajLoftDeg, or a wood's smaller step either way (lowWoodDeg,
+      // highWoodDeg)
+      const levelDeg = (club, levels) => (club.loft < TUNE.lowWoodLoft ? (levels < 0 ? TUNE.lowWoodDeg : TUNE.highWoodDeg) : TUNE.trajLoftDeg);
       // the loft a height level (W/S ladder + ball position, in levels) changes on this club, after its floor
-      const heightLoft = (club, levels) => Math.max(heightLoftFloor(club), levels * (levels < 0 && club.loft < TUNE.lowWoodLoft ? TUNE.lowWoodDeg : TUNE.trajLoftDeg));
+      const heightLoft = (club, levels) => Math.max(heightLoftFloor(club), levels * levelDeg(club, levels));
 
       function analyzeSwing(S, iTop, iImp, cal) {
         const top = S[iTop];
@@ -8767,18 +8782,29 @@
         // loft to give (under lowWoodLoft: the driver, the 3 wood) loses only lowWoodDeg a level when it is LOWERED, so its
         // Low 2 is a flat bullet (about 8°, apex 15 yds) instead of a knuckleball that falls out of the sky (5–6°, 7–9 yds).
         const levels = traj + setup.ballPos * 3.0 / TUNE.trajLoftDeg;
-        const loftRaw = faceLoft + levels * (levels < 0 && club.loft < TUNE.lowWoodLoft ? TUNE.lowWoodDeg : TUNE.trajLoftDeg);
+        const loftRaw = faceLoft + levels * levelDeg(club, levels);     // (raised: highWoodDeg, the same small step)
         const loftFloor = heightLoftFloor(club);
         const loftDelta = Math.max(loftFloor, loftRaw) + (flop ? CHIP.flopLoft : 0);     // the flop lays the blade wide open
         // Swing audit S2.3: the share of a LOWERING that the club's floor lets happen (a game-improvement 7 iron, floor 0.85,
         // can lose 2.7°: its Low 2 is its Low 1). The height risk is charged on that share, not on the level asked for.
         const lowerKept = loftRaw < loftFloor && loftRaw < faceLoft ? clamp((loftFloor - faceLoft) / (loftRaw - faceLoft), 0, 1) : 1;
+        // KNUCKLEBALL (user request, 2026-12-01: a game-improvement iron's trade-off is that it can't hit a good stinger). A full
+        // swing asked to go lower than the club will (past its floor) doesn't just stop at the floor: the strike that tries
+        // to trap it anyway kills the spin, and the ball comes out low and dead, dives and is hard to judge. knuckle is 0 up
+        // to knuckleFrom degrees of lowering the club couldn't give, 1 by knuckleFrom + knuckleSpan: a game-improvement
+        // iron's Low 2 (it can give 2.7° of the 6° asked) is a full knuckleball; Low 1, the hybrids' and the players' irons'
+        // Low 2 are not. (A chip preset's own setup is left alone.)
+        // (the head's own floor only: TUNE.lowMinDynLoft, which keeps a blade's long-iron stinger off the deck, is not the club failing)
+        const headFloor = -9 * (1 - club.floor) / 0.5;
+        const knuckle = !align && loftRaw < headFloor ? clamp((headFloor - loftRaw - TUNE.knuckleFrom) / TUNE.knuckleSpan, 0, 1) : 0;
+        if (knuckle > 0.5) flags.push('KNUCKLEBALL');
         // Spin from the setup: 0.2/3 per degree of loft. Swing audit S2.2: loft ADDED by a height level raises spin in
         // proportion to the spin loft instead (+3° on a 7 iron, spin loft ~24°, is +12%; it was +20% on every club), and
         // setupBase is the part that's the chip preset's own open face, which the spin cap (step 10) leaves alone.
         const levelLoft = loftRaw - faceLoft, spinLoft = Math.max(12, club.dynLoft - club.aoa);
         const setupBase = clamp(1 + faceLoft * (0.2 / 3.0), club.floor, 1.5);
-        const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
+        // (a wood raised, hit up on off a high tee, adds only highWoodSpin of that spin)
+        const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft * (club.loft < TUNE.lowWoodLoft ? TUNE.highWoodSpin : 1) : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
         //    SPIN (setup.spinCtl -1 / 0 / +1): separate from height. A steeper, trapping strike adds backspin (and launches
         //    a touch lower), a shallow sweep takes it off. Only lofted clubs can do much with it, and grass or sand between
         //    club and ball caps the extra spin. So a low wedge can check hard; a low driver cannot spin.
@@ -8837,7 +8863,10 @@
           // ball position is part of the preset and is not counted again.
           height: (() => {
             const lv = traj + (setup.ballPos - (align ? align.ballPos || 0 : 0)) * 3 / TUNE.trajLoftDeg;
-            const L = Math.min(3, Math.abs(lv) * (lv < 0 ? lowerKept : 1)), i = Math.floor(L);     // (S2.3: what the floor lets happen)
+            // (S2.3: what the floor lets happen; but a knuckleball pays for the whole ask, as the strike tried for all of it)
+            // (raised: an iron set's highCx, a GI set's high shot cheaper and a blade's dearer: TUNE.highCxBlade)
+            const L = Math.min(3, Math.abs(lv) * (lv < 0 ? lerp(lowerKept, 1, knuckle) : 1)), i = Math.floor(L), hk = lv > 0 ? club.highCx || 1 : 1;
+            if (hk !== 1) return hk * (i >= 3 ? TUNE.cxHeight[3] : lerp(TUNE.cxHeight[i], TUNE.cxHeight[i + 1], L - i));
             return i >= 3 ? TUNE.cxHeight[3] : lerp(TUNE.cxHeight[i], TUNE.cxHeight[i + 1], L - i);
           })(),
           // swing audit S7.4: More spin's difficulty is capped by the lie as its spin is (light rough adds 35% of it), so
@@ -8948,6 +8977,7 @@
         ballSpeed *= 1 - (1 - TUNE.decelSpeedMult) * decelCost;
         if (flop) ballSpeed *= CHIP.flopSpeed;                 // the open face glances under the ball: lots of swing, little speed
         if (spinCtl > 0) ballSpeed *= 1 - TUNE.spinMoreSpeed * spinAuth;    // the steep, trapping strike costs a little speed
+        if (knuckle > 0) ballSpeed *= 1 - TUNE.knuckleSpeed * knuckle * rnd();   // (KNUCKLEBALL: a trapped strike, never the same twice)
 
         // 10. Backspin.  AUDIT 6 + 8. Swing audit (part-swing spin): a part swing keeps more of its spin than its speed, as
         // a pitch is played steeper; spin follows speedFrac × (1 + partSpin × speedFrac × (1 − speedFrac)), the same at a
@@ -8960,7 +8990,8 @@
         // faster and spins about 10% more; spinPowerExp 1)
         const spinPower = Math.pow(powerMult(env.power), TUNE.spinPowerExp);
         const spinOwn = club.spin * setupBase * lieSpin * spinFrac * spinPower * (1 + TUNE.shapeSpin * shapeAir) * flubSpin * (flop ? CHIP.flopSpin : 1);
-        const spin = spinOwn * spinCapAsk(hAsk * spinGain, spinOwn);
+        // (KNUCKLEBALL: the spin dies, by a different amount every time, so its distance can't be judged; a stock read takes the middle)
+        const spin = spinOwn * spinCapAsk(hAsk * spinGain, spinOwn) * (knuckle > 0 ? 1 - TUNE.knuckleSpin * knuckle * (1 + TUNE.knuckleVar * (rnd() * 2 - 1)) : 1);
 
         return {
           thetaMouse: thM, path, faceDyn, ftp, hla, vla, axis, strike, dynLoft, smash, clubSpeed, ballSpeed, spin,
@@ -10953,8 +10984,9 @@
         return { x: (bunkerH(x + e, z) - bunkerH(x - e, z)) / (2 * e), z: (bunkerH(x, z + e) - bunkerH(x, z - e)) / (2 * e) };
       }
       // The flat course (full shots) draws each bowl as its own mesh, shaded by hand to match the unlit ground round it.
-      // The ground doesn't write depth, so the bowl shows below it; the far wall faces the camera, and the inside of the
-      // near wall (seen from behind) is coloured like the grass at the rim, so it hides what the near bank would.
+      // The ground doesn't write depth, so the bowl would show below it everywhere: a stencil lid limits it to its own
+      // opening (below). The far wall faces the camera; the inside of the near wall (seen from behind, where the opening
+      // looks onto it) is coloured like the grass at the rim, so it stands in for the near bank.
       const BOWL_SUN = new THREE.Vector3(0.35, 1, 0.25).normalize();
       const GROUND_COL = { green: 0x86d96a, collar: 0x5cae48, fairway: 0x57a844, tee: 0x5cae48, light: 0x3f8232, heavy: 0x2f6a29, ob: 0x2f6a29, hardpan: 0x8d7c57, bunker: 0xe9dcaa, fbunker: 0xe9dcaa, water: 0x2f6f9e, fescue: 0x8a8648 };
       function groundColAt(x, z) {
@@ -10982,12 +11014,23 @@
           idx.push(a, c2, b, b, c2, e);
         }
         const P = new THREE.Float32BufferAttribute(pos, 3);
+        // (user report 2026-12-01, Blackwater's 7th: the bowl showed through the ground in front of it, a pale ghost below
+        //  each bunker, blue where it backed onto the pond. The grass-coloured near wall only hides it where the ground in
+        //  front is the rim's colour, and a deep bunker's wall reaches well down the screen. So a lid marks the stencil
+        //  first, the bowl's own shape with everything below the ground flattened to it (the opening, and the lip where it
+        //  stands proud), and the bowl draws only there: what's under the ground shows only through the hole in it.)
+        const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) lidPos[i] = Math.max(lidPos[i], 0);
+        const lidGeo = new THREE.BufferGeometry(); lidGeo.setAttribute('position', new THREE.Float32BufferAttribute(lidPos, 3)); lidGeo.setIndex(idx);
+        const lid = new THREE.Mesh(lidGeo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
+          stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
+        lid.renderOrder = 7.5;
         const mk = (cols, side) => {
           const geo = new THREE.BufferGeometry(); geo.setAttribute('position', P); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.setIndex(idx);
-          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side })); m.renderOrder = 8;
+          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }));
+          m.renderOrder = 8;
           return m;
         };
-        return [mk(fc, THREE.FrontSide), mk(bc, THREE.BackSide)];
+        return [lid, mk(fc, THREE.FrontSide), mk(bc, THREE.BackSide)];
       }
       // inside a bunker's bowl or its lip's bank (a full shot coming down here plays by the chip's rules)
       const inBowl = (x, z) => !!hole.dips && hole.dips.some((d) => { const dx = x - d.x, dz = z - d.z; return dx * dx + dz * dz <= d.reach2 && inEllipse(d, x, z) < d.qOut * d.qOut; });
@@ -11156,7 +11199,9 @@
         hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
         hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));                                     // tall grass
         holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));     // fairway, striped
-        hole.water.forEach((w) => { oval(w, 0x5a7a45, 4, 1.05); oval(w, GROUND_COL.water, 4); });                // WATER: a muddy bank, then the pond
+        // WATER: a muddy bank, then the pond; every bank before any water (user report 2026-12-01: where two ponds join, on
+        // Blackwater's 7th, the second's bank drew across the first's water as a seam)
+        hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
         holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));     // tee box
         for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); mk.position.set(sx, 0.1, 0.3); holeCourseG.add(mk); }
         hole.dips.forEach((d) => holeCourseG.add(...bowlMeshes(d)));          // the bunkers, greenside and fairway: 3D bowls (BUNKER)
@@ -13091,7 +13136,13 @@
             `${on(sh === 'draw', 'Draw')} right to left, lower, rolls out — <span class="pro">more distance</span>, <span class="con">harder to stop</span></span>`,
             `${on(sh === 'fade', 'Fade')} left to right, higher, lands soft — <span class="pro">stops quickly</span>, <span class="con">a little shorter</span></span>`,
             `${on(h < 0, 'Low (W)')} under the wind, runs out, harder to stop</span>`,
+            (() => { const c = CLUBS[state.club]; return c && c.floor >= 0.8 && !/Wood|Driver|Hybrid/.test(c.name) && '<span class="con">These irons can\'t de-loft much: <b>Low 2</b> is a <b>knuckleball</b> — low, dead, and you can\'t judge how far. Blades and players\' irons hit the real stinger</span>'; })(),
             `${on(h > 0, 'High (S)')} lands soft and stops, the wind moves it more</span>`,
+            // (user request 2026-12-01: the high side mirrors the knuckleball, by iron set; a wood is hit up on, not lofted)
+            (() => { const c = CLUBS[state.club]; if (!c) return false;
+              if (c.highCx < 1) return '<span class="pro">These irons get the ball up easily: <b>High</b> adds less difficulty than with players\' irons</span>';
+              if (c.highCx > 1) return '<span class="con">A blade takes more to hit high: <b>High</b> adds more difficulty than with a forgiving set</span>';
+              return c.loft < TUNE.lowWoodLoft && '<span class="pro">High with a wood is teed up and hit on the way up: a little higher, hardly more spin</span>'; })(),
             `${on(sc > 0, 'More spin (B)')} checks up fast — best with wedges</span>`,
             `${on(sc < 0, 'Less spin')} runs out, curves a little more</span>`,
             'Each one adds difficulty — the more you ask, the more it adds',
@@ -16204,6 +16255,11 @@
         // straighter instead of hooking 20–30 yds, and a low-spin head's no longer slices
         if (m.x && m.x.gear && b.bulge) out.bulge = b.bulge * m.x.gear * (m.x.work || 1);
         if (out.work !== undefined && out.work !== b.work) out.shapeCx = b.work / out.work;     // (swing audit S5.1: see computeImpact)
+        // an iron set's high shots: cheaper for a forgiving set, dearer for a blade (TUNE.highCxBlade, computeImpact's cx.height)
+        if (m.kind === 'iron' && out.work !== undefined && out.work !== b.work) {
+          const r = out.work / b.work;
+          out.highCx = r >= 1 ? 1 + (r - 1) * TUNE.highCxBlade : lerp(TUNE.highCxGi, 1, clamp((r - 0.45) / 0.55, 0, 1));
+        }
         /*<tour>*/if (m.bias && career) out.lieBias = Math.round((rng32((career.seed ^ (i * 2654435761)) >>> 0)() * 2 - 1) * m.bias * 10) / 10;   // bent lie: fixed for the career
         /*</tour>*/return out;
       }
@@ -19410,7 +19466,11 @@
         refreshShotType(); renderBag();
         // swing audit S2.3: a club whose floor stops it de-lofting further says so (its risk isn't charged either)
         const c = CLUBS[state.club], bp = (state.ballPos || 0) * 3 / TUNE.trajLoftDeg;
-        if (!isChip() && state.height < was && state.height < 0 && heightLoft(c, state.height + bp) > heightLoft(c, was + bp) - 0.05)
+        // (user request, 2026-12-01: past the head's own floor, by more than TUNE.knuckleFrom, it's a knuckleball instead)
+        const headFloor = -9 * (1 - c.floor) / 0.5, lv = state.height + bp, unmet = headFloor - lv * levelDeg(c, lv);
+        if (!isChip() && state.height < was && state.height < 0 && unmet > TUNE.knuckleFrom)
+          toast(`Low ${-state.height} · KNUCKLEBALL\nThe ${c.name} won't de-loft that far: trapping it anyway kills the spin. It comes out low and dead, and you can't judge how far`, 3200);
+        else if (!isChip() && state.height < was && state.height < 0 && heightLoft(c, state.height + bp) > heightLoft(c, was + bp) - 0.05)
           toast(`Low ${-state.height}\nThe ${c.name} can't go any lower: its sole won't de-loft further, so this flies like ${was < 0 ? `Low ${-was}` : 'Mid'}`, 2200);
       }
       function setSpinCtl(v, quiet = false) {
