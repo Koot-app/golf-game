@@ -79,4 +79,14 @@ function invPairs(ch, who) {
   });
 }
 
-module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs };
+// THE CAREER COURSES (course records, user request 2026-12-02): each circuit's course, its name, its pars (index.html
+// HOLES, HOLES_T2..T4; the same as api/leaderboard.js PARS_BY_COURSE) and a rival match's green fee there (index.html
+// MATCH.fee). Keep all three alike.
+const COURSES = {
+  1: { name: 'Rolling Pines Muni', pars: [5, 3, 4, 4, 3, 5, 4, 3, 4], fee: 10 },
+  2: { name: 'Cedar Hollow Golf Club', pars: [4, 5, 4, 4, 3, 4, 3, 5, 4], fee: 60 },
+  3: { name: 'Hawthorne Country Club', pars: [4, 4, 4, 5, 4, 3, 5, 3, 4], fee: 300 },
+  4: { name: 'Blackwater National', pars: [4, 4, 4, 3, 5, 4, 3, 5, 4], fee: 1500 },
+};
+
+module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs, COURSES };

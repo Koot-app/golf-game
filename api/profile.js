@@ -14,9 +14,17 @@
 //                                            (only a win the challenge records confirm, and only at the price the buyer saw)
 //     ping                                -> { ver }  "still here" (the game sends it every minute while signed in); the
 //                                            career's version, so a game can pick up a change made on the server (a gift)
+//   COURSE RECORDS (career only, user request 2026-12-02; a plaque in each clubhouse):
+//     records (no session)                -> { records: { 1: { name, gross, par, scores, date, fees, n } | null, ... 4 } }
+//     record  { tier, scores: [9] }       -> { record: true, prev } a new record (fewer strokes than the one on the
+//                                            plaque; a tie leaves it with whoever made it first) or { record: false, rec }
+//     greenfee { tier, amount, match }    -> { paid: true, to } the green fee of a rival match, to the course's record
+//                                            holder (once per match); { paid: false } if there's none, or it's you
+//     recordclear { tier }  (ADMIN ONLY)  -> { ok }  takes a record off the plaque (a fake one)
 //   ADMIN ONLY (the admin page, user request 2026-12-01; refused with 403 for anyone else, whatever the page shows):
 //     members                             -> { members: [{ id, name, admin, created, lastLogin, lastSeen, lastPlayed,
-//                                            online, cash, tierMax, rounds, handicap }], now }
+//                                            online, cash, tierMax, rounds, handicap }], now, records }  (records: the
+//                                            course records, as `records` below, so the page can clear a fake one)
 //     gift    { name, amount, note }      -> { ok, name, cash }  money into a player's career, with a line in its history
 //                                            (sale: 'gift', so no trophy or record ever counts it as a win)
 //
@@ -37,7 +45,7 @@
 const crypto = require('crypto');
 const { redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer } = require('./_redis');
 const { isAdmin, adminCred } = require('./_admins');
-const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs } = require('./_career');
+const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES } = require('./_career');
 const FORMATS = ['match', 'stroke', 'skins'];
 const ID_RE = /^[a-z0-9 _-]{3,12}$/;                // a profile id: the name lower-cased
 
@@ -141,7 +149,7 @@ const SIGNUPS_PER_IP = +process.env.GOLF_SIGNUPS_PER_IP || 5;
 const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
 // (no limit on ping, user request 2026-12-02: the counter cost 2 Upstash commands a ping, a third of it, and a refused
 // ping costs as much as an allowed one, so it never saved anything)
-const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30 };
+const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10 };
 // presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
 // the largest single gift
 const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
@@ -195,6 +203,39 @@ function cleanCareer(c, name) {
   const s = JSON.stringify(c);
   return s.length <= MAX_CAREER ? s : null;
 }
+
+// ---- COURSE RECORDS (user request, 2026-12-02). Each career course has a record: the fewest strokes for a full nine
+// holes there in a career round (a rival match, an invitational, a friend challenge), on a plaque in that course's
+// clubhouse. Whoever holds it collects the green fee of every rival match anyone else plays there: the player's game
+// pays it as usual (index.html startMatch) and tells the server, which adds it to the holder's career (updateCareer,
+// so their game merges it in as server money, as it does a gift). One history line a course a day, added to as more
+// fees come in (a popular record can't grow a career past its size limit while its holder is away).
+// golf:rec:<tier> = { data: JSON { id, name, gross, par, scores, date, fees, n }, ver } (compare-and-set on ver, with the
+// career's CAS script). fees / n: what the holder has collected since the record was set (kept when they lower it).
+// Like the leaderboard, a round is the browser's word: the checks stop impossible ones, and the admin can clear a record.
+const recKey = (t) => `golf:rec:${t}`;
+const REC_TIERS = [1, 2, 3, 4];
+const recOut = (r) => (r && typeof r === 'object' && ID_RE.test(String(r.id)) ? { id: r.id, name: plain(r.name).slice(0, 12), gross: num(r.gross), par: num(r.par),
+  scores: arr(r.scores).filter(Number.isInteger).slice(0, 9), date: num(r.date), fees: num(r.fees), n: num(r.n) } : null);
+async function getRecords() {
+  const rows = await redis(REC_TIERS.map((t) => ['HGET', recKey(t), 'data']));
+  return Object.fromEntries(REC_TIERS.map((t, i) => [t, recOut(parse(rows[i]))]));
+}
+// change a record: fn(current or null) returns the new one, or false to leave it; retried if another write got in first
+async function updateRecord(t, fn) {
+  for (let tries = 0; tries < 6; tries++) {
+    const [[data, ver]] = await redis([['HMGET', recKey(t), 'data', 'ver']]);
+    const cur = recOut(parse(data)), next = fn(cur);
+    if (next === false) return { changed: false, rec: cur };
+    const [n] = await redis([['EVAL', CAS, 1, recKey(t), String(+ver || 0), JSON.stringify(next)]]);
+    if (n !== -1) return { changed: true, rec: next, prev: cur };
+  }
+  throw new Error('Busy — try again');
+}
+// a profile's circuit, from its summary (the most it has played to: no record or green fee on a course it can't reach)
+const tierMaxOf = async (id) => { const [s] = await redis([['GET', `golf:sum:${id}`]]); const o = parse(s); return o ? tierOf(o.tierMax) : 1; };
+const sameDay = (a, b) => new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10);
+const FEES_PER_DAY = 60;                    // green fees one player can send in a day (a rival match takes minutes)
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -277,6 +318,12 @@ module.exports = async (req, res) => {
       return send(200, { players });
     }
 
+    // the four course records, for the clubhouse plaques (no session: a career on this PC only sees them too)
+    if (action === 'records') {
+      if (!(await rateLimit(`golf:rl:records:${clientIp(req)}`, 60, 60))) return send(429, { error: 'Too many requests — wait a minute' });
+      return send(200, { records: await getRecords() });
+    }
+
     // ---- everything else needs a session
     const id = await sessionId(req);
     if (!id) return send(401, { error: 'Not signed in' });
@@ -314,7 +361,7 @@ module.exports = async (req, res) => {
             cash: Number.isFinite(s.cash) ? s.cash : null, tierMax: s.tierMax || 1, rounds: s.rounds || 0, handicap: s.handicap ?? null,
           };
         }).filter(Boolean);
-        return send(200, { members, now });
+        return send(200, { members, now, records: await getRecords() });     // (and the course records, to clear a fake one)
       }
       // a gift: whole dollars into the player's career (updateCareer: compare-and-set, so a save from their PC at the same
       // moment can't lose it; their game merges it in as server money, like a payout), with a line in their history
@@ -330,6 +377,56 @@ module.exports = async (req, res) => {
       });
       await redis([['ZADD', 'golf:admin:gifts', String(when), JSON.stringify({ gid, by: id, to, amount, note, when })]]);
       return send(200, { ok: true, name: c.name, cash: c.cash });
+    }
+    // ---- COURSE RECORDS (see getRecords above)
+    if (action === 'record' || action === 'greenfee' || action === 'recordclear') {
+      const t = b.tier;
+      if (!COURSES[t]) return send(400, { error: 'Which course?' });
+      const C = COURSES[t];
+      if (action === 'recordclear') {                        // admin only: a record that can't be real comes off
+        if (!isAdmin(id)) return send(403, { error: 'Admins only' });
+        await redis([['DEL', recKey(t)]]);
+        return send(200, { ok: true, records: await getRecords() });
+      }
+      if ((await tierMaxOf(id)) < t) return send(403, { error: 'You haven\'t played that course' });
+      const [nm] = await redis([['HGET', `golf:user:${id}`, 'name']]), name = NAME_RE.test(String(nm)) ? nm : id;
+      if (action === 'record') {
+        // a full nine there, believable: no hole better than two under its par, the round no better than one under a hole
+        const sc = b.scores, P = C.pars, par = P.reduce((a, x) => a + x, 0);
+        if (!Array.isArray(sc) || sc.length !== P.length || !sc.every((s, i) => Number.isInteger(s) && s >= Math.max(1, P[i] - 2) && s <= 40)) return send(400, { error: 'Bad scorecard' });
+        const gross = sc.reduce((a, x) => a + x, 0);
+        if (gross < par - P.length) return send(400, { error: 'That score isn\'t possible' });
+        const r = await updateRecord(t, (cur) => (cur && cur.gross <= gross ? false
+          : { id, name, gross, par, scores: sc, date: Date.now(), fees: cur && cur.id === id ? cur.fees : 0, n: cur && cur.id === id ? cur.n : 0 }));
+        return send(200, r.changed ? { record: true, rec: recOut(r.rec), prev: r.prev ? { name: r.prev.name, gross: r.prev.gross, mine: r.prev.id === id } : null } : { record: false, rec: r.rec });
+      }
+      // a green fee: whole dollars, no more than the course's fee (less if they were short of it and raked bunkers for the
+      // rest), once per match (its key), and a day's worth at most
+      const amount = b.amount, match = String(b.match || '');
+      if (!Number.isInteger(amount) || amount < 1 || amount > C.fee || !/^[a-z0-9-]{1,40}$/.test(match)) return send(400, { error: 'Bad green fee' });
+      const [rec] = await redis([['HGET', recKey(t), 'data']]), holder = recOut(parse(rec));
+      if (!holder || holder.id === id) return send(200, { paid: false, self: !!holder });
+      const [fresh] = await redis([['SET', `golf:fee:${id}:${t}:${match}`, '1', 'EX', 2 * 86400, 'NX']]);
+      if (!fresh) return send(200, { paid: false, dup: true });
+      if (!(await rateLimit(`golf:rl:feeday:${id}`, FEES_PER_DAY, 86400))) return send(429, { error: 'That\'s a lot of golf for one day' });
+      const now = Date.now();
+      try {
+        await updateCareer(holder.id, (c) => {
+          c.cash = (c.cash || 0) + amount;
+          const h = c.history || [], i = h.map((x, k) => (x && x.sale === 'fee' && x.tier === t ? k : -1)).filter((k) => k >= 0).pop();
+          const line = i !== undefined && sameDay(h[i].date, now) ? h[i] : null;
+          const n = (line ? num(line.n) : 0) + 1, net = (line ? num(line.net) : 0) + amount;
+          const out = { sale: 'fee', fee: line ? line.fee : crypto.randomBytes(6).toString('hex'), tier: t, other: id, otherName: name, n, net, last: now, date: line ? line.date : now,
+            result: `${n} green fee${n > 1 ? 's' : ''} at ${C.name} (your course record), the latest from ${name}` };
+          c.history = line ? h.map((x, k) => (k === i ? out : x)) : [...h, out];
+        });
+      } catch (e) {                                          // (the holder's career is gone: the fee stays with the club)
+        if (e.status === 404) return send(200, { paid: false });
+        await redis([['DEL', `golf:fee:${id}:${t}:${match}`]]);      // (so the game can send it again)
+        throw e;
+      }
+      try { await updateRecord(t, (cur) => (cur && cur.id === holder.id ? { ...cur, fees: cur.fees + amount, n: cur.n + 1 } : false)); } catch { /* only the plaque's tally */ }
+      return send(200, { paid: true, to: holder.name, gross: holder.gross });
     }
     if (action === 'load') {
       let [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);

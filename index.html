@@ -5259,6 +5259,45 @@
       color: var(--red);
     }
 
+    /* the course records (user request, 2026-12-02): one per course, with Clear for a fake one */
+    .mb-recs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+
+    .mb-rec {
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .04);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mb-rec b {
+      display: block;
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--dim);
+      margin-bottom: 3px;
+    }
+
+    .mb-rec small {
+      display: block;
+      color: var(--dim);
+    }
+
+    #membersPage .mb-rec button {
+      margin-top: 5px;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      border-color: rgba(255, 107, 107, .45);
+      color: var(--red);
+    }
+
     /*</tour>*/
     #home {
       position: fixed;
@@ -8202,6 +8241,7 @@
   <div id="membersPage">
     <div class="mb-box">
       <div class="mb-head"><b>👑 Members</b><span id="mbSum"></span><button class="mb-close" id="mbClose">Close (Esc)</button></div>
+      <div class="mb-recs" id="mbRecs"></div>
       <div class="mb-list"><table class="mb-table">
           <thead><tr><th>Member</th><th>Status</th><th>Last sign-in</th><th>Last seen</th><th>Cash</th><th>Circuit · rounds</th><th>Gift money</th></tr></thead>
           <tbody id="mbRows"></tbody>
@@ -14915,7 +14955,9 @@
         career.cash = srv.cash + (career.cash - baseCash);
         career.saveIds = [...new Set([...(srv.saveIds || []), ...(career.saveIds || [])])].slice(-SAVE_IDS);
         const seen = new Set(), hist = [];
-        for (const h of [...(srv.history || []), ...(career.history || [])]) { const k = `${h.date}|${h.npc || h.friend || h.ch}|${h.net}`; if (!seen.has(k)) { seen.add(k); hist.push(h); } }
+        // (a course record's green fees: one line a course a day that the server adds to, so it goes by its id, and the
+        // server's, which comes first, is the newer)
+        for (const h of [...(srv.history || []), ...(career.history || [])]) { const k = h.sale === 'fee' && h.fee ? `fee|${h.fee}` : `${h.date}|${h.npc || h.friend || h.ch}|${h.net}`; if (!seen.has(k)) { seen.add(k); hist.push(h); } }
         career.history = hist.sort((a, b) => a.date - b.date);
         trimHistory(career);                                 // (the server's copy can still have lines this PC trimmed)
         // what was bought off your wall (on the server, by a visitor) stays destroyed, whatever this PC had
@@ -14987,6 +15029,7 @@
         career.rounds = [...(career.rounds || []), { date: Date.now(), gross, par, tier: m.tier, vs: m.npc || m.vs }].slice(-HCP.keep);
         m.roundRecorded = true;
         careerSave();
+        submitRecord(m.tier, s.map((x) => x.strokes), par);  // (the course record: a better score than the plaque's goes to the server)
         const h = handicapOf(career), n = career.rounds.length;
         return `\n\nRound recorded for your handicap: ${gross} (${fmtToPar(gross - par)}) at ${TIERS[m.tier].course}. `
           + (h === null ? `${n} of ${HCP.min} rounds needed for a handicap.` : before === null ? `Your first handicap: ${fmtHcp(h)}.` : `Handicap ${fmtHcp(before)} → ${fmtHcp(h)}.`);
@@ -15030,6 +15073,7 @@
         if (clubOpen && session && $('clubhouse').classList.contains('friends')) renderFriends();     // (cash, records vs friends)
         if (homeOpen) renderHome();
         noticeGifts();                                       // (a gift from the admin page that came in with this copy)
+        noticeFees();                                        // (and green fees from a course record)
       }
       // the tab hides (or closes) with unsent changes: send them now. Back again with changes still unsent (that save
       // failed, or was cut off by the page closing): queue another (audit 2.5: nothing retried until the next change)
@@ -15205,6 +15249,7 @@
           updateCareerUI(); queueMicrotask(chSetRoom);        // (another career may play another course: its clubhouse)
           setSync(session ? (sync.dirty ? 'saving' : sync.state || 'ok') : '');
           if (session) { syncLoad(); loadFriends(true); }    // another PC may have played since; any challenges waiting?
+          loadRecords();                                     // (the lobby's course-record plaque)
         }
       }
       function closeClubhouse() {
@@ -15467,6 +15512,92 @@
         setText('chPanelName', CH_ROOMS[room].panel);
       }
       new MutationObserver(chSetRoom).observe($('clubhouse'), { attributes: true, attributeFilter: ['class'] });
+      // ---- COURSE RECORDS (user request, 2026-12-02; api/profile.js getRecords). Career only: the fewest strokes for a
+      // full nine at each course in a career round, on a plaque on the lobby wall of that course's clubhouse (above the
+      // shop and coach doors, under its own light). Whoever holds it collects the green fee of every rival match anyone
+      // else plays there (payRecordFee), so it pays to hold one, and to take one. Fetched with the clubhouse, at most a
+      // minute apart (about 6 Upstash commands).
+      let recs = null, recsAt = 0;
+      async function loadRecords(force = false) {
+        if (!force && Date.now() - recsAt < 60000) return;
+        recsAt = Date.now();
+        try {
+          const r = await profileApi('records');
+          if (r.status === 200 && r.data.records) { recs = r.data.records; redrawPlaque(); }
+        } catch { /* offline: the plaque keeps what it had */ }
+      }
+      const redrawPlaque = () => { if (clubOpen && chRoomOf($('clubhouse').classList) === 'lobby') { chRoomNow = ''; chSetRoom(); } };
+      const recHolder = (t) => { const r = recs && recs[t]; return r && !(session && r.id === session.id) ? r : null; };     // (someone else: the one your fee goes to)
+      // each clubhouse's plaque, dressed as its lobby: a brass plate on the muni's wood, a carved Cedar Hollow board, gilt
+      // and mahogany at Hawthorne, a black-glass panel at Blackwater
+      const REC_LOOK = {
+        1: { board: '#4a2e18', edge: '#1d1209', plate: '#c9a253', rim: '#7a5a2c', ink: '#2a190d', soft: '#4a3418', hi: '#7a1f24', font: 'Georgia, serif' },
+        2: { board: '#7a4e26', edge: '#3a2314', plate: '#5a3820', rim: '#c9a253', ink: '#f3dca0', soft: '#e3c06a', hi: '#ffd98a', font: 'Georgia, serif' },
+        3: { board: 'url(#gilt)', edge: '#5b4012', plate: '#4a1e14', rim: '#c9a253', ink: '#f3dca0', soft: '#e3c06a', hi: '#fff3d0', font: 'Georgia, serif' },
+        4: { board: '#111417', edge: '#2c3238', plate: '#0d2236', rim: '#2fb3a6', ink: '#e6edf3', soft: '#8fa3b5', hi: '#2fb3a6', font: 'Segoe UI, sans-serif' },
+      };
+      function recPlaque(t) {
+        const L = REC_LOOK[t] || REC_LOOK[1], r = recs && recs[t], x = 655, y = 88, w = 300, h = 102, cx = x + w / 2;
+        const T = (tx, ty, s, fill, txt, o = '') => `<text x="${tx}" y="${ty}" font-family="${L.font}" font-size="${s}" fill="${fill}" ${o}>${txt}</text>`;
+        let body;
+        if (r) {
+          const me = session && r.id === session.id, who = `${escH(r.name)}${me ? ' (you)' : ''}`;
+          body = T(x + 58, y + 68, 40, L.ink, r.gross, 'text-anchor="middle" font-weight="700"')
+            + T(x + 58, y + 88, 13, L.soft, fmtToPar(r.gross - r.par), 'text-anchor="middle" font-weight="700"')
+            + `<line x1="${x + 106}" y1="${y + 36}" x2="${x + 106}" y2="${y + 92}" stroke="${L.rim}" stroke-width="1.5" opacity=".7"/>`
+            + T(x + 118, y + 54, who.length > 13 ? 15 : 18, L.ink, who, 'font-weight="700"')
+            + T(x + 118, y + 71, 11.5, L.soft, new Date(r.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))
+            + T(x + 118, y + 89, 11.5, L.hi, r.fees ? `${money(r.fees)} in green fees` : 'Collects every green fee', 'font-weight="700"');
+        } else {
+          body = T(cx, y + 60, 20, L.ink, recs ? 'UNCLAIMED' : '· · ·', 'text-anchor="middle" font-weight="700" letter-spacing="4"')
+            + T(cx, y + 77, 11.5, L.soft, 'Finish nine holes here to set it', 'text-anchor="middle"')
+            + T(cx, y + 93, 11.5, L.hi, 'The holder collects every green fee', 'text-anchor="middle" font-weight="700"');
+        }
+        return `<ellipse cx="${cx}" cy="${y + 60}" rx="250" ry="140" fill="url(#glow)"/>`
+          + `<rect x="${x - 9}" y="${y - 9}" width="${w + 18}" height="${h + 18}" rx="6" fill="${L.board}" stroke="${L.edge}" stroke-width="3"/>`
+          + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${L.plate}" stroke="${L.rim}" stroke-width="2"/>`
+          + [[x + 7, y + 7], [x + w - 7, y + 7], [x + 7, y + h - 7], [x + w - 7, y + h - 7]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="2.5" fill="${L.rim}"/>`).join('')
+          + T(cx, y + 20, 12, L.ink, 'COURSE RECORD', 'text-anchor="middle" font-weight="700" letter-spacing="4"')
+          + `<line x1="${x + 40}" y1="${y + 28}" x2="${x + w - 40}" y2="${y + 28}" stroke="${L.rim}" stroke-width="1.5" opacity=".8"/>` + body;
+      }
+      // a rival match's green fee, to the record holder (once per match, sent again on a resume if it didn't get there)
+      async function payRecordFee(m) {
+        if (!session || !m || m.recFee !== 'due' || payRecordFee.busy) return;
+        if (!(m.recAmt > 0)) { m.recFee = 'none'; return; }
+        payRecordFee.busy = true;
+        try {
+          const r = await profileApi('greenfee', { tier: m.tier, amount: m.recAmt, match: `m${m.no}-${m.salt}` });
+          if (r.status >= 200 && r.status < 500 && r.status !== 401) { m.recFee = r.data && r.data.paid ? 'paid' : 'none'; if (r.data && r.data.to) m.recTo = r.data.to; careerSave(true); }
+          if (r.data && r.data.paid) recsAt = 0;             // (the plaque's tally: fresh next time)
+        } catch { /* offline: sent when the match is next picked up */ }
+        payRecordFee.busy = false;
+      }
+      // a finished nine (recordCareerRound): a record? The server decides; only a score that beats the plaque is sent
+      async function submitRecord(tier, scores, par) {
+        const cur = recs && recs[tier], gross = scores.reduce((a, x) => a + x, 0);
+        if (!session || (cur && cur.gross <= gross)) return;
+        try {
+          const r = await profileApi('record', { tier, scores });
+          if (r.status !== 200) return;
+          if (r.data.rec) recs = { ...(recs || {}), [tier]: r.data.rec };
+          if (!r.data.record) return;
+          const p = r.data.prev;
+          setTimeout(() => toast(`🏆 COURSE RECORD! ${gross} (${fmtToPar(gross - par)}) at ${TIERS[tier].course}${p ? (p.mine ? `\nYou beat your own ${p.gross}` : `\nYou broke ${p.name}'s ${p.gross}`) : ''}`
+            + `\nYour name goes on the clubhouse plaque, and every green fee paid here is yours until someone beats it`, 7000), 2500);
+        } catch { /* offline: no record this time */ }
+      }
+      // green fees that reached this career (on a sync): say so, once each (a day's fees at a course share one line, which
+      // grows: what's been seen of each is kept)
+      function noticeFees() {
+        if (!career || !session) return;
+        const seen = career.feeSeen || {}, lines = (career.history || []).filter((x) => x && x.sale === 'fee' && x.fee);
+        let tot = 0, n = 0, last = null;
+        for (const x of lines) { const s = seen[x.fee] || { n: 0, net: 0 }; if ((x.n || 0) > s.n) { tot += (x.net || 0) - s.net; n += x.n - s.n; last = x; } }
+        if (!n) return;
+        career.feeSeen = Object.fromEntries(lines.slice(-12).map((x) => [x.fee, { n: x.n || 0, net: x.net || 0 }]));
+        toast(`⛳ Your course record pays: ${money(tot)} in green fees (${n} match${n > 1 ? 'es' : ''})\nThe latest from ${last.otherName || 'a member'} at ${TIERS[last.tier] ? TIERS[last.tier].course : 'your course'}`, 5000);
+        careerSave(); updateMeChip();
+      }
       $('chSpots').appendChild($('clubhouse').querySelector('.ch-menu'));          // the lobby's menu hangs on its doors
       // the career's standing, as a title under the name (reputation)
       const RANKS = [[0, 'Muni rat'], [15, 'Range regular'], [40, 'Weekend warrior'], [80, 'Local legend'], [120, 'Club champion'], [200, 'Country-club menace'], [320, 'Legend of the links']];
@@ -15565,7 +15696,7 @@
             <rect x="1326" y="330" width="22" height="440" fill="#5a3820" stroke="#2a190d" stroke-width="3"/><rect x="1552" y="330" width="22" height="440" fill="#5a3820" stroke="#2a190d" stroke-width="3"/>
             <rect x="1314" y="306" width="272" height="30" fill="#6b4422" stroke="#2a190d" stroke-width="3"/><path d="M1348 410 L1400 336 M1552 410 L1500 336" stroke="#5a3820" stroke-width="16"/>
             ${lobbyProps}
-            ${lantern(300)}${lantern(800)}${lantern(1300)}
+            ${recPlaque(2)}${lantern(300)}${lantern(1300)}
             <rect width="${W}" height="${H}" fill="url(#vig)"/></svg>`;
         }
         if (room === 'lobby' && lobbyTier() === 3) {     // HAWTHORNE: the grand old country club. Green silk walls, white
@@ -15623,7 +15754,7 @@
             <rect x="1318" y="360" width="20" height="410" fill="#efe7d6" stroke="#c9b997" stroke-width="2"/><rect x="1562" y="360" width="20" height="410" fill="#efe7d6" stroke="#c9b997" stroke-width="2"/>
             <rect x="1312" y="346" width="32" height="16" fill="url(#gilt)"/><rect x="1556" y="346" width="32" height="16" fill="url(#gilt)"/><path d="M1434 280 H1466 L1459 318 H1441 Z" fill="url(#gilt)" stroke="#5b4012" stroke-width="2"/>
             ${lobbyProps}
-            ${chandelier(300)}${chandelier(800)}${chandelier(1450, 84)}
+            ${recPlaque(3)}${chandelier(300)}${chandelier(1450, 84)}
             <rect width="${W}" height="${H}" fill="url(#vig)"/></svg>`;
         }
         if (room === 'lobby' && lobbyTier() === 4) {     // BLACKWATER (COURSE4_PLAN.md, 2026-11-27): the Tour's modern clubhouse.
@@ -15662,7 +15793,7 @@
             <rect x="1350" y="610" width="200" height="160" fill="#16191c"/><rect x="1345" y="600" width="210" height="12" fill="#e8e8e8"/><rect x="1350" y="612" width="200" height="3" fill="#2fb3a6" opacity=".8"/><circle cx="1450" cy="500" r="170" fill="url(#glow)"/>
             <rect x="1330" y="320" width="240" height="12" fill="#8a6a48"/><rect x="1330" y="320" width="10" height="450" fill="#8a6a48"/><rect x="1560" y="320" width="10" height="450" fill="#8a6a48"/>
             ${lobbyProps}
-            ${globe(300)}${globe(800)}${globe(1300, 40)}
+            ${recPlaque(4)}${globe(300)}${globe(1300, 40)}
             <rect width="${W}" height="${H}" fill="url(#vig)"/></svg>`;
         }
         if (room === 'lobby') {
@@ -15690,7 +15821,7 @@
             <rect x="1350" y="610" width="200" height="160" fill="#3a2314"/><rect x="1345" y="600" width="210" height="14" fill="#6b4422"/><circle cx="1450" cy="500" r="170" fill="url(#glow)"/>
             <!-- a bag of clubs by the range door, and the easel sign's legs -->
             ${lobbyProps}
-            ${lamp(300)}${lamp(800)}${lamp(1300)}
+            ${recPlaque(1)}${lamp(300)}${lamp(1300)}
             <rect width="${W}" height="${H}" fill="url(#vig)"/></svg>`;
         }
         if (room === 'shop') {
@@ -17093,12 +17224,33 @@
         if (r.status === 401) { closeAdmin(); return signInExpired(); }
         if (r.status === 403) { adminOk = false; applyDevTools(); closeAdmin(); return; }
         if (r.status !== 200 || !Array.isArray(r.data.members)) return setAdminMsg(r.data.error || 'Couldn\'t load the members', 'err');
-        adminList = r.data.members; renderAdmin();
+        adminList = r.data.members; adminRecs = r.data.records || null; renderAdmin();
+      }
+      // the course records (user request, 2026-12-02): who holds each, and Clear (press twice) for one that can't be real
+      let adminRecs = null;
+      function renderAdminRecs() {
+        $('mbRecs').innerHTML = [1, 2, 3, 4].map((t) => {
+          const r = adminRecs && adminRecs[t];
+          return `<div class="mb-rec"><b>⛳ ${escH(TIERS[t].course)}</b>${r ? `${r.gross} (${fmtToPar(r.gross - r.par)}) · ${escH(r.name)}<small>${new Date(r.date).toLocaleDateString(undefined, AD_DATE)} · ${money(r.fees)} in green fees (${r.n})</small>`
+            + `<button class="mb-clr" data-t="${t}">Clear</button>` : '<small>No record yet</small>'}</div>`;
+        }).join('');
+      }
+      async function adminClearRec(btn) {
+        const t = +btn.dataset.t, r = adminRecs && adminRecs[t];
+        if (!r) return;
+        if (!btn.dataset.arm) { btn.dataset.arm = '1'; btn.textContent = 'Confirm clear?'; return setAdminMsg(`Press again to take ${r.name}'s ${r.gross} off the ${TIERS[t].course} plaque`); }
+        btn.disabled = true;
+        let res;
+        try { res = await profileApi('recordclear', { tier: t }); } catch { res = { status: 0, data: { error: 'Offline: not cleared' } }; }
+        if (res.status !== 200) { btn.disabled = false; return setAdminMsg(res.data.error || 'Not cleared', 'err'); }
+        adminRecs = res.data.records || null; recs = adminRecs; renderAdminRecs();
+        setAdminMsg(`Cleared the ${TIERS[t].course} course record`, 'ok');
       }
       function renderAdmin() {
         const act = (m) => Math.max(m.lastSeen || 0, m.lastLogin || 0, m.lastPlayed || 0);
         const L = [...adminList].sort((a, b) => (b.online - a.online) || (act(b) - act(a)));
         setText('mbSum', `${L.length} member${L.length === 1 ? '' : 's'} · ${L.filter((m) => m.online).length} online now`);
+        renderAdminRecs();
         $('mbRows').innerHTML = L.map((m) => {
           const tier = TIERS[m.tierMax] ? TIERS[m.tierMax].course : '';
           const seen = m.lastSeen ? adWhen(m.lastSeen) : adWhen(m.lastPlayed, m.lastPlayed ? ' · last save' : '');
@@ -17794,6 +17946,9 @@
           : '<div class="fr-empty">Play a challenge against a friend (🤝 Friends) and your record shows up here.</div>';
         const sold = (career.history || []).filter((x) => x.sale === 'sold').slice(-8).reverse();
         if (sold.length) h += '<div class="sh-cat">Bought off your wall (and destroyed)</div>' + sold.map((x) => `<div class="tr-row earned"><div class="tr-art"></div><div><b>${escH(x.result)}</b><i>${frDate(x.date)}</i></div><span class="tr-own">+${money(+x.net || 0)}</span></div>`).join('');
+        // (green fees from a course record you hold, user request 2026-12-02: a line a course a day)
+        const fees = (career.history || []).filter((x) => x.sale === 'fee').slice(-8).reverse();
+        if (fees.length) h += '<div class="sh-cat">Green fees from your course records</div>' + fees.map((x) => `<div class="tr-row earned"><div class="tr-art"></div><div><b>${escH(x.result)}</b><i>${frDate(x.last || x.date)}</i></div><span class="tr-own">+${money(+x.net || 0)}</span></div>`).join('');
         h += '<div class="sh-cat">For sale</div>' + TROPHIES.map((t) => {
           const mine = own.includes(t.id);
           return `<div class="tr-row${mine ? ' own' : ''}"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div>`
@@ -18732,9 +18887,13 @@
         inp.value = clamp(+inp.value || 20, minS, Math.max(minS, cap));
         // broke: the starter lets you rake bunkers to cover the green fee (so a career can't get stuck at $0)
         // (audit 1.8: short of it, you pay what you have and rake for the rest; $1 short used to waive the whole fee)
-        setText('cmFee', career.cash < fee ? (career.cash > 0 ? `${money(fee)}: you have ${money(career.cash)}, so you'll pay that and rake bunkers for the starter to cover the rest`
+        setText('cmFee', (career.cash < fee ? (career.cash > 0 ? `${money(fee)}: you have ${money(career.cash)}, so you'll pay that and rake bunkers for the starter to cover the rest`
           : `${money(fee)}: you're broke, so you'll rake bunkers for the starter to cover it`)
-          : `${money(fee)}${caddieOf() ? ` + ${caddieOf().short}'s ${money(caddieOf().loop)} loop fee` : ''} (paid when you tee off, in cash) · you have ${money(career.cash)}`);
+          : `${money(fee)}${caddieOf() ? ` + ${caddieOf().short}'s ${money(caddieOf().loop)} loop fee` : ''} (paid when you tee off, in cash) · you have ${money(career.cash)}`)
+          // (who collects it: the course record's holder, user request 2026-12-02)
+          + (session && recHolder(career.tier) ? ` · the green fee goes to ${recHolder(career.tier).name}, who holds the course record (${recHolder(career.tier).gross})`
+            : session && recs && recs[career.tier] ? ' · you hold the course record here: nobody collects your own fee'
+            : session && recs ? ' · nobody holds the course record here yet: set it and every green fee is yours' : ''));
         updateStakeLabel();
         const clubs = usableOrder().length;
         const why = cap < minS ? `You can't cover even a ${money(minS)} ${skins ? 'skin' : 'entry'}`
@@ -18775,8 +18934,11 @@
           const cd = caddieOf();                                // the caddie's loop fee: can't pay it, they sit this one out
           if (cd) { if (career.cash >= cd.loop) { career.cash -= cd.loop; m.caddieFee = cd.loop; } else m.noCaddie = true; }
           m.feePaid = true;
+          // the course record's holder collects it (user request, 2026-12-02): what you paid in cash, sent to the server
+          m.recAmt = m.feeWorked ? m.feePart : MATCH.fee[m.tier]; m.recFee = session && recHolder(m.tier) ? 'due' : 'none';
         }
         careerSave(); updateCareerUI();
+        payRecordFee(m);                                        // (and again on a resume, if it didn't get through)
         round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
         round.on = true; round.over = false; round.match = m; round.lbDone = true; lbEntry.active = false;
         if (m.noCaddie) setStats(careerStats());              // (your own stats this match; they come back after it)
@@ -18791,7 +18953,8 @@
         const cdl = caddieOf(), cdTxt = cdl ? (m.noCaddie ? `\n🧢 ${cdl.short} sits this one out: you couldn't pay the ${money(cdl.loop)} loop fee` : `\n🧢 ${cdl.short} is on your bag`) : '';
         // carrying luxury gear: the rival notices (and so does everyone else)
         const LUX_QUIP = { 1: 'Gold clubs? At the muni? Somebody\'s overcompensating.', 2: 'Ooh, the shiny set. Is that Daddy\'s money too?', 3: 'Ah, the good stuff. Lovely. Pity about the swing.', 4: 'Nice sticks. Out here everybody has nice sticks.' };
-        const luxTxt = !m.holes.length && luxCount(career) ? `\n✦ ${n.first} eyes your bag: “${LUX_QUIP[career.tier] || LUX_QUIP[3]}”` : '';
+        const luxTxt = (!m.holes.length && luxCount(career) ? `\n✦ ${n.first} eyes your bag: “${LUX_QUIP[career.tier] || LUX_QUIP[3]}”` : '')
+          + (!m.holes.length && m.recFee === 'due' && recHolder(m.tier) ? `\n⛳ Your green fee goes to ${recHolder(m.tier).name}, who holds the course record (${recHolder(m.tier).gross})` : '');
         toast(`${n.nick}: “${m.holes.length ? 'Where were we?' : n.lines.hello}”${look}${luxTxt}${cdTxt}\n${m.format === 'skins' ? `Skins at ${money(m.stake)} a hole` : `Match play for ${money(m.stake)}`}${s.played ? ` · ${matchLine(m)} thru ${s.played}` : ''} · ${HOLE.name}, par ${HOLE.par}`, 3600);
       }
       // after each hole: the rival's score, who won it, the matches (or the skins), his doubles, and the money once it's over
@@ -21009,6 +21172,7 @@
         $('mbClose').addEventListener('click', closeAdmin);
         $('membersPage').addEventListener('click', (e) => { if (e.target === $('membersPage')) closeAdmin(); });
         $('mbRows').addEventListener('click', (e) => { const b = e.target.closest('.mb-give'); if (b && !b.disabled) adminGift(b); });
+        $('mbRecs').addEventListener('click', (e) => { const b = e.target.closest('.mb-clr'); if (b && !b.disabled) adminClearRec(b); });
         $('mbRows').addEventListener('input', (e) => { const b = e.target.closest('tr') && e.target.closest('tr').querySelector('.mb-give'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Gift'; } });
         $('chPwGo').addEventListener('click', (e) => { e.currentTarget.blur(); changePassword(); });
         $('chCancel').addEventListener('click', (e) => { e.currentTarget.blur(); closeClubhouse(); });
@@ -22085,7 +22249,8 @@
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,/*</tour>*/
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
+        get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)

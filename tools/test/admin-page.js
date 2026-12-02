@@ -45,6 +45,12 @@ async function call(action, body = {}, token = null) {
     // the ping says the career moved on
     const p = await call('ping', {}, a.data.token);
     ok(p.status === 200 && p.data.ver === ld.data.ver, `ping returns the career's version (${p.data.ver})`);
+    // the course records (user request, 2026-12-02): the admin's list carries them, and only the admin clears one
+    const rc = await call('record', { tier: 1, scores: [5, 3, 4, 4, 3, 5, 4, 3, 4] }, a.data.token);
+    const m2 = await call('members', {}, adm.data.token);
+    ok(rc.data.record && m2.data.records && m2.data.records[1] && m2.data.records[1].name === 'Alice', `Alice's 35 is on the muni's plaque, and in the admin's list (${m2.data.records && m2.data.records[1] && m2.data.records[1].gross})`);
+    const c1 = await call('recordclear', { tier: 1 }, a.data.token), c2 = await call('recordclear', { tier: 1 }, adm.data.token), rs = await call('records');
+    ok(c1.status === 403 && c2.status === 200 && rs.data.records[1] === null, `a member can't clear it (${c1.status}); the admin can (${c2.status}), and it's gone (${JSON.stringify(rs.data.records[1])})`);
   } catch (e) { ok(false, `threw: ${e.message}`); }
   srv.kill();
   console.log(fails ? `${fails} FAILED` : 'all passed');
