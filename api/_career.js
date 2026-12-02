@@ -44,6 +44,8 @@ function normCareer(c) {
   c.cards = arr(c.cards).filter((x) => obj(x) && typeof x.id === 'string' && Array.isArray(x.sc) && Array.isArray(x.pars));
   c.trophies = strs(c.trophies, 200);
   c.titles = arr(c.titles).filter(obj);
+  c.season = seasonOf(c);                                   // (seasons: the season it belongs to, and the ones before it)
+  c.past = arr(c.past).filter(obj).slice(-40);
   if (c.showcase !== undefined) {
     const s = obj(c.showcase) ? c.showcase : {};
     c.showcase = { ...s, hide: strs(s.hide, 300), cards: strs(s.cards, 100), destroyed: strs(s.destroyed, 300) };
@@ -54,7 +56,7 @@ function normCareer(c) {
 // a player's summary for the lists (audit 3.3: the sign-in screen and Friends read these, not the whole careers)
 const summaryOf = (c, id) => ({
   id, name: plain(c.name).slice(0, 12), tierMax: tierOf(c.tierMax), cash: num(c.cash), rep: num(c.rep), handicap: handicapOf(c),
-  rounds: goodRounds(c).length, last: num(c.stamp), trophies: strs(c.trophies, 40),
+  rounds: goodRounds(c).length, last: num(c.stamp), trophies: strs(c.trophies, 40), season: seasonOf(c),
 });
 
 // a settled challenge's result from one player's side: the word their history line starts with
@@ -89,4 +91,40 @@ const COURSES = {
   4: { name: 'Blackwater National', pars: [4, 4, 4, 3, 5, 4, 3, 5, 4], fee: 1500 },
 };
 
-module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs, COURSES };
+// ---- SEASONS (user request, 2026-12-02). Careers run in seasons; when a new one starts, every career starts over from
+// the beginning (the profile, its name and password, its friends stay). golf:season (api/_redis.js getSeason) holds
+// the season now and when the next one starts, which the admin page sets. Nothing runs at the moment it starts: each
+// career is started over the first time the server touches it after that (a sign-in, a load, a save, a payout:
+// api/_redis.js updateCareer), with a line for the season it finished in `past`. A career with no `season` is from
+// season 1. The course records are per season (recKey).
+const seasonOf = (c) => (c && Number.isInteger(c.season) && c.season > 0 ? c.season : 1);
+// a new career's start: the same as index.html CAREER and newCareer() (keep them alike)
+const FRESH = {
+  cash: 150, rep: 0, tier: 1, stats: { power: 2, dex: 2, composure: 2, perception: 2 },
+  bag: { 0: 'd-xr16', 3: 'h-xr', 5: 'i-ap1', 7: 'i-ap1', 9: 'i-ap1', 10: 'i-ap1', 12: 'w-sm6' }, putter: 'p-wh2',
+};
+// how a career finished its season, for the next one's `past` (held: the courses whose record it held at the end)
+const seasonLine = (c, end, held) => ({
+  season: seasonOf(c), end, tierMax: tierOf(c.tierMax), cash: Math.round(num(c.cash)), rep: num(c.rep), handicap: handicapOf(c),
+  rounds: goodRounds(c).length, wins: arr(c.history).filter((h) => obj(h) && h.npc && num(h.net) > 0).length,
+  trophies: strs(c.trophies, 400).length, titles: arr(c.titles).length, records: arr(held).filter((t) => COURSES[t]),
+});
+// the career this one becomes in season S (S = { no, start }): the start of the game, with the old one's look (seed),
+// the results it has already seen (pvpSeen) and its past seasons
+function freshCareer(old, S, held = []) {
+  const now = Date.now();
+  return {
+    v: 1, name: old.name, seed: Number.isInteger(old.seed) ? old.seed : (Math.random() * 2 ** 31) >>> 0, season: S.no,
+    past: [...arr(old.past).filter(obj), seasonLine(old, S.start || now, held)].slice(-40),
+    cash: FRESH.cash, rep: FRESH.rep, tier: FRESH.tier, tierMax: FRESH.tier, stats: { ...FRESH.stats },
+    bag: { ...FRESH.bag }, snapped: [], putter: FRESH.putter, out: [], putters: [FRESH.putter], spares: [],
+    unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false },
+    match: null, history: [], rounds: [], cards: [], pvpSeen: strs(old.pvpSeen, 40), trophies: [], titles: [],
+    escrow: [], pendingBuys: [], created: now, stamp: now,
+  };
+}
+// a course record's key in a season (season 1's are the ones from before seasons)
+const recKey = (t, season = 1) => (season > 1 ? `golf:rec:s${season}:${t}` : `golf:rec:${t}`);
+
+module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs, COURSES,
+  seasonOf, FRESH, freshCareer, recKey };

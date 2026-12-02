@@ -27,6 +27,10 @@
 //                                            course records, as `records` below, so the page can clear a fake one)
 //     gift    { name, amount, note }      -> { ok, name, cash }  money into a player's career, with a line in its history
 //                                            (sale: 'gift', so no trophy or record ever counts it as a win)
+//     season  { next }                    -> { season }  when the next season starts (ms; 0 = none planned)
+//   SEASONS (user request 2026-12-02, _career.js): login / signup / load / records return { season: { no, start, next } },
+//   ping returns { season: no }. A career from a season that has ended is started over the first time the server sees
+//   it (readCareer here, updateCareer in _redis.js); a save of one is refused with 409 and the new season's career.
 //
 // Presence: golf:seen:<id> = the time of this profile's last signed-in request (any action, the minute's ping too);
 // golf:user:<id> gets lastLogin (each sign-in or sign-up) and lastLogout. "Online" = seen in the last ONLINE_MS and not
@@ -43,9 +47,9 @@
 // people reuse passwords. Saves are compare-and-set on `ver`, so a copy that's out of date never overwrites a newer one.
 
 const crypto = require('crypto');
-const { redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer } = require('./_redis');
+const { redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason } = require('./_redis');
 const { isAdmin, adminCred } = require('./_admins');
-const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES } = require('./_career');
+const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES, seasonOf, freshCareer, recKey, FRESH } = require('./_career');
 const FORMATS = ['match', 'stroke', 'skins'];
 const ID_RE = /^[a-z0-9 _-]{3,12}$/;                // a profile id: the name lower-cased
 
@@ -149,7 +153,7 @@ const SIGNUPS_PER_IP = +process.env.GOLF_SIGNUPS_PER_IP || 5;
 const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
 // (no limit on ping, user request 2026-12-02: the counter cost 2 Upstash commands a ping, a third of it, and a refused
 // ping costs as much as an allowed one, so it never saved anything)
-const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10 };
+const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10, season: 10 };
 // presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
 // the largest single gift
 const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
@@ -159,7 +163,13 @@ const signedIn = (id) => redis([['HSET', `golf:user:${id}`, 'lastLogin', String(
 // and by updateCareer (payouts, wall sales); a player without one yet gets it worked out once from their career.
 const { summaryOf } = require('./_career');
 const putSummary = (id, c) => redis([['SET', `golf:sum:${id}`, JSON.stringify(summaryOf(c, id))]]);
+// (a summary from a season that has ended reads as a new career: its player hasn't been back since it started)
+const seasonSum = (s, S) => (s && (s.season || 1) < S.no ? { ...s, tierMax: 1, cash: FRESH.cash, rep: 0, handicap: null, rounds: 0, trophies: [], season: S.no } : s);
 async function summaries(ids) {
+  const S = await getSeason();
+  return (await rawSummaries(ids)).map((s) => seasonSum(s, S));
+}
+async function rawSummaries(ids) {
   const rows = ids.length ? await redis(ids.map((p) => ['GET', `golf:sum:${p}`])) : [];
   const out = rows.map(parse);
   const missing = ids.filter((_, i) => !out[i]);
@@ -203,6 +213,26 @@ function cleanCareer(c, name) {
   const s = JSON.stringify(c);
   return s.length <= MAX_CAREER ? s : null;
 }
+// a profile's career and its version, started over first if its season has ended (seasons): { career, ver }
+async function readCareer(id) {
+  let [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
+  const c = parse(data);
+  if (c && typeof c === 'object' && seasonOf(c) < (await getSeason()).no) {
+    try { await updateCareer(id, () => false); } catch { /* next time */ }
+    [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
+  }
+  return { career: parse(data), ver: +ver || 0 };
+}
+// a career a new profile brings (or a first save): this season's, or, if it's from a season that has ended (a career
+// kept on this PC only), the start of this one
+function forSeason(c, S) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return c;
+  if (c.season !== undefined && seasonOf(c) < S.no) return freshCareer(normCareer(c), S);
+  c.season = S.no;
+  return c;
+}
+// someone else's career as others see it: last season's reads as a new one until they're back
+const seasonal = (c, S) => (c && typeof c === 'object' && seasonOf(c) < S.no ? freshCareer(normCareer(c), S) : c);
 
 // ---- COURSE RECORDS (user request, 2026-12-02). Each career course has a record: the fewest strokes for a full nine
 // holes there in a career round (a rival match, an invitational, a friend challenge), on a plaque in that course's
@@ -213,27 +243,29 @@ function cleanCareer(c, name) {
 // golf:rec:<tier> = { data: JSON { id, name, gross, par, scores, date, fees, n }, ver } (compare-and-set on ver, with the
 // career's CAS script). fees / n: what the holder has collected since the record was set (kept when they lower it).
 // Like the leaderboard, a round is the browser's word: the checks stop impossible ones, and the admin can clear a record.
-const recKey = (t) => `golf:rec:${t}`;
+// (seasons: each season has its own records, recKey(tier, season) in _career.js; season 1's are golf:rec:<tier>)
 const REC_TIERS = [1, 2, 3, 4];
 const recOut = (r) => (r && typeof r === 'object' && ID_RE.test(String(r.id)) ? { id: r.id, name: plain(r.name).slice(0, 12), gross: num(r.gross), par: num(r.par),
   scores: arr(r.scores).filter(Number.isInteger).slice(0, 9), date: num(r.date), fees: num(r.fees), n: num(r.n) } : null);
-async function getRecords() {
-  const rows = await redis(REC_TIERS.map((t) => ['HGET', recKey(t), 'data']));
+async function getRecords(season) {
+  const rows = await redis(REC_TIERS.map((t) => ['HGET', recKey(t, season), 'data']));
   return Object.fromEntries(REC_TIERS.map((t, i) => [t, recOut(parse(rows[i]))]));
 }
 // change a record: fn(current or null) returns the new one, or false to leave it; retried if another write got in first
-async function updateRecord(t, fn) {
+async function updateRecord(t, season, fn) {
+  const key = recKey(t, season);
   for (let tries = 0; tries < 6; tries++) {
-    const [[data, ver]] = await redis([['HMGET', recKey(t), 'data', 'ver']]);
+    const [[data, ver]] = await redis([['HMGET', key, 'data', 'ver']]);
     const cur = recOut(parse(data)), next = fn(cur);
     if (next === false) return { changed: false, rec: cur };
-    const [n] = await redis([['EVAL', CAS, 1, recKey(t), String(+ver || 0), JSON.stringify(next)]]);
+    const [n] = await redis([['EVAL', CAS, 1, key, String(+ver || 0), JSON.stringify(next)]]);
     if (n !== -1) return { changed: true, rec: next, prev: cur };
   }
   throw new Error('Busy — try again');
 }
-// a profile's circuit, from its summary (the most it has played to: no record or green fee on a course it can't reach)
-const tierMaxOf = async (id) => { const [s] = await redis([['GET', `golf:sum:${id}`]]); const o = parse(s); return o ? tierOf(o.tierMax) : 1; };
+// a profile's circuit, from its summary (the most it has played to: no record or green fee on a course it can't reach);
+// -1 if its career is from a season that has ended (a round from last season counts for nothing in this one)
+const tierMaxOf = async (id, S) => { const [s] = await redis([['GET', `golf:sum:${id}`]]); const o = parse(s); return !o ? 1 : (o.season || 1) < S.no ? -1 : tierOf(o.tierMax); };
 const sameDay = (a, b) => new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10);
 const FEES_PER_DAY = 60;                    // green fees one player can send in a day (a rival match takes minutes)
 
@@ -258,12 +290,13 @@ module.exports = async (req, res) => {
         if (!crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(admin.hash, 'hex'))) return send(action === 'signup' ? 409 : 401, { error: action === 'signup' ? 'That name is reserved' : 'Wrong password' });
         // first sign-in (or sign-up) creates the profile; its career comes from the client (or a fresh one on the next save)
         await redis([['HSETNX', `golf:user:${id}`, 'name', admin.name], ['SADD', 'golf:players', id]]);
-        const data = action === 'signup' ? cleanCareer(b.career, admin.name) : null;
+        const S = await getSeason();
+        const data = action === 'signup' ? cleanCareer(forSeason(b.career, S), admin.name) : null;
         if (data) await redis([['HSETNX', `golf:career:${id}`, 'data', data], ['HSETNX', `golf:career:${id}`, 'ver', 1]]);
-        const [[cd, cv]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
-        if (cd && data) await putSummary(id, parse(cd));
+        const { career: cd, ver: cv } = await readCareer(id);
+        if (cd && data) await putSummary(id, cd);
         await signedIn(id);
-        return send(200, { token: await newSession(id), name: admin.name, career: parse(cd), ver: +cv || 0, admin: true });
+        return send(200, { token: await newSession(id), name: admin.name, career: cd, ver: cv, admin: true, season: S });
       }
       // (a password's length is up to the player: anything from 1 to 128 characters)
       if (!pw || pw.length > 128) return send(action === 'signup' ? 400 : 401, { error: action === 'signup' ? (pw ? 'Passwords are at most 128 characters' : 'Type a password') : 'Wrong password' });
@@ -272,7 +305,7 @@ module.exports = async (req, res) => {
         // (audit 3.3: a few new profiles a day from one address, and a ceiling for everyone)
         if (!(await rateLimit(`golf:rl:signup:${clientIp(req)}`, SIGNUPS_PER_IP, 86400))) return send(429, { error: 'Too many new profiles from here today — try again tomorrow' });
         if (!(await rateLimit('golf:rl:signup:all', SIGNUPS_PER_DAY, 86400))) return send(429, { error: 'No more new profiles today — try again tomorrow' });
-        const data = cleanCareer(b.career, name);
+        const S = await getSeason(), data = cleanCareer(forSeason(b.career, S), name);
         if (!data) return send(400, { error: 'No career to save' });
         const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(pw, salt);
         // the name and the password in one step (audit 2.9: they were two, and if the second failed the name was taken
@@ -285,7 +318,7 @@ module.exports = async (req, res) => {
         ]);
         await putSummary(id, JSON.parse(data));
         await signedIn(id);
-        return send(200, { token: await newSession(id), name, career: JSON.parse(data), ver: 1 });
+        return send(200, { token: await newSession(id), name, career: JSON.parse(data), ver: 1, season: S });
       }
 
       const [u] = await redis([['HGETALL', `golf:user:${id}`]]);
@@ -296,9 +329,9 @@ module.exports = async (req, res) => {
       const locked = await pwLocked(id);
       if (locked) return send(429, { error: locked });
       if (!(await pwMatches(pw, user))) { await pwFailed(id); return send(401, { error: 'Wrong password' }); }
-      const [data, ver] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]).then(([r]) => r);
+      const { career, ver } = await readCareer(id);
       await signedIn(id);
-      return send(200, { token: await newSession(id), name: user.name, career: parse(data), ver: +ver || 0, admin: false });
+      return send(200, { token: await newSession(id), name: user.name, career, ver, admin: false, season: await getSeason() });
     }
 
     // the sign-in screen's list of profiles (no session needed; nothing private: name, handicap, cash, circuit)
@@ -321,7 +354,8 @@ module.exports = async (req, res) => {
     // the four course records, for the clubhouse plaques (no session: a career on this PC only sees them too)
     if (action === 'records') {
       if (!(await rateLimit(`golf:rl:records:${clientIp(req)}`, 60, 60))) return send(429, { error: 'Too many requests — wait a minute' });
-      return send(200, { records: await getRecords() });
+      const S = await getSeason();                           // (and the season: a career on this PC only starts over too)
+      return send(200, { records: await getRecords(S.no), season: S });
     }
 
     // ---- everything else needs a session
@@ -338,12 +372,18 @@ module.exports = async (req, res) => {
     }
     if (action === 'ping') {                                 // still here (the seen time above); the career's version
       // (and a live 1v1 waiting for an answer from you, api/challenge.js: the game shows the invitation)
+      // (and the season now: a game whose career is from one that has ended loads the new one)
       const [v, inv] = await redis([['HGET', `golf:career:${id}`, 'ver'], ['GET', `golf:liveinv:${id}`]]);
-      return send(200, { ver: +v || 0, liveInvite: inv || null });
+      return send(200, { ver: +v || 0, liveInvite: inv || null, season: (await getSeason()).no });
     }
     // ---- ADMIN ONLY: the server checks the session's profile is an admin (api/_admins.js), whatever the page shows
-    if (action === 'members' || action === 'gift') {
+    if (action === 'members' || action === 'gift' || action === 'season') {
       if (!isAdmin(id)) return send(403, { error: 'Admins only' });
+      if (action === 'season') {                             // when the next season starts (0: none planned)
+        const next = b.next;
+        if (next !== 0 && !(Number.isFinite(next) && next > (await getSeason(true)).start && next < Date.now() + 3 * 365 * 86400000)) return send(400, { error: 'Pick a date after this season started, within three years' });
+        return send(200, { season: await setNextSeason(next ? Math.round(next) : 0) });
+      }
       if (action === 'members') {
         const [ids] = await redis([['SMEMBERS', 'golf:players']]);
         const list = (ids || []).slice(0, 500);
@@ -361,7 +401,8 @@ module.exports = async (req, res) => {
             cash: Number.isFinite(s.cash) ? s.cash : null, tierMax: s.tierMax || 1, rounds: s.rounds || 0, handicap: s.handicap ?? null,
           };
         }).filter(Boolean);
-        return send(200, { members, now, records: await getRecords() });     // (and the course records, to clear a fake one)
+        const S = await getSeason();                         // (and the course records, to clear a fake one; and the season)
+        return send(200, { members, now, records: await getRecords(S.no), season: S });
       }
       // a gift: whole dollars into the player's career (updateCareer: compare-and-set, so a save from their PC at the same
       // moment can't lose it; their game merges it in as server money, like a payout), with a line in their history
@@ -382,13 +423,15 @@ module.exports = async (req, res) => {
     if (action === 'record' || action === 'greenfee' || action === 'recordclear') {
       const t = b.tier;
       if (!COURSES[t]) return send(400, { error: 'Which course?' });
-      const C = COURSES[t];
+      const C = COURSES[t], S = await getSeason();
       if (action === 'recordclear') {                        // admin only: a record that can't be real comes off
         if (!isAdmin(id)) return send(403, { error: 'Admins only' });
-        await redis([['DEL', recKey(t)]]);
-        return send(200, { ok: true, records: await getRecords() });
+        await redis([['DEL', recKey(t, S.no)]]);
+        return send(200, { ok: true, records: await getRecords(S.no) });
       }
-      if ((await tierMaxOf(id)) < t) return send(403, { error: 'You haven\'t played that course' });
+      const tm = await tierMaxOf(id, S);
+      if (tm < 0) return send(409, { error: 'A new season has begun: that round was last season\'s' });
+      if (tm < t) return send(403, { error: 'You haven\'t played that course' });
       const [nm] = await redis([['HGET', `golf:user:${id}`, 'name']]), name = NAME_RE.test(String(nm)) ? nm : id;
       if (action === 'record') {
         // a full nine there, believable: no hole better than two under its par, the round no better than one under a hole
@@ -396,7 +439,7 @@ module.exports = async (req, res) => {
         if (!Array.isArray(sc) || sc.length !== P.length || !sc.every((s, i) => Number.isInteger(s) && s >= Math.max(1, P[i] - 2) && s <= 40)) return send(400, { error: 'Bad scorecard' });
         const gross = sc.reduce((a, x) => a + x, 0);
         if (gross < par - P.length) return send(400, { error: 'That score isn\'t possible' });
-        const r = await updateRecord(t, (cur) => (cur && cur.gross <= gross ? false
+        const r = await updateRecord(t, S.no, (cur) => (cur && cur.gross <= gross ? false
           : { id, name, gross, par, scores: sc, date: Date.now(), fees: cur && cur.id === id ? cur.fees : 0, n: cur && cur.id === id ? cur.n : 0 }));
         return send(200, r.changed ? { record: true, rec: recOut(r.rec), prev: r.prev ? { name: r.prev.name, gross: r.prev.gross, mine: r.prev.id === id } : null } : { record: false, rec: r.rec });
       }
@@ -404,7 +447,7 @@ module.exports = async (req, res) => {
       // rest), once per match (its key), and a day's worth at most
       const amount = b.amount, match = String(b.match || '');
       if (!Number.isInteger(amount) || amount < 1 || amount > C.fee || !/^[a-z0-9-]{1,40}$/.test(match)) return send(400, { error: 'Bad green fee' });
-      const [rec] = await redis([['HGET', recKey(t), 'data']]), holder = recOut(parse(rec));
+      const [rec] = await redis([['HGET', recKey(t, S.no), 'data']]), holder = recOut(parse(rec));
       if (!holder || holder.id === id) return send(200, { paid: false, self: !!holder });
       const [fresh] = await redis([['SET', `golf:fee:${id}:${t}:${match}`, '1', 'EX', 2 * 86400, 'NX']]);
       if (!fresh) return send(200, { paid: false, dup: true });
@@ -425,19 +468,26 @@ module.exports = async (req, res) => {
         await redis([['DEL', `golf:fee:${id}:${t}:${match}`]]);      // (so the game can send it again)
         throw e;
       }
-      try { await updateRecord(t, (cur) => (cur && cur.id === holder.id ? { ...cur, fees: cur.fees + amount, n: cur.n + 1 } : false)); } catch { /* only the plaque's tally */ }
+      try { await updateRecord(t, S.no, (cur) => (cur && cur.id === holder.id ? { ...cur, fees: cur.fees + amount, n: cur.n + 1 } : false)); } catch { /* only the plaque's tally */ }
       return send(200, { paid: true, to: holder.name, gross: holder.gross });
     }
     if (action === 'load') {
-      let [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
-      const pc = parse(data);
+      let { career: pc, ver } = await readCareer(id);        // (a new season: started over first)
       if (pc && arr(pc.pendingBuys).length) {                // a wall purchase left half-done: settle it first (audit 1.6)
         await settleBuys(id, pc);
-        [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
+        ({ career: pc, ver } = await readCareer(id));
       }
-      return send(200, { career: parse(data), ver: +ver || 0, admin: isAdmin(id) });
+      return send(200, { career: pc, ver, admin: isAdmin(id), season: await getSeason() });
     }
     if (action === 'save') {
+      // a career from a season that has ended (this PC played on past the start, or was offline): refused, with the new
+      // season's career, which the game takes in place of its own (index.html mergeServer)
+      const S = await getSeason();
+      if (b.career && typeof b.career === 'object' && seasonOf(b.career) < S.no) {
+        const cur = await readCareer(id);
+        return send(409, { error: 'A new season has begun', career: cur.career, ver: cur.ver, season: S });
+      }
+      if (b.career && typeof b.career === 'object') b.career.season = S.no;
       const [name] = await redis([['HGET', `golf:user:${id}`, 'name']]);
       const data = cleanCareer(b.career, name || id);
       // (audit 2.6: a career over the size limit says so, and the game shows it, not "offline")
@@ -457,7 +507,7 @@ module.exports = async (req, res) => {
     if (action === 'showcase') {
       const who = idOf(b.name || '');
       const [[data]] = await redis([['HMGET', `golf:career:${who}`, 'data']]);
-      const c = parse(data);
+      const c = seasonal(parse(data), await getSeason());   // (not back since a new season began: a new career)
       if (!c) return send(404, { error: 'No player with that name' });
       // only clean values go out (audit 3.1: a career is whatever its owner's browser saved, and a visitor's page shows
       // these): ids and names that match the profile rules, a known format, finite numbers, plain short text
@@ -498,7 +548,7 @@ module.exports = async (req, res) => {
       const owner = idOf(b.owner || ''), key = String(b.key || '');
       if (!owner || owner === id) return send(400, { error: 'You can\'t buy your own' });
       const [[od]] = await redis([['HMGET', `golf:career:${owner}`, 'data']]);
-      const oc = parse(od), it = oc && (await wallItem(oc, owner, key));      // (on the wall, and a win the record confirms)
+      const oc = seasonal(parse(od), await getSeason()), it = oc && (await wallItem(oc, owner, key));      // (on the wall, and a win the record confirms)
       if (!it) return send(404, { error: 'That isn\'t on their wall any more' });
       const price = it.price, ownerName = oc.name, when = Date.now();
       // the price the buyer agreed to (audit 1.7): if it isn't the server's, nothing is bought

@@ -39,22 +39,63 @@ end
 return -1`;
 // change a player's career on the server (escrow, payouts): read it, let fn change it (fn may throw to refuse), write it
 // back with compare-and-set, retrying if the player's own PC saved in between. Returns the changed career.
+// A career from a season that has ended is started over here first (seasons, _career.js freshCareer), whatever the
+// change was for: the old one is kept for a year (golf:careerold:<season>:<id>), and fn sees the new one. So a payout,
+// a stake or a gift always lands in this season's career, never in last season's.
 async function updateCareer(id, fn) {
   for (let tries = 0; tries < 6; tries++) {
     const [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
     if (!data) throw Object.assign(new Error('That player has no career'), { status: 404 });
-    const c = normCareer(JSON.parse(data));         // (the right types first: a bad save can't block a payout, audit 3.2)
-    if (fn(c) === false) return c;                  // (nothing to change: done already, audit 1.6)
+    let c = normCareer(JSON.parse(data));           // (the right types first: a bad save can't block a payout, audit 3.2)
+    const S = await getSeason(), was = seasonOf(c) < S.no ? seasonOf(c) : 0;
+    if (was) c = normCareer(freshCareer(c, S, await recordsHeld(id, was)));
+    if (fn(c) === false && !was) return c;          // (nothing to change: done already, audit 1.6)
     const [n] = await redis([['EVAL', CAS, 1, `golf:career:${id}`, String(+ver || 0), JSON.stringify(c)]]);
     if (n !== -1) {
-      try { await redis([['SET', `golf:sum:${id}`, JSON.stringify(summaryOf(c, id))]]); } catch { /* the lists catch up on the next save */ }
+      try {
+        await redis([['SET', `golf:sum:${id}`, JSON.stringify(summaryOf(c, id))],
+          ...(was ? [['SET', `golf:careerold:${was}:${id}`, data, 'EX', 365 * 86400, 'NX']] : [])]);
+      } catch { /* the lists catch up on the next save */ }
       return c;
     }
   }
   throw new Error('Busy — try again');
 }
+// the courses whose record this player held in a season (for its line in `past`)
+async function recordsHeld(id, season) {
+  try {
+    const rows = await redis([1, 2, 3, 4].map((t) => ['HGET', recKey(t, season), 'data']));
+    return [1, 2, 3, 4].filter((t, i) => { try { return JSON.parse(rows[i]).id === id; } catch { return false; } });
+  } catch { return []; }
+}
+
+// ---- SEASONS (_career.js): golf:season = { no, start, next } — the season stored and when it started, and when the
+// next one starts (0: not set). The season now is the next one once its start has passed, until the admin page writes
+// again. Until anything is stored: season 1, and season 2 starts on SEASON_2 (user request, 2026-12-02: Monday
+// 4 January 2027, midnight US Eastern). Read at most every 30 s per server instance (it's on every career write).
+const SEASON_KEY = 'golf:season', SEASON_2 = Date.UTC(2027, 0, 4, 5, 0, 0);
+const seasonFrom = (s, now = Date.now()) => {
+  const v = s && Number.isInteger(s.no) && s.no > 0 ? s : { no: 1, start: 0, next: SEASON_2 };
+  return v.next && now >= v.next ? { no: v.no + 1, start: v.next, next: 0 } : { no: v.no, start: +v.start || 0, next: +v.next || 0 };
+};
+let seasonRaw = null, seasonAt = 0;
+async function getSeason(fresh = false) {
+  if (fresh || !seasonAt || Date.now() - seasonAt > 30000) {
+    const [s] = await redis([['GET', SEASON_KEY]]);
+    try { seasonRaw = JSON.parse(s); } catch { seasonRaw = null; }
+    seasonAt = Date.now();
+  }
+  return seasonFrom(seasonRaw);
+}
+// the admin page: when the next season starts (ms; 0 = none planned). A time already past starts it now.
+async function setNextSeason(next) {
+  const cur = await getSeason(true), v = { no: cur.no, start: cur.start, next };
+  await redis([['SET', SEASON_KEY, JSON.stringify(v)]]);
+  seasonRaw = v; seasonAt = Date.now();
+  return seasonFrom(v);
+}
 
 const { isAdmin, adminCred } = require('./_admins');
-const { normCareer, summaryOf } = require('./_career');
+const { normCareer, summaryOf, seasonOf, freshCareer, recKey } = require('./_career');
 
-module.exports = { findCreds, redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer };
+module.exports = { findCreds, redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason };

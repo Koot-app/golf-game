@@ -5298,6 +5298,68 @@
       color: var(--red);
     }
 
+    /* SEASONS (user request, 2026-12-02): the admin page's season strip, and the clubhouse's season line */
+    .mb-season {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+
+    .mb-season b {
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .mb-season small {
+      color: var(--dim);
+    }
+
+    #membersPage .mb-season input {
+      padding: 3px 6px;
+      font: inherit;
+      color-scheme: dark;
+    }
+
+    #membersPage .mb-season button {
+      width: auto;
+      flex: none;
+      padding: 3px 10px;
+      font-size: 12px;
+    }
+
+    #membersPage .mb-season small {
+      flex-basis: 100%;
+    }
+
+    #clubhouse .ch-season {
+      margin-top: 8px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(255, 217, 138, .07);
+      border: 1px solid rgba(216, 180, 90, .25);
+      font-size: 11.5px;
+      color: #e8d7ae;
+    }
+
+    #clubhouse .ch-season:empty {
+      display: none;
+    }
+
+    #clubhouse .ch-season b {
+      color: #ffd98a;
+    }
+
+    #clubhouse .ch-season.soon span {
+      color: #ffb37a;
+      font-weight: 700;
+    }
+
     /*</tour>*/
     #home {
       position: fixed;
@@ -8241,6 +8303,7 @@
   <div id="membersPage">
     <div class="mb-box">
       <div class="mb-head"><b>👑 Members</b><span id="mbSum"></span><button class="mb-close" id="mbClose">Close (Esc)</button></div>
+      <div class="mb-season" id="mbSeason"></div>
       <div class="mb-recs" id="mbRecs"></div>
       <div class="mb-list"><table class="mb-table">
           <thead><tr><th>Member</th><th>Status</th><th>Last sign-in</th><th>Last seen</th><th>Cash</th><th>Circuit · rounds</th><th>Gift money</th></tr></thead>
@@ -8703,6 +8766,7 @@
             <div id="chHcpBox"><i>Handicap</i><b id="chHcp"></b></div>
           </div>
         </div>
+        <div class="ch-season" id="chSeason"></div>
         <div class="ch-stats" id="chStats"></div>
         <div class="ch-tiers" id="chTiers"></div>
         <div class="ch-menu">
@@ -14716,6 +14780,13 @@
       window.addEventListener('beforeunload', flushCareer);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushCareer(); });
       let session = null;
+      // SEASONS (user request 2026-12-02; api/_career.js): careers run in seasons, and when a new one starts every career
+      // starts over (the profile, its friends and its password stay). The server says which season it is and when the
+      // next starts (sign-in, load, records, ping); kept here for a career on this PC only, which starts over too.
+      let season = null;
+      try { season = JSON.parse(lsGet('golfSeason') || 'null'); } catch { season = null; }
+      const seasonNo = () => (season && season.no) || 1;
+      const seasonOf = (c) => (c && Number.isInteger(c.season) && c.season > 0 ? c.season : 1);
       // admin (the developer tools): only what the SERVER said in this visit (sign-in or load), never the copy saved in the
       // browser, which anyone could edit. Only the profile Keeto is an admin (api/_admins.js).
       let adminOk = false;
@@ -14738,6 +14809,7 @@
         if (!Array.isArray(c.putters)) c.putters = [c.putter];
         if (!Number.isFinite(c.tierMax)) c.tierMax = Number.isFinite(c.tier) ? c.tier : 1;
         if (!Number.isFinite(c.created)) c.created = 0;       // (not "now": it tells a career from one started over, audit 2.9)
+        c.season = seasonOf(c);                               // (none: from before seasons, so season 1, not this one)
         const d = newCareer(c.name), isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
         for (const k of Object.keys(d)) {
           if (k === 'match') continue;                                   // (null until a match is teed off)
@@ -14902,9 +14974,11 @@
         // Audit 2.9: a career started over (retireCareer) is a new career, with its own `created`. A merge never crosses
         // that line: if this copy is the restart, nothing comes across from the old career; if the server's is, this
         // PC's copy (and anything unsent in it) belonged to the old career, and the server's replaces it.
-        const gen = (c) => (Number.isFinite(c && c.created) ? c.created : 0);
+        // (a new season, too: the season comes first, so the server's career for a new season always wins)
+        const gen = (c) => seasonOf(c) * 1e13 + (Number.isFinite(c && c.created) ? c.created : 0);
         if (gen(srv) !== gen(career)) {
           if (gen(srv) > gen(career)) {
+            const newSeason = seasonOf(srv) > seasonOf(career);
             if (round.on) {                                  // (a round of the old career: dropped, not settled into the new one)
               round.match = round.tour = round.pvp = null; npc.plan = null;
               endRound(); if (hp.on) leaveHole();
@@ -14914,7 +14988,7 @@
             Object.assign(career, JSON.parse(JSON.stringify(srv)));
             sync.ver = ver; sync.base = srv; sync.dirty = false; sync.pend = [];
             saveSyncMeta(); setSync('ok');
-            toast('This career was started over\non another device or tab', 3000);
+            if (!newSeason) toast('This career was started over\non another device or tab', 3000);     // (a new season: noticeSeason says so)
             return true;
           }
           sync.ver = ver; sync.base = srv; sync.dirty = true; sync.pend = [];
@@ -14984,6 +15058,7 @@
           const r = await profileApi('load');
           if (r.status === 401) return signInExpired();
           if (r.status === 200) {                            // the server says whether this is the admin
+            takeSeason(r.data.season, false);                // (and the season: the career below is this season's)
             if (adminOk !== !!r.data.admin) { adminOk = !!r.data.admin; applyDevTools(); if (homeOpen) renderHome(); updateMeChip(); }
             if (session.admin !== adminOk) { session.admin = adminOk; lsSet('golfSession', JSON.stringify(session)); }
           }
@@ -15074,6 +15149,7 @@
         if (homeOpen) renderHome();
         noticeGifts();                                       // (a gift from the admin page that came in with this copy)
         noticeFees();                                        // (and green fees from a course record)
+        noticeSeason();                                      // (and a new season)
       }
       // the tab hides (or closes) with unsent changes: send them now. Back again with changes still unsent (that save
       // failed, or was cut off by the page closing): queue another (audit 2.5: nothing retried until the next change)
@@ -15089,6 +15165,7 @@
           bag: { ...CAREER.bag }, snapped: [], putter: CAREER.putter, out: [], putters: [CAREER.putter], spares: [],
           unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false },
           match: null, history: [], rounds: [], pvpSeen: [], trophies: [], titles: [], created: Date.now(), stamp: 0, tierMax: 1,
+          season: seasonNo(), past: [],                      // (seasons: this one, and how each one before it finished)
         };
       }
       // switch the game over to the career (its stats), and back to the player's own
@@ -15249,7 +15326,8 @@
           updateCareerUI(); queueMicrotask(chSetRoom);        // (another career may play another course: its clubhouse)
           setSync(session ? (sync.dirty ? 'saving' : sync.state || 'ok') : '');
           if (session) { syncLoad(); loadFriends(true); }    // another PC may have played since; any challenges waiting?
-          loadRecords();                                     // (the lobby's course-record plaque)
+          loadRecords();                                     // (the lobby's course-record plaque, and the season)
+          renderSeason(); checkSeason(); noticeSeason();
         }
       }
       function closeClubhouse() {
@@ -15312,6 +15390,7 @@
         if (r.status !== 200) return r.data.error || `Something went wrong (${r.status})`;
         session = { token: r.data.token, id: r.data.name.toLowerCase(), name: r.data.name, admin: !!r.data.admin };
         adminOk = !!r.data.admin;
+        takeSeason(r.data.season, false);
         lsSet('golfSession', JSON.stringify(session)); playMode = 'profile'; lsSet('golfMode', 'profile');
         lsSet('golfLastProfile', session.id);                // listed first on this PC's home screen
         // this PC's own copy of the profile, if it has changes the server never got (the sign-in expired, or the
@@ -15403,8 +15482,8 @@
       function retireCareer() {
         if (!career || !confirm(session ? `Start ${career.name}'s career over from scratch? Everything in it is lost.` : `Delete ${career.name}'s career? This can't be undone.`)) return;
         leaveCareer(true);
-        if (session) {                                       // a profile keeps its name: a fresh career in it
-          career = newCareer(session.name); careerSave();
+        if (session) {                                       // a profile keeps its name: a fresh career in it (and its past seasons)
+          career = Object.assign(newCareer(session.name), { season: seasonOf(career), past: career.past || [] }); careerSave();
           openClubhouse(); toast('Career started over', 1600);
           return;
         }
@@ -15524,6 +15603,7 @@
         try {
           const r = await profileApi('records');
           if (r.status === 200 && r.data.records) { recs = r.data.records; redrawPlaque(); }
+          if (r.status === 200) takeSeason(r.data.season);   // (a new season: this PC's career starts over too)
         } catch { /* offline: the plaque keeps what it had */ }
       }
       const redrawPlaque = () => { if (clubOpen && chRoomOf($('clubhouse').classList) === 'lobby') { chRoomNow = ''; chSetRoom(); } };
@@ -15597,6 +15677,57 @@
         career.feeSeen = Object.fromEntries(lines.slice(-12).map((x) => [x.fee, { n: x.n || 0, net: x.net || 0 }]));
         toast(`⛳ Your course record pays: ${money(tot)} in green fees (${n} match${n > 1 ? 'es' : ''})\nThe latest from ${last.otherName || 'a member'} at ${TIERS[last.tier] ? TIERS[last.tier].course : 'your course'}`, 5000);
         careerSave(); updateMeChip();
+      }
+      // ---- SEASONS (user request 2026-12-02; see `season` above). The server's word on the season (sign-in, load,
+      // records, ping): kept, shown in the clubhouse, and if it has moved on past this career's, the career starts over
+      // (a profile's on the server, which this game then loads; one on this PC only here). check = false: the caller is
+      // taking the server's career itself.
+      function takeSeason(s, check = true) {
+        if (!s || !Number.isInteger(s.no)) return;
+        season = { no: s.no, start: +s.start || 0, next: +s.next || 0 };
+        lsSet('golfSeason', JSON.stringify(season));
+        renderSeason();
+        if (check) checkSeason();
+      }
+      function checkSeason() {
+        if (!career || round.on || seasonOf(career) >= seasonNo()) return;
+        if (session) { if (Date.now() - (checkSeason.at || 0) > 10000) { checkSeason.at = Date.now(); syncLoad(); } return; }
+        career = newSeasonCareer(career, []);               // on this PC only: here
+        careerSave(); refreshCareerView();
+        if (clubOpen) chSetRoom();
+      }
+      // the career a career becomes in the new season (the same as the server's freshCareer, api/_career.js): the start of
+      // the game, its look and the results it has seen, and how its season finished in `past`
+      function newSeasonCareer(old, held) {
+        const c = newCareer(old.name), wins = (old.history || []).filter((h) => h && h.npc && h.net > 0).length;
+        c.seed = Number.isInteger(old.seed) ? old.seed : c.seed; c.pvpSeen = (old.pvpSeen || []).slice(-40);
+        c.past = [...(old.past || []), { season: seasonOf(old), end: (season && season.start) || Date.now(), tierMax: old.tierMax || 1, cash: Math.round(old.cash || 0), rep: old.rep || 0,
+          handicap: handicapOf(old), rounds: (old.rounds || []).length, wins, trophies: (old.trophies || []).length, titles: (old.titles || []).length, records: held }].slice(-40);
+        return c;
+      }
+      // a new season has reached this career: say so, once (a career that began in this season has nothing to say)
+      function noticeSeason() {
+        if (!career || seasonOf(career) < 2 || career.seasonSeen === career.season) return;
+        career.seasonSeen = career.season;
+        const p = (career.past || []).filter((x) => x && x.season < career.season).pop();
+        careerSave();
+        if (!p) return;
+        const line = `🏁 Season ${career.season} has begun!\nEvery career starts over: ${money(career.cash)}, the muni and a starter bag.\nYour season ${p.season}: ${pastLine(p)}`;
+        toast(line, 9000);
+        if (clubOpen) setText('chMsg', line.replace(/\n/g, ' '));
+      }
+      const pastLine = (p) => `${TIERS[p.tierMax] ? TIERS[p.tierMax].course : TIERS[1].course}, finished with ${money(p.cash || 0)}`
+        + `${p.wins ? `, ${p.wins} rival win${p.wins > 1 ? 's' : ''}` : ''}${(p.records || []).length ? `, held the course record at ${p.records.map((t) => TIERS[t] ? TIERS[t].course : '').join(' and ')}` : ''}`;
+      // the clubhouse's season line: this season, and when the next one starts (it says what that means)
+      function renderSeason() {
+        const el = $('chSeason');
+        if (!el) return;
+        const s = season, nx = s && s.next > Date.now() ? s.next : 0;
+        if (!s) { el.innerHTML = ''; return; }
+        const days = nx ? Math.ceil((nx - Date.now()) / 86400000) : 0;
+        el.innerHTML = `<b>🏁 Season ${s.no}</b>${nx ? ` · Season ${s.no + 1} starts ${new Date(nx).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} `
+          + `(${days <= 1 ? 'within a day' : `in ${days} days`}): <span>every career starts over from the beginning</span>` : ''}`;
+        el.classList.toggle('soon', !!nx && days <= 7);
       }
       $('chSpots').appendChild($('clubhouse').querySelector('.ch-menu'));          // the lobby's menu hangs on its doors
       // the career's standing, as a title under the name (reputation)
@@ -17224,7 +17355,37 @@
         if (r.status === 401) { closeAdmin(); return signInExpired(); }
         if (r.status === 403) { adminOk = false; applyDevTools(); closeAdmin(); return; }
         if (r.status !== 200 || !Array.isArray(r.data.members)) return setAdminMsg(r.data.error || 'Couldn\'t load the members', 'err');
-        adminList = r.data.members; adminRecs = r.data.records || null; renderAdmin();
+        adminList = r.data.members; adminRecs = r.data.records || null;
+        if (r.data.season) takeSeason(r.data.season);
+        renderAdmin();
+      }
+      // THE SEASON (user request, 2026-12-02): which season it is, and when the next one starts, which the admin sets here
+      // (a date and time on this computer's clock; Save, then Save again to confirm). Then every career starts over.
+      const dtLocal = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      function renderAdminSeason() {
+        const el = $('mbSeason'), inp = $('mbSeasonAt');
+        if (inp && (inp === document.activeElement || el.querySelector('[data-arm]'))) return;     // (being changed: leave it)
+        const s = season || { no: 1, start: 0, next: 0 };
+        el.innerHTML = `<b>🏁 Season ${s.no}</b><span>${s.start ? `began ${new Date(s.start).toLocaleDateString(undefined, AD_DATE)}` : 'the first season'}</span>`
+          + `<span>· Season ${s.no + 1} starts</span><input type="datetime-local" id="mbSeasonAt" value="${s.next ? dtLocal(s.next) : ''}">`
+          + `<button id="mbSeasonGo">Save</button>${s.next ? '<button id="mbSeasonOff">No date</button>' : ''}`
+          + `<small>${s.next ? `${new Date(s.next).toLocaleString(undefined, { ...AD_DATE, weekday: 'short', ...AD_TIME })} · ` : 'No date set · '}when it starts, every career starts over from the beginning (profiles, passwords and friends stay)</small>`;
+      }
+      async function adminSetSeason(off) {
+        const btn = off ? $('mbSeasonOff') : $('mbSeasonGo'), at = off ? 0 : new Date($('mbSeasonAt').value).getTime(), s = season || { no: 1 };
+        if (!off && !Number.isFinite(at)) return setAdminMsg('Pick a date and time', 'err');
+        const what = off ? `Take the date off: season ${s.no + 1} won't start until you set one`
+          : at <= Date.now() ? `⚠ That's now: season ${s.no + 1} starts AT ONCE and every career starts over`
+          : `Season ${s.no + 1} starts ${new Date(at).toLocaleString(undefined, { ...AD_DATE, weekday: 'short', ...AD_TIME })}: every career starts over then`;
+        if (btn.dataset.arm !== String(at)) { btn.dataset.arm = String(at); btn.textContent = 'Confirm?'; return setAdminMsg(`${what}. Press again to confirm.`); }
+        btn.disabled = true;
+        let r;
+        try { r = await profileApi('season', { next: at }); } catch { r = { status: 0, data: { error: 'Offline: not saved' } }; }
+        delete btn.dataset.arm; btn.disabled = false;
+        if (r.status !== 200) { btn.textContent = off ? 'No date' : 'Save'; return setAdminMsg(r.data.error || 'Not saved', 'err'); }
+        $('mbSeasonAt').blur(); takeSeason(r.data.season); renderAdminSeason();
+        setAdminMsg(off ? 'No date for the next season' : r.data.season.no > s.no ? `Season ${r.data.season.no} has begun` : `Saved: season ${s.no + 1} starts ${new Date(at).toLocaleString(undefined, { ...AD_DATE, ...AD_TIME })}`, 'ok');
+        if (r.data.season.no > s.no) loadAdmin();
       }
       // the course records (user request, 2026-12-02): who holds each, and Clear (press twice) for one that can't be real
       let adminRecs = null;
@@ -17250,7 +17411,7 @@
         const act = (m) => Math.max(m.lastSeen || 0, m.lastLogin || 0, m.lastPlayed || 0);
         const L = [...adminList].sort((a, b) => (b.online - a.online) || (act(b) - act(a)));
         setText('mbSum', `${L.length} member${L.length === 1 ? '' : 's'} · ${L.filter((m) => m.online).length} online now`);
-        renderAdminRecs();
+        renderAdminSeason(); renderAdminRecs();
         $('mbRows').innerHTML = L.map((m) => {
           const tier = TIERS[m.tierMax] ? TIERS[m.tierMax].course : '';
           const seen = m.lastSeen ? adWhen(m.lastSeen) : adWhen(m.lastPlayed, m.lastPlayed ? ' · last save' : '');
@@ -17306,7 +17467,7 @@
         try {
           const r = await profileApi('ping');
           if (r.status === 401) return signInExpired();
-          if (r.status === 200 && career && r.data.ver > sync.ver && !sync.busy && !round.on) syncLoad();
+          if (r.status === 200 && career && (r.data.ver > sync.ver || r.data.season > seasonOf(career)) && !sync.busy && !round.on) syncLoad();     // (or a new season has begun)
           if (r.status === 200 && r.data.liveInvite) liveInvited(r.data.liveInvite);      // a friend wants to play you live, now
         } catch { /* offline: the next one */ }
       }, 60000);
@@ -17949,6 +18110,10 @@
         // (green fees from a course record you hold, user request 2026-12-02: a line a course a day)
         const fees = (career.history || []).filter((x) => x.sale === 'fee').slice(-8).reverse();
         if (fees.length) h += '<div class="sh-cat">Green fees from your course records</div>' + fees.map((x) => `<div class="tr-row earned"><div class="tr-art"></div><div><b>${escH(x.result)}</b><i>${frDate(x.last || x.date)}</i></div><span class="tr-own">+${money(+x.net || 0)}</span></div>`).join('');
+        // (seasons, user request 2026-12-02: how each season before this one finished)
+        const past = (career.past || []).filter((x) => x && Number.isInteger(x.season)).slice().reverse();
+        if (past.length) h += `<div class="sh-cat">Past seasons · you're in season ${seasonOf(career)}: every career started over when it began</div>` + past.map((p) => `<div class="tr-row earned"><div class="tr-art"></div><div><b>Season ${p.season}</b>`
+          + `<i>${escH(pastLine(p))}${p.handicap !== null && p.handicap !== undefined ? ` · handicap ${fmtHcp(p.handicap)}` : ''} · ${+p.trophies || 0} trophies${p.end ? ` · ended ${frDate(p.end)}` : ''}</i></div><span class="tr-own">${money(+p.cash || 0)}</span></div>`).join('');
         h += '<div class="sh-cat">For sale</div>' + TROPHIES.map((t) => {
           const mine = own.includes(t.id);
           return `<div class="tr-row${mine ? ' own' : ''}"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div>`
@@ -21173,6 +21338,8 @@
         $('membersPage').addEventListener('click', (e) => { if (e.target === $('membersPage')) closeAdmin(); });
         $('mbRows').addEventListener('click', (e) => { const b = e.target.closest('.mb-give'); if (b && !b.disabled) adminGift(b); });
         $('mbRecs').addEventListener('click', (e) => { const b = e.target.closest('.mb-clr'); if (b && !b.disabled) adminClearRec(b); });
+        $('mbSeason').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) adminSetSeason(b.id === 'mbSeasonOff'); });
+        $('mbSeason').addEventListener('input', () => { const b = $('mbSeasonGo'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Save'; } });
         $('mbRows').addEventListener('input', (e) => { const b = e.target.closest('tr') && e.target.closest('tr').querySelector('.mb-give'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Gift'; } });
         $('chPwGo').addEventListener('click', (e) => { e.currentTarget.blur(); changePassword(); });
         $('chCancel').addEventListener('click', (e) => { e.currentTarget.blur(); closeClubhouse(); });
@@ -22250,7 +22417,8 @@
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
-        get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,/*</tour>*/
+        get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
+        get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)

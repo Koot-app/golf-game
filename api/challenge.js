@@ -34,7 +34,11 @@
 // updateCareer() (compare-and-set on the career), each step marked in `held` / `paid` so nothing is taken or paid twice.
 
 const crypto = require('crypto');
-const { redis, readBody, sessionId, updateCareer, rateLimit } = require('./_redis');
+const { redis, readBody, sessionId, updateCareer, rateLimit, getSeason } = require('./_redis');
+const { seasonOf, freshCareer, normCareer } = require('./_career');
+// SEASONS (user request 2026-12-02, _career.js): a challenge belongs to the season it was made in (ch.season; none =
+// season 1). One still pending or being played when a new season starts is called off (seasonEnd): nothing is paid or
+// given back, since every career has started over (each career's escrow went with it, so giveBack finds nothing).
 
 const FORMATS = ['match', 'stroke', 'skins'];
 const HOLES = 9;
@@ -103,8 +107,18 @@ const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 async function getCareer(id) {
-  const [d] = await redis([['HGET', `golf:career:${id}`, 'data']]);
-  return parse(d);
+  const [d] = await redis([['HGET', `golf:career:${id}`, 'data']]), c = parse(d), S = await getSeason();
+  return c && typeof c === 'object' && seasonOf(c) < S.no ? freshCareer(normCareer(c), S) : c;     // (last season's: as it will be)
+}
+// a challenge from a season that has ended, still pending or being played: called off, nothing paid (see the top)
+const seasonOver = (ch, S) => (ch.status === 'pending' || ch.status === 'open') && (ch.season || 1) < S.no;
+async function seasonEnd(ch) {
+  ch.status = 'closed'; ch.finished = Date.now();
+  ch.result = { kind: 'season', line: 'Called off: a new season began' };
+  ch.paid = Object.fromEntries(peopleOf(ch).map((p) => [p, true]));     // (nothing owed: the careers started over)
+  await putCh(ch);
+  if (ch.live) await liveEnd(ch);
+  return ch;
 }
 async function getCh(cid) {
   if (!/^[a-f0-9]{16}$/.test(String(cid))) return null;
@@ -525,7 +539,7 @@ module.exports = async (req, res) => {
         const day = `golf:live:day:${liveDay()}`, [, n] = await redis([['SET', day, 0, 'EX', 172800, 'NX'], ['INCR', day]]);
         if (n > LIVE_PER_DAY) return send(429, { error: `Live matches are full for today (${LIVE_PER_DAY} a day, to keep the game's server free). Send a 1v1 challenge instead, or try tomorrow.` });
       }
-      const ch = { id: crypto.randomBytes(8).toString('hex'), from: me, to, names: { [me]: cMe.name, [to]: cTo.name }, format, stake, tier, hcp, status: 'pending', created: Date.now(), cards: {}, held: {}, esc: true, ...(live ? { live: true } : {}) };
+      const ch = { id: crypto.randomBytes(8).toString('hex'), from: me, to, names: { [me]: cMe.name, [to]: cTo.name }, format, stake, tier, hcp, status: 'pending', created: Date.now(), cards: {}, held: {}, esc: true, season: (await getSeason()).no, ...(live ? { live: true } : {}) };
       ch.strokes = strokesFor(ch, cMe, cTo);                  // a preview: fixed for good when it's accepted
       // the challenger's stake is held from now, not from the accept: otherwise their own PC, which doesn't hear about
       // the accept until it next syncs, could spend it in the meantime and go below zero (audit 1.3). The challenge is
@@ -563,7 +577,7 @@ module.exports = async (req, res) => {
         if ((await getChs(sets[k] || [])).filter(isActive).length >= MAX_ACTIVE) return send(400, { error: p === me ? `You're in ${MAX_ACTIVE} challenges already — finish some first` : `${cs[k].name} has ${MAX_ACTIVE} challenges on already — try again later` });
       }
       const players = [me, ...to], names = Object.fromEntries(players.map((p, k) => [p, cs[k].name]));
-      const ch = { kind: 'inv', id: crypto.randomBytes(8).toString('hex'), host: me, players, names, format, stake, tier, hcp, status: 'pending', created: Date.now(), accepted: { [me]: true }, declined: {}, cards: {}, held: {}, esc: true };
+      const ch = { kind: 'inv', id: crypto.randomBytes(8).toString('hex'), host: me, players, names, format, stake, tier, hcp, status: 'pending', created: Date.now(), accepted: { [me]: true }, declined: {}, cards: {}, held: {}, esc: true, season: (await getSeason()).no };
       // (as a challenge: written first, the host's stake taken after, so a request that dies in between can be refunded)
       await redis([['SET', `golf:ch:${ch.id}`, JSON.stringify(ch)], ...players.map((p) => ['SADD', `golf:chs:${p}`, ch.id])]);
       try { await takeStake(me, ch, E, `You need $${E} to put that up`); }
@@ -576,16 +590,17 @@ module.exports = async (req, res) => {
     if (action === 'list') {
       if (!(await rateLimit(`golf:rl:chlist:${me}`, 60, 60))) return send(429, { error: 'Too many requests — wait a minute' });     // (audit 3.3)
       const [ids] = await redis([['SMEMBERS', `golf:chs:${me}`]]);
-      const out = [], drop = [], all = await getChs(ids || []);
+      const out = [], drop = [], all = await getChs(ids || []), S = await getSeason();
       for (const [k, cid] of (ids || []).entries()) {
         let ch = all[k];
         if (!ch) { drop.push(cid); continue; }
         const unanswered = (c) => c.status === 'pending' && Date.now() > c.created + (c.live ? LIVE_ANSWER_MS : DAYS);
-        const stale = unanswered(ch);
+        const stale = unanswered(ch) || seasonOver(ch, S);
         const due = (ch.status === 'open' && Date.now() > ch.deadline) || (ch.status === 'done' && ch.result && owed(ch)) || (ch.status === 'closed' && owed(ch));
         if (stale || due) {
           try {
             ch = await withLock(cid, async (c) => {
+              if (seasonOver(c, S)) return seasonEnd(c);     // (last season's: called off)
               if (unanswered(c)) { c.status = 'closed'; c.result = { kind: 'unanswered', line: 'Not answered in time' }; c.finished = Date.now(); await putCh(c); if (c.live) await liveEnd(c); return refundHeld(c); }
               if (c.status === 'open') return expire(c);
               if (c.status === 'closed') return c.result && c.result.payout ? payOut(c) : refundHeld(c);
@@ -630,8 +645,10 @@ module.exports = async (req, res) => {
       });
     }
     if (!['accept', 'decline', 'cancel', 'start', 'hole', 'submit', 'forfeit', 'lclaim'].includes(action)) return send(400, { error: 'Unknown action' });
+    const S = await getSeason();
     const ch = await withLock(cid, async (ch) => {
       if (!peopleOf(ch).includes(me)) throw fail(404, 'No such challenge');
+      if (seasonOver(ch, S)) return seasonEnd(ch);           // (last season's: called off, whatever was asked)
       if (action === 'lclaim' && !ch.live) throw fail(400, 'Only a live match');      // (an invitational's last branch is a forfeit)
       if (isInv(ch)) return invAction(ch, action, me, b);
       if (action === 'start') throw fail(400, 'Only an invitational is started');
