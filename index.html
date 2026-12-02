@@ -9936,14 +9936,20 @@
                                          // than the blade's ±8%. The putters keep their order: blades still forgive rhythm more)
         tempoRamp: 0.25,                 // tempo past the putter's green zone ramps to the full fault over this much (was 0.15: just
                                          // outside the window now costs a little, not nearly the whole fault)...
-        tempoGrow: 0.5,                  // ...and the pace it costs keeps growing past it at this share of the ramp's rate, so a quicker
-        tempoFaultMax: 4,                // jab runs further and a deeper decel stops shorter (up to this many ramps out): no floor or ceiling
+        tempoGrow: 0.25,                 // ...and the pace it costs keeps growing past it at this share of the ramp's rate, so a quicker
+        tempoFaultMax: 3,                // jab runs further and a deeper decel stops shorter (up to this many ramps out): no floor or ceiling
                                          // to park on (putting audit PT11: past the ramp every jab, or every decel, was the same ball).
                                          // The fault's scatter and twist stop growing at the end of the ramp.
-        hotSpeed: 0.12,                  // a fully jabbed putt leaves the face this much faster...
-        hotScatter: 0.12,                // ...give or take this much (no two jabs come off the face the same: nothing extra to +24%),
-        hotTwistDeg: 1.0,                // with up to this much random face twist. (Putting audit PT1: a jab was an exact +10% of
-                                         // speed on a dead-straight line, so jabbing every putt beat a pure stroke.)
+                                         // (user, 2026-12-02: a quick follow-through "absolutely launches the ball". Grow was 0.5 to 4
+                                         // ramps, and with the jab below a 20-ft putt came through at 2× tempo went 26–38 ft; now
+                                         // 22–26. Measured with tools/test/putt-fix13.js)
+        hotSpeed: 0.06,                  // a fully jabbed putt leaves the face this much faster (was 0.12)...
+        hotScatter: 0.05,                // ...give or take this much (no two jabs come off the face the same; was 0.12),
+        hotTwistDeg: 1.5,                // with up to this much random face twist. (Putting audit PT1: a jab was an exact +10% of
+                                         // speed on a dead-straight line, so jabbing every putt beat a pure stroke.) Was 1.0 until
+                                         // the jab's pace above was eased (2026-12-02): a jab now costs more line and less distance,
+                                         // and still never beats a pure stroke (tools/test/putt-fix1.js: with the OZ.1 and a loose
+                                         // rhythm, at 1.0 jabbing was 0.04 better)
         skidHotFt: 2.5,                  // ...and it skids this much further. A skidding ball slides, so the slope pulls it harder (stepPutt)
         skidPureFt: 0.5,                 // skid of a pure stroke on a 20-ft putt (scales with length)
         decelSpeed: 0.12,                // a fully decelerated putt leaves this much slower...
