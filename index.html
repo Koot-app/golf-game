@@ -13725,6 +13725,7 @@
           const cr = round.match || round.pvp || round.tour;
           const hc = cr && careerOn ? recordCareerRound(cr) : '';                     // all 9 played: it counts for your handicap (M2)
           archiveRound();                                                              // the card goes in the trophy room's history
+          if (cr) careerSave();                                                        // (the hole's shots were saved on this PC only: now the server)
           /*</tour>*//*arcade: const vs = '', hc = ''; */
           showScorecard(`${name}\n${hp.strokes} strokes on the par ${HOLE.par} · ${hp.putts} putt${hp.putts === 1 ? '' : 's'}${vs}${hc}`);
           /*<tour>*/maybeShowOutcome();                                                          // a match or an invitational just settled: the payoff screen
@@ -13825,7 +13826,7 @@
           lastFrom: hp.lastFrom ? { ...hp.lastFrom } : null, hist: hp.history.slice(-30), tilt: state.badStreak,
           npc: round.match && npc.plan ? { k: npc.k, pos: npc.pos ? { ...npc.pos } : null, done: !!npc.done, holed: !!npc.holed } : null,
         };
-        careerSave();
+        careerSave(true);                                      // (this PC now; the server once the hole is done: finishHole)
       }
       // after enterHole() on a resumed round: back to where the hole was left (if it was the hole now being played)
       function resumeHoleProgress(cr) {
@@ -14474,7 +14475,9 @@
           return c;
         } catch { if (raw) backupDamaged(careerKey(), raw); return null; }
       }
-      function careerSave() {
+      // (localOnly, user request 2026-12-02, to save Upstash commands: written on this PC now, sent to the server with the
+      // next full save, or at once if the tab is hidden. Each shot's hole progress goes this way; the hole's end sends it.)
+      function careerSave(localOnly = false) {
         if (!career) return;
         career.stamp = Date.now();
         if (career.history && career.history.length > HIST_KEEP + 20) trimHistory(career);    // (in batches: audit 2.6)
@@ -14486,7 +14489,7 @@
         disk.key = key;
         disk.write = () => careerWritten(lsSet(key, JSON.stringify(s ? { c, s } : c)));
         clearTimeout(disk.timer); disk.timer = setTimeout(flushCareer, 400);
-        if (session) queueSync();
+        if (session && !localOnly) queueSync();
       }
       const saveSyncMeta = () => session && career && lsSet(careerKey(), JSON.stringify({ c: career, s: { ver: sync.ver, base: sync.base, dirty: sync.dirty, pend: sync.pend } }));
       const profileApi = (action, body = {}, keepalive = false) => apiPost(PROFILE_API, action, body, keepalive);
@@ -16223,7 +16226,8 @@
         const c = fr.list.find((x) => x.status === 'done' && x.result && x.result.net && x.result.net[session.id] !== undefined && !pvpSeen(x.id));
         if (c) showSharedCard(c, headlineFor(c));
       }
-      // waiting for a friend's card (your round's final card, or Friends open, with your card in): look every 20 s
+      // waiting for a friend's card (your round's final card, or Friends open, with your card in): look every 40 s (it
+      // was 20: each look is about 30 Upstash commands; user request, 2026-12-02)
       setInterval(async () => {
         if (!session || fr.busy || document.hidden) return;
         const onCard = round.pvp && round.over && scMode !== 'pvp' && $('scorecard').classList.contains('on');
@@ -16232,7 +16236,7 @@
         await loadFriends(true);
         const c = round.pvp && round.over && fr.list.find((x) => x.id === round.pvp.id && x.status === 'done');
         if (c && scMode !== 'pvp') showSharedCard(c, headlineFor(c));
-      }, 20000);
+      }, 40000);
 
       /*</tour>*/
       // =====================================================================================================
@@ -16477,8 +16481,11 @@
         adminOpen = true; $('membersPage').classList.add('on');
         setAdminMsg('Online = active in the last 2½ minutes. Type an amount and press Gift, then Gift again to confirm.');
         loadAdmin();
-        clearInterval(adminTimer); adminTimer = setInterval(() => loadAdmin(true), 30000);
+        // (a refresh a minute, and none while the tab is hidden: each one reads every member, about 3 Upstash commands a
+        //  member, and it was every 30 s even in a background tab. User request, 2026-12-02. Back on the tab: at once.)
+        clearInterval(adminTimer); adminTimer = setInterval(() => { if (!document.hidden) loadAdmin(true); }, 60000);
       }
+      document.addEventListener('visibilitychange', () => { if (adminOpen && !document.hidden) loadAdmin(true); });
       function closeAdmin() { adminOpen = false; $('membersPage').classList.remove('on'); clearInterval(adminTimer); }
       async function loadAdmin(auto = false) {
         // (the half-minute refresh waits while a gift is being typed, so it doesn't wipe it)

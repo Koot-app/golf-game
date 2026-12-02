@@ -139,7 +139,9 @@ const userOf = async (id) => {
 // tests), and per-player limits on the calls a signed-in player makes.
 const SIGNUPS_PER_IP = +process.env.GOLF_SIGNUPS_PER_IP || 5;
 const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
-const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, ping: 6, members: 30, gift: 30 };
+// (no limit on ping, user request 2026-12-02: the counter cost 2 Upstash commands a ping, a third of it, and a refused
+// ping costs as much as an allowed one, so it never saved anything)
+const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30 };
 // presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
 // the largest single gift
 const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
