@@ -12,6 +12,17 @@
 //     showcase { name }                   -> { player: { name, trophies, titles, tierMax, rounds, history, showcase, cards } }  their trophy room
 //     buyshow { owner, key, price }       -> { ok, price, cash }  buy (and destroy) a trophy or framed scorecard off their wall
 //                                            (only a win the challenge records confirm, and only at the price the buyer saw)
+//     ping                                -> { ver }  "still here" (the game sends it every minute while signed in); the
+//                                            career's version, so a game can pick up a change made on the server (a gift)
+//   ADMIN ONLY (the admin page, user request 2026-12-01; refused with 403 for anyone else, whatever the page shows):
+//     members                             -> { members: [{ id, name, admin, created, lastLogin, lastSeen, lastPlayed,
+//                                            online, cash, tierMax, rounds, handicap }], now }
+//     gift    { name, amount, note }      -> { ok, name, cash }  money into a player's career, with a line in its history
+//                                            (sale: 'gift', so no trophy or record ever counts it as a win)
+//
+// Presence: golf:seen:<id> = the time of this profile's last signed-in request (any action, the minute's ping too);
+// golf:user:<id> gets lastLogin (each sign-in or sign-up) and lastLogout. "Online" = seen in the last ONLINE_MS and not
+// signed out since. Gifts are logged in golf:admin:gifts (a sorted set by time).
 //
 // Admin profiles (api/_admins.js) have a reserved name and a credential in the server's environment (GOLF_ADMIN_<ID>);
 // their first sign-in creates them. Nobody else can sign up with an admin's name or become an admin.
@@ -128,7 +139,11 @@ const userOf = async (id) => {
 // tests), and per-player limits on the calls a signed-in player makes.
 const SIGNUPS_PER_IP = +process.env.GOLF_SIGNUPS_PER_IP || 5;
 const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
-const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10 };
+const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, ping: 6, members: 30, gift: 30 };
+// presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
+// the largest single gift
+const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
+const signedIn = (id) => redis([['HSET', `golf:user:${id}`, 'lastLogin', String(Date.now())], ['SET', `golf:seen:${id}`, String(Date.now()), 'EX', SEEN_S]]);
 // A small summary of each player (golf:sum:<id>), for the sign-in screen and Friends lists, so they no longer read every
 // player's whole career (up to 200 of them, each up to 250,000 characters) on every call. Written with each save here,
 // and by updateCareer (payouts, wall sales); a player without one yet gets it worked out once from their career.
@@ -204,6 +219,7 @@ module.exports = async (req, res) => {
         if (data) await redis([['HSETNX', `golf:career:${id}`, 'data', data], ['HSETNX', `golf:career:${id}`, 'ver', 1]]);
         const [[cd, cv]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);
         if (cd && data) await putSummary(id, parse(cd));
+        await signedIn(id);
         return send(200, { token: await newSession(id), name: admin.name, career: parse(cd), ver: +cv || 0, admin: true });
       }
       // (a password's length is up to the player: anything from 1 to 128 characters)
@@ -225,6 +241,7 @@ module.exports = async (req, res) => {
           ['HSET', `golf:career:${id}`, 'data', data, 'ver', 1],
         ]);
         await putSummary(id, JSON.parse(data));
+        await signedIn(id);
         return send(200, { token: await newSession(id), name, career: JSON.parse(data), ver: 1 });
       }
 
@@ -237,6 +254,7 @@ module.exports = async (req, res) => {
       if (locked) return send(429, { error: locked });
       if (!(await pwMatches(pw, user))) { await pwFailed(id); return send(401, { error: 'Wrong password' }); }
       const [data, ver] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]).then(([r]) => r);
+      await signedIn(id);
       return send(200, { token: await newSession(id), name: user.name, career: parse(data), ver: +ver || 0, admin: false });
     }
 
@@ -261,11 +279,54 @@ module.exports = async (req, res) => {
     const id = await sessionId(req);
     if (!id) return send(401, { error: 'Not signed in' });
     if (PER_MIN[action] && !(await rateLimit(`golf:rl:${action}:${id}`, PER_MIN[action], 60))) return send(429, { error: 'Too many requests — wait a minute' });
+    // presence: this profile did something signed in, now (the admin page's "last seen" and "online")
+    await redis([['SET', `golf:seen:${id}`, String(Date.now()), 'EX', SEEN_S]]);
 
     if (action === 'logout') {
       const tok = tokenOf(req);
-      await redis([['DEL', `golf:sess:${tok}`], ['SREM', `golf:sessions:${id}`, tok]]);
+      await redis([['DEL', `golf:sess:${tok}`], ['SREM', `golf:sessions:${id}`, tok], ['HSET', `golf:user:${id}`, 'lastLogout', String(Date.now())]]);
       return send(200, { ok: true });
+    }
+    if (action === 'ping') {                                 // still here (the seen time above); the career's version
+      const [v] = await redis([['HGET', `golf:career:${id}`, 'ver']]);
+      return send(200, { ver: +v || 0 });
+    }
+    // ---- ADMIN ONLY: the server checks the session's profile is an admin (api/_admins.js), whatever the page shows
+    if (action === 'members' || action === 'gift') {
+      if (!isAdmin(id)) return send(403, { error: 'Admins only' });
+      if (action === 'members') {
+        const [ids] = await redis([['SMEMBERS', 'golf:players']]);
+        const list = (ids || []).slice(0, 500);
+        const sums = await summaries(list);
+        const users = list.length ? await redis(list.map((p) => ['HMGET', `golf:user:${p}`, 'name', 'created', 'lastLogin', 'lastLogout'])) : [];
+        const seen = list.length ? await redis(list.map((p) => ['GET', `golf:seen:${p}`])) : [];
+        const now = Date.now();
+        const members = list.map((p, i) => {
+          const [name, created, lastLogin, lastLogout] = Array.isArray(users[i]) ? users[i] : [], s = sums[i] || {}, sn = +seen[i] || 0;
+          const nm = NAME_RE.test(String(name)) ? name : s.name;
+          if (!NAME_RE.test(String(nm))) return null;
+          return {
+            id: p, name: nm, admin: isAdmin(p), created: +created || 0, lastLogin: +lastLogin || 0, lastSeen: sn, lastPlayed: num(s.last),
+            online: sn > 0 && now - sn < ONLINE_MS && sn > (+lastLogout || 0),
+            cash: Number.isFinite(s.cash) ? s.cash : null, tierMax: s.tierMax || 1, rounds: s.rounds || 0, handicap: s.handicap ?? null,
+          };
+        }).filter(Boolean);
+        return send(200, { members, now });
+      }
+      // a gift: whole dollars into the player's career (updateCareer: compare-and-set, so a save from their PC at the same
+      // moment can't lose it; their game merges it in as server money, like a payout), with a line in their history
+      const to = idOf(b.name || ''), amount = b.amount;
+      if (!ID_RE.test(to)) return send(400, { error: 'Who is it for?' });
+      if (!Number.isInteger(amount) || amount < 1 || amount > GIFT_MAX) return send(400, { error: `A gift is whole dollars, $1 to $${GIFT_MAX.toLocaleString('en-US')}` });
+      const note = plain(b.note).trim().slice(0, 80), [byName] = await redis([['HGET', `golf:user:${id}`, 'name']]);
+      const by = NAME_RE.test(String(byName)) ? byName : id, when = Date.now(), gid = crypto.randomBytes(6).toString('hex');
+      const c = await updateCareer(to, (x) => {
+        x.cash = (x.cash || 0) + amount;
+        x.history = [...(x.history || []), { sale: 'gift', gift: gid, other: id, otherName: by, net: amount, note,
+          result: `a gift of $${amount.toLocaleString('en-US')} from ${by}${note ? `: ${note}` : ''}`, date: when }];
+      });
+      await redis([['ZADD', 'golf:admin:gifts', String(when), JSON.stringify({ gid, by: id, to, amount, note, when })]]);
+      return send(200, { ok: true, name: c.name, cash: c.cash });
     }
     if (action === 'load') {
       let [[data, ver]] = await redis([['HMGET', `golf:career:${id}`, 'data', 'ver']]);

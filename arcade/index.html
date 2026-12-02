@@ -7478,6 +7478,7 @@
         lipOut: 1.2,
         lipGreenFade: 0.6,
         faceFloor: 0.74, backFloor: 0.3,
+        flopFaceDeg: 40,
         fairwayFaceM: 1.6, fairwayBackM: 4,
         faceMarginDeg: 2,
         landPastLip: 0.8,
@@ -7636,7 +7637,8 @@
           const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), u = (dx * c - dz * s) / d / b.rx, v = (-dx * s - dz * c) / d / b.rz, Rg = 1 / Math.hypot(u, v);
           const L = Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
           let ff = fw ? Math.max(BUNKER.faceFloor, 1 - BUNKER.fairwayFaceM / Rg) : BUNKER.faceFloor;
-          if (faceMaxDeg) ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceMaxDeg * D2R) / Rg));
+          const faceDeg = Math.min(faceMaxDeg || 90, BUNKER.flopFaceDeg);
+          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Rg));
           return {
             ...b, gx: dx / d, gz: dz / d, D, L,
             faceFloor: ff,
@@ -8607,13 +8609,18 @@
         }
         if (!lip) return m;
         const max = Math.max(8, d + 18);
+        let stockOut = null;
         for (m = Math.max(m, lip.k + BUNKER.landPastLip); m < max; m += 0.25) {
           const t = bsForCarry(rows, m);
           if (!t.reach) break;
           const L = chipLaunch(t.bs), f = runChip(green, { ...L, vla: L.vla - BUNKER.chipSafeDeg, ballSpeed: L.ballSpeed * BUNKER.chipSafeSpeed });
-          if (green.surfAt(f.p.x, f.p.z) !== 'bunker') break;
+          const weakOut = green.surfAt(f.p.x, f.p.z) !== 'bunker';
+          if (!weakOut && stockOut !== null) continue;
+          const s = runChip(green, L), out = green.surfAt(s.p.x, s.p.z) !== 'bunker';
+          if (out && weakOut) return m;
+          if (out && stockOut === null) stockOut = m;
         }
-        return Math.min(m, max);
+        return stockOut ?? Math.min(m, max);
       }
       function clampChipMarker(aimDeg, distM) {
         const d = green.distFt * FT;

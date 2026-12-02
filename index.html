@@ -4783,6 +4783,187 @@
     }
 
     /* ---- HOME: the title screen over the range ---- */
+    /*<tour>*/
+    /* THE ADMIN PAGE (user request 2026-12-01): P on the home screen or in the clubhouse, for the admin only */
+    #adminPage {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 7, 11, .78);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--txt);
+    }
+
+    #adminPage.on {
+      display: flex;
+    }
+
+    .ad-box {
+      width: min(1140px, calc(100vw - 32px));
+      max-height: calc(100vh - 48px);
+      display: flex;
+      flex-direction: column;
+      background: rgba(9, 13, 19, .97);
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+      overflow: hidden;
+    }
+
+    .ad-head {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      padding: 16px 20px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .ad-head b {
+      font-size: 19px;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+
+    .ad-head span {
+      color: var(--dim);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+
+    #adminPage .ad-head .ad-close {
+      margin-left: auto;
+      flex: 0 0 auto;
+      width: auto;
+    }
+
+    .ad-list {
+      overflow: auto;
+      padding: 6px 12px 10px;
+    }
+
+    .ad-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ad-table th {
+      position: sticky;
+      top: 0;
+      background: rgba(9, 13, 19, .98);
+      text-align: left;
+      font-size: 10.5px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-weight: 600;
+      padding: 8px 8px 6px;
+    }
+
+    .ad-table td {
+      padding: 7px 8px;
+      border-top: 1px solid var(--line);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .ad-table td.ad-name b {
+      font-weight: 700;
+    }
+
+    .ad-table td small {
+      display: block;
+      color: var(--dim);
+      font-size: 11px;
+    }
+
+    .ad-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: #4a5563;
+      vertical-align: 1px;
+    }
+
+    .ad-dot.on {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .ad-cash {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .ad-gift {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .ad-gift input {
+      width: 84px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(255, 255, 255, .06);
+      color: var(--txt);
+      font: inherit;
+    }
+
+    .ad-gift input.ad-note {
+      width: 130px;
+    }
+
+    #adminPage .ad-gift button {
+      flex: 0 0 auto;
+      width: auto;
+      white-space: nowrap;
+    }
+
+    #adminPage button {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      background: rgba(255, 255, 255, .07);
+      color: var(--txt);
+      font: inherit;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    #adminPage button:hover {
+      border-color: var(--cyan);
+    }
+
+    #adminPage button.ad-give {
+      border-color: rgba(94, 224, 138, .5);
+      color: var(--green);
+    }
+
+    .ad-foot {
+      padding: 9px 20px 12px;
+      border-top: 1px solid var(--line);
+      font-size: 12.5px;
+      color: var(--dim);
+      min-height: 18px;
+    }
+
+    .ad-foot.ok {
+      color: var(--green);
+    }
+
+    .ad-foot.err {
+      color: var(--red);
+    }
+
+    /*</tour>*/
     #home {
       position: fixed;
       inset: 0;
@@ -7710,6 +7891,20 @@
   <canvas id="swingFx"></canvas>
 
   <!-- HOME: the title screen. Signed out: who's playing (pick your profile); signed in: what to play -->
+  <!--<tour>-->
+  <!-- THE ADMIN PAGE (user request 2026-12-01): P on the home screen or in the clubhouse, for the admin only (the server
+       refuses its calls for anyone else) -->
+  <div id="adminPage">
+    <div class="ad-box">
+      <div class="ad-head"><b>👑 Members</b><span id="adSum"></span><button class="ad-close" id="adClose">Close (Esc)</button></div>
+      <div class="ad-list"><table class="ad-table">
+          <thead><tr><th>Member</th><th>Status</th><th>Last sign-in</th><th>Last seen</th><th>Cash</th><th>Circuit · rounds</th><th>Gift money</th></tr></thead>
+          <tbody id="adRows"></tbody>
+        </table></div>
+      <div class="ad-foot" id="adMsg"></div>
+    </div>
+  </div>
+  <!--</tour>-->
   <div id="home">
     <div class="hm-side">
       <div class="hm-brand">
@@ -10805,6 +11000,10 @@
         lipOut: 1.2,                    // ...and its bank falls back to the grass this many metres outside the sand
         lipGreenFade: 0.6,              // m: the bank is gone this far before the green's edge (the green itself is never changed)
         faceFloor: 0.74, backFloor: 0.3,   // the floor runs this share of the way to the edge on the face side / the back
+        // no face, on any course, is steeper than this from its foot to the top of its lip (makeDips), so a flop always gets
+        // out (user report 2026-12-01: under the 6.5 ft faces of Hawthorne's 8th a 55° flop hit the face, about 65° there);
+        // the beginner course's own bunkerFaceDeg is gentler still. A stock or high shot under a deep face still needs the flop.
+        flopFaceDeg: 40,
         fairwayFaceM: 1.6, fairwayBackM: 4,   // ...but a (bigger) fairway bunker's face is at most this wide (m), its back ramp this long
         faceMarginDeg: 2,               // a full shot "only just" clears the face if launched this much lower it wouldn't (fullFaceRead)
         landPastLip: 0.8,               // m: a chip out of a bunker is suggested to land at least this far past the face's top...
@@ -10993,9 +11192,10 @@
           const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), u = (dx * c - dz * s) / d / b.rx, v = (-dx * s - dz * c) / d / b.rz, Rg = 1 / Math.hypot(u, v);
           const L = Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
           let ff = fw ? Math.max(BUNKER.faceFloor, 1 - BUNKER.fairwayFaceM / Rg) : BUNKER.faceFloor;
-          // (TIERS' bunkerFaceDeg: the face is widened, the floor giving way to it, until the line from its foot to the
-          // top of the lip is no steeper than this)
-          if (faceMaxDeg) ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceMaxDeg * D2R) / Rg));
+          // (TIERS' bunkerFaceDeg, and on every course BUNKER.flopFaceDeg: the face is widened, the floor giving way to it,
+          // until the line from its foot to the top of the lip is no steeper than this)
+          const faceDeg = Math.min(faceMaxDeg || 90, BUNKER.flopFaceDeg);
+          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Rg));
           return {
             ...b, gx: dx / d, gz: dz / d, D, L,
             faceFloor: ff,
@@ -12094,14 +12294,23 @@
           m = clamp(lerp(a.carry, b.carry, u), 1, d); break;
         }
         if (!lip) return m;
+        // (user report 2026-12-01, Hawthorne's 8th: from under a deep face no spot got a weak strike out, so the walk ran
+        // to its end and suggested 23 yds, where a GOOD strike flew the 12-yd green into the bunker across it, though one
+        // landing at the pin, 11 yds, got out. Now a spot must get both the weak strike and a stock one out; if none
+        // does, it's the first spot a stock strike gets out from.)
         const max = Math.max(8, d + 18);
+        let stockOut = null;
         for (m = Math.max(m, lip.k + BUNKER.landPastLip); m < max; m += 0.25) {
           const t = bsForCarry(rows, m);
           if (!t.reach) break;
           const L = chipLaunch(t.bs), f = runChip(green, { ...L, vla: L.vla - BUNKER.chipSafeDeg, ballSpeed: L.ballSpeed * BUNKER.chipSafeSpeed });
-          if (green.surfAt(f.p.x, f.p.z) !== 'bunker') break;
+          const weakOut = green.surfAt(f.p.x, f.p.z) !== 'bunker';
+          if (!weakOut && stockOut !== null) continue;
+          const s = runChip(green, L), out = green.surfAt(s.p.x, s.p.z) !== 'bunker';
+          if (out && weakOut) return m;
+          if (out && stockOut === null) stockOut = m;
         }
-        return Math.min(m, max);
+        return stockOut ?? Math.min(m, max);
       }
       function clampChipMarker(aimDeg, distM) {
         const d = green.distFt * FT;
@@ -14476,6 +14685,7 @@
         if (clubOpen && $('clubhouse').classList.contains('new') && career) openClubhouse();
         if (clubOpen && session && $('clubhouse').classList.contains('friends')) renderFriends();     // (cash, records vs friends)
         if (homeOpen) renderHome();
+        noticeGifts();                                       // (a gift from the admin page that came in with this copy)
       }
       // the tab hides (or closes) with unsent changes: send them now. Back again with changes still unsent (that save
       // failed, or was cut off by the page closing): queue another (audit 2.5: nothing retried until the next change)
@@ -16166,6 +16376,104 @@
         $('hmBoard').innerHTML = h;
       }
       // ---- the in-game HUD in the home screen's style: who's playing (top bar) and the area tabs (left panel)
+      /*<tour>*/// ---- THE ADMIN PAGE (user request 2026-12-01). P on the home screen or in the clubhouse opens it, for the admin
+      // only (adminOk: what the server said at sign-in or load; the server checks again on every call, api/profile.js).
+      // Every member: online now (a signed-in request in the last 2.5 minutes, and not signed out since: the game pings
+      // every minute while its tab is showing), the last sign-in (typing the password; a remembered sign-in doesn't count),
+      // the last time seen (any signed-in request; before this, the career's last save), cash, circuit and rounds; and a
+      // gift of money with a note, which the server puts in their career (they get a toast when it reaches their game).
+      let adminOpen = false, adminTimer = 0, adminList = [];
+      const AD_DATE = { month: 'short', day: 'numeric', year: 'numeric' }, AD_TIME = { hour: 'numeric', minute: '2-digit' };
+      function adWhen(t, sub = '') {
+        if (!t) return '—';
+        const ago = Date.now() - t, rel = ago < 60000 ? 'just now' : ago < 3600000 ? `${Math.round(ago / 60000)} min ago`
+          : ago < 86400000 ? `${Math.round(ago / 3600000)} h ago` : `${Math.round(ago / 86400000)} days ago`;
+        const d = new Date(t);
+        return `${d.toLocaleDateString(undefined, AD_DATE)}, ${d.toLocaleTimeString(undefined, AD_TIME)}<small>${rel}${sub}</small>`;
+      }
+      function setAdminMsg(t, kind = '') { const el = $('adMsg'); el.textContent = t; el.className = `ad-foot${kind ? ' ' + kind : ''}`; }
+      function openAdmin() {
+        if (!session || !adminOk) return;
+        adminOpen = true; $('adminPage').classList.add('on');
+        setAdminMsg('Online = active in the last 2½ minutes. Type an amount and press Gift, then Gift again to confirm.');
+        loadAdmin();
+        clearInterval(adminTimer); adminTimer = setInterval(() => loadAdmin(true), 30000);
+      }
+      function closeAdmin() { adminOpen = false; $('adminPage').classList.remove('on'); clearInterval(adminTimer); }
+      async function loadAdmin(auto = false) {
+        // (the half-minute refresh waits while a gift is being typed, so it doesn't wipe it)
+        if (auto && [...document.querySelectorAll('#adRows input')].some((i) => i.value || i === document.activeElement)) return;
+        if (!auto) setText('adSum', 'Loading…');
+        let r;
+        try { r = await profileApi('members'); } catch { return setAdminMsg('Offline: couldn\'t load the members', 'err'); }
+        if (r.status === 401) { closeAdmin(); return signInExpired(); }
+        if (r.status === 403) { adminOk = false; applyDevTools(); closeAdmin(); return; }
+        if (r.status !== 200 || !Array.isArray(r.data.members)) return setAdminMsg(r.data.error || 'Couldn\'t load the members', 'err');
+        adminList = r.data.members; renderAdmin();
+      }
+      function renderAdmin() {
+        const act = (m) => Math.max(m.lastSeen || 0, m.lastLogin || 0, m.lastPlayed || 0);
+        const L = [...adminList].sort((a, b) => (b.online - a.online) || (act(b) - act(a)));
+        setText('adSum', `${L.length} member${L.length === 1 ? '' : 's'} · ${L.filter((m) => m.online).length} online now`);
+        $('adRows').innerHTML = L.map((m) => {
+          const tier = TIERS[m.tierMax] ? TIERS[m.tierMax].course : '';
+          const seen = m.lastSeen ? adWhen(m.lastSeen) : adWhen(m.lastPlayed, m.lastPlayed ? ' · last save' : '');
+          return `<tr data-id="${escH(m.id)}"><td class="ad-name"><b>${escH(m.name)}</b>${m.admin ? ' 👑' : ''}<small>joined ${m.created ? new Date(m.created).toLocaleDateString(undefined, AD_DATE) : '—'}</small></td>`
+            + `<td><span class="ad-dot${m.online ? ' on' : ''}"></span>${m.online ? 'Online' : 'Offline'}</td>`
+            + `<td>${adWhen(m.lastLogin)}</td><td>${seen}</td>`
+            + `<td class="ad-cash">${m.cash === null ? '—' : money(m.cash)}</td>`
+            + `<td>${escH(tier)}<small>${m.rounds} round${m.rounds === 1 ? '' : 's'}${m.handicap !== null ? ` · hcp ${fmtHcp(m.handicap)}` : ''}</small></td>`
+            + `<td>${m.cash === null ? '<small>no career yet</small>' : '<div class="ad-gift"><input class="ad-amt" type="number" min="1" step="1" placeholder="$ amount"><input class="ad-note" maxlength="80" placeholder="Note (optional)"><button class="ad-give">Gift</button></div>'}</td></tr>`;
+        }).join('');
+      }
+      // Gift: the first press arms it ("Confirm $500?"), the second sends it (changing the amount disarms it)
+      async function adminGift(btn) {
+        const tr = btn.closest('tr'), m = adminList.find((x) => x.id === tr.dataset.id);
+        if (!m) return;
+        const amt = Number(tr.querySelector('.ad-amt').value), note = tr.querySelector('.ad-note').value.trim();
+        if (!Number.isInteger(amt) || amt < 1 || amt > 1000000) return setAdminMsg('A gift is whole dollars, $1 to $1,000,000', 'err');
+        if (btn.dataset.arm !== String(amt)) {
+          btn.dataset.arm = String(amt); btn.textContent = `Confirm ${money(amt)}?`;
+          return setAdminMsg(`Press again to give ${m.name} ${money(amt)}${note ? ` with the note “${note}”` : ''}`);
+        }
+        btn.disabled = true; btn.textContent = 'Sending…';
+        let r;
+        try { r = await profileApi('gift', { name: m.name, amount: amt, note }); } catch { r = { status: 0, data: { error: 'Offline: the gift didn\'t go' } }; }
+        btn.disabled = false; delete btn.dataset.arm; btn.textContent = 'Gift';
+        if (r.status !== 200) return setAdminMsg(r.data.error || 'The gift didn\'t go through', 'err');
+        tr.querySelector('.ad-amt').value = ''; tr.querySelector('.ad-note').value = '';
+        setAdminMsg(`🎁 Gave ${r.data.name} ${money(amt)} · their cash is now ${money(r.data.cash)}`, 'ok');
+        if (session && m.id === session.id) syncLoad();      // (a gift to yourself: take it into the career open here)
+        loadAdmin();
+      }
+      // keys while it's open: Esc closes it, Enter in a row's boxes presses its Gift, and the rest only type
+      function adminKey(e) {
+        if (e.code === 'Escape') { e.preventDefault(); closeAdmin(); return; }
+        if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target instanceof HTMLInputElement && e.target.closest('#adRows')) {
+          e.preventDefault(); const b = e.target.closest('tr').querySelector('.ad-give'); if (b && !e.repeat) adminGift(b);
+        }
+      }
+      // a gift reaching this player's game (on a sync): say so, once each
+      function noticeGifts() {
+        if (!career || !session) return;
+        const seen = career.giftSeen || 0, gifts = (career.history || []).filter((h) => h && h.sale === 'gift' && h.date > seen);
+        if (!gifts.length) return;
+        career.giftSeen = Math.max(...gifts.map((h) => h.date));
+        const tot = gifts.reduce((s, h) => s + (h.net || 0), 0), last = gifts[gifts.length - 1];
+        toast(`🎁 ${gifts.length > 1 ? `${gifts.length} gifts: ` : 'A gift: '}${money(tot)} from ${last.otherName || 'the club'}${gifts.length === 1 && last.note ? `\n“${last.note}”` : ''}`, 5000);
+        careerSave(); updateMeChip();
+      }
+      // still here: a ping each minute while signed in and the tab is showing (the admin page's "online"); if the server's
+      // copy of the career has moved on (a gift, a payout), fetch it
+      setInterval(async () => {
+        if (!session || document.visibilityState !== 'visible') return;
+        try {
+          const r = await profileApi('ping');
+          if (r.status === 401) return signInExpired();
+          if (r.status === 200 && career && r.data.ver > sync.ver && !sync.busy && !round.on) syncLoad();
+        } catch { /* offline: the next one */ }
+      }, 60000);
+      /*</tour>*/
       /*arcade: function updateMeChip() {} */
       /*<tour>*/function updateMeChip() {
         const el = $('tbMe'), name = session ? session.name : career ? career.name : '';
@@ -19728,6 +20036,10 @@
         if (e.target instanceof HTMLInputElement && (e.target.type === 'range' || e.target.type === 'number')
           && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.code)) return;
         if (tut.open) return tutKey(e);                  // the how-to-play lessons, over everything (the home screen too)
+        /*<tour>*/if (adminOpen) return adminKey(e);               // the admin page (Esc closes it)
+        // P on the home screen or in the clubhouse opens the admin page, for the admin only (not while typing a name)
+        if ((homeOpen || clubOpen) && e.code === 'KeyP' && !e.repeat && session && adminOk && !(e.target instanceof HTMLInputElement && e.target.type !== 'checkbox')) { e.preventDefault(); return openAdmin(); }
+        /*</tour>*/
         if (homeOpen) return homeKey(e);                 // the home screen (typing a password, Esc back to the game)
         if (sk.doneOpen) return skDoneKey(e);            // the skills challenge's result (Enter again, Esc home)
         /*<tour>*/if (beatOpen) return beatKey(e);                 // the debt collector's visit (Enter to get up)
@@ -19994,6 +20306,11 @@
           if (b.dataset.add) adminAddMoney(+b.dataset.add); else adminAddRep(+b.dataset.rep);
         });
         $('chAdminGo').addEventListener('click', (e) => { e.currentTarget.blur(); adminAddMoney($('chAdminAmt').value); });
+        // the admin page (P): close, a row's Gift, and changing an amount disarms its Gift
+        $('adClose').addEventListener('click', closeAdmin);
+        $('adminPage').addEventListener('click', (e) => { if (e.target === $('adminPage')) closeAdmin(); });
+        $('adRows').addEventListener('click', (e) => { const b = e.target.closest('.ad-give'); if (b && !b.disabled) adminGift(b); });
+        $('adRows').addEventListener('input', (e) => { const b = e.target.closest('tr') && e.target.closest('tr').querySelector('.ad-give'); if (b && b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Gift'; } });
         $('chPwGo').addEventListener('click', (e) => { e.currentTarget.blur(); changePassword(); });
         $('chCancel').addEventListener('click', (e) => { e.currentTarget.blur(); closeClubhouse(); });
         $('chLeave').addEventListener('click', (e) => { e.currentTarget.blur(); leaveCareer(); });
