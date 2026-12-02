@@ -2127,7 +2127,253 @@
       opacity: .85;
     }
 
+    /* THE THREE WAYS TO PLAY FRIENDS (user request, 2026-12-02): live now, a 1v1 on your own time, an invitational. A
+       card each at the top, a tag on each round's row, and on each friend a dot that says they're online */
+    .fr-modes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 4px 0 10px;
+    }
+
+    #clubhouse button.fr-mode {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      margin: 0;
+      padding: 11px 12px;
+      border-radius: 10px;
+      text-align: left;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+    }
+
+    .fr-mode b {
+      font-size: 15px;
+      letter-spacing: .02em;
+    }
+
+    .fr-mode i {
+      font-style: normal;
+      font-size: 12px;
+      line-height: 1.35;
+      opacity: .92;
+    }
+
+    .fr-mode em {
+      margin-top: auto;
+      padding-top: 2px;
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: .8;
+    }
+
+    #clubhouse button.fr-mode.live,
+    #clubhouse button.fr-mode.live:hover:not(:disabled),
+    #clubhouse .fr-btns button.live,
+    #clubhouse .fr-btns button.live:hover:not(:disabled) {
+      background: linear-gradient(#2c6b8f, #184a66);
+      border-color: #7fd3ff;
+      color: #eaf7ff;
+    }
+
+    #clubhouse button.fr-mode.async,
+    #clubhouse button.fr-mode.async:hover:not(:disabled) {
+      background: linear-gradient(#3b6b45, #244a2c);
+      border-color: #9fe0a8;
+      color: #eefbe9;
+    }
+
+    #clubhouse button.fr-mode.inv,
+    #clubhouse button.fr-mode.inv:hover:not(:disabled) {
+      background: linear-gradient(#e9cd85, #b88c3c);
+      border-color: #f3dca0;
+      color: #2c1c06;
+    }
+
+    #clubhouse button.fr-mode:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    #clubhouse button.fr-mode.on {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+    }
+
+    @media (max-width: 620px) {
+      .fr-modes {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .fr-tag {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 1px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      vertical-align: 1px;
+    }
+
+    .fr-tag.live {
+      background: rgba(127, 211, 255, .2);
+      color: #9fe0ff;
+    }
+
+    .fr-tag.async {
+      background: rgba(94, 224, 138, .18);
+      color: #a8efc0;
+    }
+
+    .fr-tag.inv {
+      background: rgba(233, 196, 106, .22);
+      color: #f6dc95;
+    }
+
+    .fr-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .25);
+      vertical-align: 1px;
+    }
+
+    .fr-dot.on {
+      background: #5ee08a;
+      box-shadow: 0 0 6px #5ee08a;
+    }
+
+    .fr-pickhint {
+      margin: 0 0 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      background: rgba(127, 211, 255, .12);
+      border: 1px solid rgba(127, 211, 255, .45);
+      color: #dff4ff;
+    }
+
+    .fr-pickhint.async {
+      background: rgba(94, 224, 138, .1);
+      border-color: rgba(94, 224, 138, .45);
+      color: #e6fbe9;
+    }
+
+    /* the live challenge form (#chChal.live): its own how-to */
+    .cc-live-how,
+    #chChal.live .cc-how:not(.cc-live-how) {
+      display: none;
+    }
+
+    #chChal.live .cc-live-how {
+      display: block;
+    }
+
+    /* a live 1v1 invitation (to you) or one you sent, waiting for an answer: over whatever you're doing */
+    #liveBox {
+      display: none;
+      position: fixed;
+      left: 50%;
+      top: 18%;
+      transform: translateX(-50%);
+      width: min(420px, calc(100vw - 32px));
+      padding: 16px 18px 14px;
+      border-radius: 12px;
+      border: 2px solid #7fd3ff;
+      background: linear-gradient(160deg, rgba(24, 60, 86, .97), rgba(12, 30, 46, .98));
+      box-shadow: 0 18px 50px rgba(0, 0, 0, .6);
+      color: #eaf7ff;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      z-index: 40;
+    }
+
+    #liveBox.on {
+      display: block;
+    }
+
+    #liveBox h3 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+
+    #liveBox p {
+      margin: 4px 0;
+      font-size: 13px;
+      line-height: 1.4;
+      color: #cfe6f5;
+    }
+
+    #liveBox .lb-btns {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    #liveBox button {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #7fd3ff;
+      background: linear-gradient(#2c6b8f, #184a66);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #liveBox button.no {
+      border-color: rgba(255, 255, 255, .3);
+      background: rgba(255, 255, 255, .08);
+      font-weight: 400;
+    }
+
+    #liveBox button:disabled {
+      opacity: .5;
+      cursor: default;
+    }
+
+    /* during a live 1v1: whose turn it is, and what the other player is doing */
+    #liveBar {
+      display: none;
+      position: fixed;
+      left: 50%;
+      bottom: 54px;                /* (just above the hint line: the top is full of the round's own cards) */
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 99px;
+      border: 1px solid #7fd3ff;
+      background: rgba(12, 30, 46, .88);
+      color: #eaf7ff;
+      font: 600 13px "Segoe UI", system-ui, sans-serif;
+      white-space: nowrap;
+      z-index: 6;
+    }
+
+    #liveBar.on {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #liveBar .me {
+      color: #5ee08a;
+    }
+
+    #liveBar button {
+      padding: 3px 10px;
+      border-radius: 99px;
+      border: 1px solid #ff9aa4;
+      background: rgba(255, 93, 108, .25);
+      color: #fff;
+      font: 700 12px "Segoe UI", system-ui, sans-serif;
+      cursor: pointer;
+    }
+
     /* the Finished rounds tab: just the list (the invitational card and the how-to belong to the rounds you can start) */
+    #chFriends.done-tab .fr-modes,
     #chFriends.done-tab .fr-new,
     #chFriends.done-tab .fr-how,
     #chFriends.done-tab .fr-held {
@@ -8481,27 +8727,33 @@
         <!-- (user request 2026-12-01: the rounds on the go and the friends on one tab, the finished rounds on their own) -->
         <div class="sh-tabs fr-tabs" id="frTabs"><button data-tab="active" class="on">Rounds &amp; friends</button><button data-tab="done">Finished rounds</button></div>
         <div class="fr-held" id="frHeld"></div>
-        <!-- (user feedback 2026-12-01: players didn't know invitationals existed: a big card at the top, not a small button) -->
-        <div class="fr-new"><button id="frInvBtn" class="fr-inv-big"><b>🏆 Host an invitational</b><i>Invite two or more friends to the same 9 holes · the best net score takes the pot</i></button></div>
-        <details class="fr-how" id="frHow"><summary>❓ How challenges work</summary>
+        <!-- THE THREE WAYS TO PLAY FRIENDS (user request 2026-12-02: live, a 1v1 on your own time, an invitational; it was
+             one big invitational card, user feedback 2026-12-01: players didn't know invitationals existed) -->
+        <div class="fr-modes" id="frModes">
+          <button data-mode="live" class="fr-mode live"><b>⚡ Live 1v1</b><i>Play a friend who's online, right now. You take turns and watch every shot.</i><em>Both online · about 30 minutes</em></button>
+          <button data-mode="async" class="fr-mode async"><b>📅 1v1 challenge</b><i>The same 9 holes, each of you on your own time. It settles when both cards are in.</i><em>Within 7 days</em></button>
+          <button data-mode="inv" id="frInvBtn" class="fr-mode inv"><b>🏆 Invitational</b><i>Two to 16 friends on the same 9 holes, each on their own time. Best net score wins.</i><em>Within 7 days</em></button>
+        </div>
+        <details class="fr-how" id="frHow"><summary>❓ How playing friends works</summary>
           <ol>
-            <li><b>It's all in-game cash</b>: entry fees and prizes are the game's pretend money, never real money.</li>
-            <li><b>Challenge a player</b> below: pick match play, stroke play or skins, the entry and the course. Your entry
-              is held from when you send it; you get it back if they decline, you call it off, or nobody answers in 7 days.</li>
-            <li><b>Once accepted</b>, their entry is held too.</li>
-            <li><b>You each play the 9 holes on your own PC, whenever you like</b> (within 7 days). You don't play at the same
-              time and you don't see each other's shots: the course, wind and greens are the same for both.</li>
-            <li><b>When both cards are in</b>, it settles by itself, handicap strokes included: the winner gets the prize and you
-              both see the shared scorecard.</li>
-            <li><b>Not played in time?</b> Whoever didn't play forfeits; if neither did, both get their entry back.</li>
-            <li><b>More than one friend?</b> Host an invitational: invite as many as you like to stroke play or skins, start
-              it once at least one has accepted, and the prize goes to the best net score.</li>
+            <li><b>It's all in-game cash</b>: entries and prizes are the game's pretend money, never real money. Your entry is
+              held from when you send a challenge, and back to you if it's declined, called off or never answered.</li>
+            <li><b>⚡ Live 1v1</b>: you both play now, on your own PCs, taking turns like a real match: the honour on the tee,
+              then whoever is farther from the hole. Your friend's ball is on your course and you watch each of their shots.
+              Your friend must be online (the green dot), and has 5 minutes to accept. <b>Leaving is a forfeit</b>, and so is
+              disappearing for 3 minutes.</li>
+            <li><b>📅 1v1 challenge</b>: you each play the 9 holes whenever you like within 7 days, and don't see each other's
+              shots. The course, wind and greens are the same for both. It settles when both cards are in.</li>
+            <li><b>🏆 Invitational</b>: invite as many friends as you like to stroke play or skins, start it once at least one
+              has accepted, and everyone plays on their own time. The best net score takes the prize.</li>
+            <li><b>Settling</b>: handicap strokes come off first, the winner gets the prize, and everyone sees the shared
+              scorecard. Not played in time? Whoever didn't play forfeits; if nobody did, the entries come back.</li>
           </ol>
         </details>
         <div class="sh-list" id="frList"></div>
         <div class="ch-msg" id="frMsg"></div>
         <div class="ch-btns"><button id="frBack">Back (Esc)</button><button id="frRefresh">Refresh</button><span
-            class="cm-help">You each play the round on your own PC · the result (in-game cash) settles when both cards are in</span></div>
+            class="cm-help">Everyone plays on their own PC · results (in-game cash) settle by themselves</span></div>
       </div>
       <div id="chChal">
         <div class="ch-lead" id="ccTitle">Challenge</div>
@@ -8514,6 +8766,16 @@
             <li><b>When both cards are in</b> the match settles by itself (handicap strokes come off the scores first): the
               winner gets the prize, and you both see the shared scorecard.</li>
             <li><b>Not played in time?</b> Whoever didn't play loses by forfeit; if neither of you played, both entries come back.</li>
+          </ol>
+        </div>
+        <div class="cc-how cc-live-how"><b>⚡ How a live 1v1 works</b> — you both play now, taking turns, and see every shot:
+          <ol>
+            <li><b>Send it.</b> Your entry is held from now. Your friend has 5 minutes to accept (back to you if they don't).</li>
+            <li><b>You both tee off on the 1st.</b> A toss decides the honour; after that, whoever won the last hole tees off
+              first, and on each hole whoever is farther from the hole plays next. Your friend's ball is the orange one.</li>
+            <li><b>Stay until the end.</b> Leaving the round is a forfeit, and if either of you is gone for 3 minutes the other
+              can claim the match (before anyone tees off, the entries just come back).</li>
+            <li><b>After the 9th</b> it settles by itself, handicap strokes included, and you both see the shared scorecard.</li>
           </ol>
         </div>
         <div class="cc-how cc-inv-how"><b>How an invitational works</b> — the same as a challenge, for as many friends as you like:
@@ -8567,6 +8829,9 @@
     </div>
     <!-- the payoff: a match or an invitational has just settled (user request) -->
     <div id="outcome"><div id="ocFx"></div><div class="oc-card" id="ocCard"></div></div>
+    <!-- LIVE 1v1 (user request 2026-12-02): an invitation to you, or yours waiting for an answer; and the bar during one -->
+    <div id="liveBox"><h3 id="lbxTitle"></h3><div id="lbxBody"></div><div class="lb-btns" id="lbxBtns"></div></div>
+    <div id="liveBar"><span id="lvTxt"></span><button id="lvClaim" style="display:none"></button></div>
     <div id="beating">
       <div class="bt-card">
         <div id="btPow" class="bt-pow">WHACK!</div>
@@ -12787,7 +13052,7 @@
         if (state.mode !== 'range') setMode('range');
         setupNextShot(); camReady = false;
         /*<tour>*/npcTurn = false;
-        if (round.match) npcHoleStart(); else npc.plan = null;     // a career match: the rival's hole (and the tee toss)
+        if (round.match) npcHoleStart(); else if (liveOn()) liveHoleStart(); else npc.plan = null;     // a career match: the rival's hole (and the tee toss); a live 1v1: your friend's
         /*</tour>*/
         showHoleTitle();                                     // the hole's title card, for a couple of seconds
       }
@@ -12823,6 +13088,7 @@
         shot = null; puttRun = null; telemetry = null;
         saveHoleProgress();                                    // where the ball lies now, and the strokes so far (audit 1.4)
         /*<tour>*/if (round.match && !hp.onTee && !hp.done) setTimeout(() => npcTakeTurns(), 0);     // a match: is the rival away?
+        if (liveOn() && !hp.done) { liveRecord(); setTimeout(() => liveTakeTurns(), 0); }    // a live 1v1: your stroke to your friend, then whose turn
         /*</tour>*/
         if (!hp.onTee && hp.mapZoom === 0) hp.mapZoom = 1;    // automatically zoom minimap in on shot 2+
         const surf = surfaceAt(hp.ball.x, hp.ball.z);
@@ -13720,6 +13986,7 @@
       function finishHole() {
         hp.done = true; shot = null;
         /*<tour>*/if (round.match && npc.plan && !npc.done) { npcTakeTurns(true, finishHole); return; }    // he plays out first, then the card
+        if (liveOn()) { liveRecord(true); if (!npc.holed) { liveTakeTurns(finishHole); return; } }       // a live 1v1: your friend holes out first, then the card
         /*</tour>*/const name = scoreName(hp.strokes, HOLE.par);
         if (round.on) {          // a test round: record it and show the card
           round.scores[hp.holeIdx] = { strokes: hp.strokes, putts: hp.putts, par: HOLE.par, pen: hp.pen };
@@ -13798,6 +14065,7 @@
           careerSave(); updateCareerUI();
         }
         if (round.pvp) {                                     // a friend round: its card stays in career.pvpCard to resume
+          if (round.pvp.live) { liveStop(); npc.plan = null; npcTurn = false; }      // (a live 1v1: no more polling)
           round.pvp = null; document.body.classList.remove('match');
           setCourse(null);
           careerSave(); updateCareerUI();
@@ -13908,13 +14176,18 @@
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
             + `${pv.n ? strokesText({ player: session.id, n: pv.n }, {}, pv.tier) : 'You get no strokes'}. Everyone plays the same holes, wind and greens on their own PC; `
             + `it settles when every card is in. You can leave and resume until ${frDate(pv.deadline)}.`;
+        } else if (pv && pv.live) {                           // a live 1v1 (user request 2026-12-02)
+          $('roundIntro').querySelector('.card-h span').textContent = `⚡ Live vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
+          $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}, live. `
+            + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. You take turns: the honour on the tee (${pv.toss === session.id ? 'you have it on the 1st' : `${pv.vsName} has it on the 1st`}), then whoever is farther from the hole. `
+            + `${pv.vsName}'s ball is the orange one. Leaving is a forfeit.`;
         } else if (pv) {
           $('roundIntro').querySelector('.card-h span').textContent = `vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
             + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. ${pv.vsName} plays the same holes, wind and greens on their own PC; `
             + `the match settles when both cards are in. You can leave and resume until ${frDate(pv.deadline)}.`;
         }
-        if (!tv) /*</tour>*/$('riStart').textContent = /*<tour>*/mm || pv ? (pv && pv.holes.length ? `Resume on hole ${pv.holes.length + 1} (Enter)` : 'Tee off (Enter)') : /*</tour>*/'Start round (Enter)';
+        if (!tv) /*</tour>*/$('riStart').textContent = /*<tour>*/mm || pv ? (pv && pv.holes.length ? `${pv.live ? 'Rejoin' : 'Resume'} on hole ${pv.holes.length + 1} (Enter)` : pv && pv.live ? '⚡ To the 1st tee (Enter)' : 'Tee off (Enter)') : /*</tour>*/'Start round (Enter)';
         hideScorecard();
         $('roundIntro').classList.add('on'); introOpen = true;        // shown first so each map can be drawn at its real width
         const grid = $('riGrid'), dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -15740,8 +16013,10 @@
         if (!session) { b.innerHTML = '<b>🤝 Friends</b><i>Sign in to a profile to challenge your friends</i>'; return; }
         const me = session.id, wait = fr.list.filter((c) => chAsksMe(c, me)).length;
         const play = fr.list.filter((c) => chToPlay(c, me)).length, pc = career && career.pvpCard;
-        b.innerHTML = `<b>🤝 Friends</b><i>${pc && pc.holes.length ? `Resume your round vs ${pc.vsName} (thru ${pc.holes.filter(Boolean).length})`
-          : wait ? `${wait} challenge${wait > 1 ? 's' : ''} waiting for you` : play ? `${play} round${play > 1 ? 's' : ''} to play` : 'Challenge a friend to a round'}</i>`;
+        const liveIn = fr.list.find((c) => c.live && c.status === 'open' && !c.cards[me]);
+        b.innerHTML = `<b>🤝 Friends</b><i>${liveIn ? `⚡ Your live match vs ${liveIn.names[chOther(liveIn)]} is on: rejoin`
+          : pc && pc.holes.length ? `Resume your round vs ${pc.vsName} (thru ${pc.holes.filter(Boolean).length})`
+          : wait ? `${wait} challenge${wait > 1 ? 's' : ''} waiting for you` : play ? `${play} round${play > 1 ? 's' : ''} to play` : 'Live, on your own time, or an invitational'}</i>`;
       }
       function openFriends(msg = '') {
         if (!career) return;
@@ -15759,9 +16034,10 @@
         if (fr.loaded && !fr.howSet) { fr.howSet = true; $('frHow').open = !L.length; }    // open until you've had a challenge
         const held = heldCash(), nOpen = L.filter((c) => (c.status === 'open' || c.status === 'pending') && c.held && c.held[me]).length;
         setText('frHeld', held ? `${money(held)} of your entries held in ${nOpen} challenge${nOpen > 1 ? 's' : ''} until ${nOpen > 1 ? 'they settle' : 'it settles'} (already out of your cash)` : '');
+        // (each round says how it's played: user request 2026-12-02)
         const row = (c, cls, status, btns) => {
           const o = chOther(c), sk = c.format === 'skins';
-          return `<div class="fr-ch ${cls}"><div><b>vs ${c.names[o]}</b> · ${FR_FMT[c.format]} · ${money(c.stake)}${sk ? ' a skin' : ''} · ${TIERS[c.tier].course}`
+          return `<div class="fr-ch ${cls}"><div>${c.live ? '<span class="fr-tag live">⚡ Live</span>' : '<span class="fr-tag async">📅 1v1</span>'}<b>vs ${c.names[o]}</b> · ${FR_FMT[c.format]} · ${money(c.stake)}${sk ? ' a skin' : ''} · ${TIERS[c.tier].course}`
             + `<i>${strokesText(c.strokes, c.names, c.tier)}</i><i>${status}</i></div><div class="fr-btns">${btns}</div></div>`;
         };
         const B = (act, id, label, cls = '') => `<button data-act="${act}" data-id="${id}" class="${cls}">${label}</button>`;
@@ -15769,7 +16045,7 @@
         const irow = (c, cls, status, btns) => {
           const E = escrowOf(c.format, c.stake), who = (c.status === 'pending' ? c.players : c.field || c.players)
             .map((p) => `${c.names[p]}${p === me ? ' (you)' : ''}${c.status === 'pending' ? (c.accepted[p] ? ' ✓' : c.declined[p] ? ' ✗' : ' …') : (c.forfeits || {})[p] ? ' ✗' : c.cards[p] ? ' ✓' : ''}`).join(' · ');
-          return `<div class="fr-ch ${cls}"><div><b>${invTitle(c)}</b> · ${FR_FMT[c.format]} · ${money(c.stake)}${c.format === 'skins' ? ' a skin' : ''} · ${TIERS[c.tier].course} · ${money(E)} each`
+          return `<div class="fr-ch ${cls}"><div><span class="fr-tag inv">🏆 Invitational</span><b>${invTitle(c)}</b> · ${FR_FMT[c.format]} · ${money(c.stake)}${c.format === 'skins' ? ' a skin' : ''} · ${TIERS[c.tier].course} · ${money(E)} each`
             + `<i>${who}</i><i>${status}</i></div><div class="fr-btns">${btns}</div></div>`;
         };
         const R = (c, cls, status, btns) => (isInvCh(c) ? irow(c, cls, status, btns) : row(c, cls, status, btns));
@@ -15777,9 +16053,12 @@
         const groups = [
           ['Waiting for you', L.filter((c) => chAsksMe(c, me)).map((c) => (isInvCh(c)
             ? irow(c, 'hot', `${c.names[c.host]} invited you ${frDate(c.created)} · accepting holds ${money(escrowOf(c.format, c.stake))} until it settles`, B('accept', c.id, `I'm in · ${money(escrowOf(c.format, c.stake))}`, 'go') + B('decline', c.id, 'Decline', 'no'))
+            : c.live ? row(c, 'hot', `${c.names[c.from]} wants to play you live, now · ${liveLeftText(c)} left to answer · accepting takes ${money(escrowOf(c.format, c.stake))} from each of you`,
+              B('golive', c.id, `⚡ Play now · ${money(escrowOf(c.format, c.stake))}`, 'live') + B('decline', c.id, 'Decline', 'no'))
             : row(c, 'hot', `${c.names[c.from]} challenged you ${frDate(c.created)} · accepting takes ${money(escrowOf(c.format, c.stake))} from each of you until it settles`,
               B('accept', c.id, `Accept · ${money(escrowOf(c.format, c.stake))}`, 'go') + B('decline', c.id, 'Decline', 'no'))))],
           ['Waiting for them', L.filter((c) => c.status === 'pending' && (isInvCh(c) ? c.host === me || c.accepted[me] : c.from === me)).map((c) => {
+            if (!isInvCh(c) && c.live) return row(c, '', `Sent live · waiting for ${c.names[c.to]} to answer (${liveLeftText(c)} left) · your ${money(escrowOf(c.format, c.stake))} comes back if they don't`, B('livewait', c.id, 'Waiting…', 'live') + B('cancel', c.id, 'Cancel', 'no'));
             if (!isInvCh(c)) return row(c, '', `Sent ${frDate(c.created)} · waiting for ${c.names[c.to]} to accept${c.held && c.held[me] ? ` · your ${money(escrowOf(c.format, c.stake))} is held (back if they decline)` : ''}`, B('cancel', c.id, 'Cancel', 'no'));
             const n = nIn(c), waiting = c.players.filter((p) => !c.accepted[p] && !c.declined[p]).length;
             if (c.host !== me) return irow(c, '', `You're in · ${n} of ${c.players.length} so far · waiting for ${c.names[c.host]} to start it`, B('drop', c.id, 'Drop out', 'no'));
@@ -15796,7 +16075,9 @@
             }
             const o = chOther(c), mine = c.cards[me], theirs = c.cards[o], mp = pc && pc.id === c.id ? pc : null;
             const done = mp && mp.holes.filter(Boolean).length === HOLES.length;
-            if (mine) return row(c, '', `Your card is in (${mine.reduce((s, h) => s + h.strokes, 0)}) · waiting for ${c.names[o]}'s, until ${frDate(c.deadline)}`, '');
+            if (mine) return row(c, '', `Your card is in (${mine.reduce((s, h) => s + h.strokes, 0)}) · waiting for ${c.names[o]}'s${c.live ? '' : `, until ${frDate(c.deadline)}`}`, '');
+            if (c.live) return row(c, 'hot', `Live now${mp && mp.holes.length ? ` · you're thru ${mp.holes.filter(Boolean).length}` : ''} · get back in: gone for 3 minutes, ${c.names[o]} can claim the match`,
+              (done ? B('send', c.id, 'Send your card', 'go') : B('play', c.id, '⚡ Rejoin', 'live')) + B('forfeit', c.id, 'Forfeit', 'no'));
             const st = `${theirs ? `${c.names[o]}'s card is in · ` : ''}Play by ${frDate(c.deadline)}${mp && mp.holes.length ? ` · you're thru ${mp.holes.filter(Boolean).length}` : ''}`;
             return row(c, 'hot', st, (done ? B('send', c.id, 'Send your card', 'go') : B('play', c.id, mp && mp.holes.length ? 'Resume' : 'Play', 'go')) + B('forfeit', c.id, 'Forfeit', 'no'));
           })],
@@ -15817,9 +16098,16 @@
           .map((p) => ({ ...p, rec: h2h(p.name.toLowerCase()) }))
           .sort((a, b) => b.rec.n - a.rec.n || a.name.localeCompare(b.name));
         const recText = (r) => `${r.w}–${r.l}–${r.h}`;
-        const players = pl.map((p) => `<div class="fr-pl"><div><b>${p.name}</b><i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${money(p.cash)}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`
+        const players = pl.map((p) => `<div class="fr-pl"><div><span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${money(p.cash)}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`
           + `${p.rec.n ? `<i>You vs ${p.name}: ${recText(p.rec)} (won–lost–halved) · <span class="${p.rec.money > 0 ? 'won' : p.rec.money < 0 ? 'lost' : ''}">${p.rec.money > 0 ? '+' : p.rec.money < 0 ? '−' : '±'}${money(Math.abs(p.rec.money))}</span></i>` : ''}</div>`
-          + `<div class="fr-btns"><button data-act="visit" data-to="${p.name.toLowerCase()}" title="See ${p.name}'s collection and rivalry wall">🏆 Trophy room</button><button data-act="challenge" data-to="${p.name.toLowerCase()}" class="go">Challenge</button></div></div>`).join('');
+          + `<div class="fr-btns"><button data-act="visit" data-to="${p.name.toLowerCase()}" title="See ${p.name}'s collection and rivalry wall">🏆 Trophy room</button>`
+          + `<button data-act="live" data-to="${p.name.toLowerCase()}" class="live" ${p.online ? `title="Play ${p.name} live, now"` : `disabled title="${p.name} isn't online: send a 1v1 instead"`}>⚡ Live</button>`
+          + `<button data-act="challenge" data-to="${p.name.toLowerCase()}" class="go" title="Each of you plays on your own time, within 7 days">📅 1v1</button></div></div>`).join('');
+        // the mode picked up top (live or 1v1): which friends can take it, and the button to press
+        for (const m of $('frModes').children) m.classList.toggle('on', m.dataset.mode === fr.pick);
+        const nOn = pl.filter((p) => p.online).length;
+        const pickHint = fr.pick === 'live' ? `<div class="fr-pickhint">⚡ <b>Live 1v1:</b> ${nOn ? `pick a friend with a green dot (${nOn} online now) and press <b>⚡ Live</b>.` : 'nobody else is online right now. Send a 📅 1v1 instead, or try again later.'}</div>`
+          : fr.pick === 'async' ? '<div class="fr-pickhint async">📅 <b>1v1 challenge:</b> pick any friend and press <b>📅 1v1</b>. You each play when you like, within 7 days.</div>' : '';
         const all = h2h(null);
         // the tabs, each with a count of what wants you: rounds waiting for your answer or your card; results not seen yet
         const tab = fr.tab === 'done' ? 'done' : 'active';
@@ -15837,16 +16125,19 @@
         // the rounds on the go first (answers waiting, then the ones waiting on others, then the ones to play), then the friends
         const live = groups.filter(([, items]) => items.length);
         $('frList').innerHTML = (live.length ? live.map(([t, items]) => `<div class="sh-cat">${t}</div>${items.join('')}`).join('')
-          : `<div class="sh-cat">Your rounds</div><div class="fr-empty">${fr.loaded ? 'No rounds on the go. Challenge a friend below, or host an invitational above.' : fr.err || 'Loading…'}</div>`)
-          + `<div class="sh-cat">Friends${all.n ? ` · your record vs friends ${recText(all)}, ${all.money >= 0 ? '+' : '−'}${money(Math.abs(all.money))}` : ''}</div>${players ||`<div class="fr-empty">${fr.loaded ? 'Nobody else has a profile yet. Get a friend to make one (Switch player → New profile on their PC).' : fr.err || 'Loading players…'}</div>`}`;
+          : `<div class="sh-cat">Your rounds</div><div class="fr-empty">${fr.loaded ? 'No rounds on the go. Pick a way to play above, then a friend below.' : fr.err || 'Loading…'}</div>`)
+          + `<div class="sh-cat">Friends${all.n ? ` · your record vs friends ${recText(all)}, ${all.money >= 0 ? '+' : '−'}${money(Math.abs(all.money))}` : ''}</div>${pickHint}${players ||`<div class="fr-empty">${fr.loaded ? 'Nobody else has a profile yet. Get a friend to make one (Switch player → New profile on their PC).' : fr.err || 'Loading players…'}</div>`}`;
       }
       async function friendsClick(e) {
         const b = e.target.closest('button[data-act]');
         if (!b || b.disabled) return;
         b.blur();
         const act = b.dataset.act, id = b.dataset.id, c = fr.list.find((x) => x.id === id);
-        if ((act === 'challenge' || act === 'accept') && liveMatch()) return setText('frMsg', liveMatchMsg());
+        if ((act === 'challenge' || act === 'accept' || act === 'live' || act === 'golive') && liveMatch()) return setText('frMsg', liveMatchMsg());
         if (act === 'challenge') return openChalForm(b.dataset.to);
+        if (act === 'live') return openChalForm(b.dataset.to, true);       // a live 1v1 (user request 2026-12-02)
+        if (act === 'golive') return liveAccept(id);
+        if (act === 'livewait') return liveWaitShow(id);
         if (act === 'visit') return visitTrophies(b.dataset.to);
         if (act === 'play') return playFriend(id);
         if (act === 'send') return submitPvp();
@@ -15871,11 +16162,12 @@
         openFriends(msg);
       }
       // ---- the challenge form: format, entry (no more than both of you have), a circuit you both have open, handicap strokes
-      function openChalForm(to) {
+      function openChalForm(to, live = false) {
         const p = fr.players.find((x) => x.name.toLowerCase() === to);
         if (!p) return;
+        if (live && pvpBusy()) return setText('frMsg', pvpBusy());
         const ok = [1, 2, 3, 4].filter((t) => t <= (career.tierMax || 1) && t <= (p.tierMax || 1));
-        fr.form = { to, name: p.name, p, format: 'match', stake: 20, tier: ok.includes(career.tier) ? career.tier : ok[ok.length - 1], hcp: 'auto', n: 0, who: to, tiers: ok };
+        fr.form = { to, name: p.name, p, live, format: 'match', stake: 20, tier: ok.includes(career.tier) ? career.tier : ok[ok.length - 1], hcp: 'auto', n: 0, who: to, tiers: ok };
         const ch = $('clubhouse');
         ch.classList.remove('friends'); ch.classList.add('chal');
         setText('ccErr', '');
@@ -15897,7 +16189,7 @@
         if (!fr.players.some((p) => p.name.toLowerCase() !== session.id)) return setText('frMsg', 'Nobody else has a profile yet: get a friend to make one first.');
         fr.form = { inv: true, picked: [], format: 'stroke', stake: 20, tier: career.tier || 1, hcp: 'auto', tiers: [1] };
         const ch = $('clubhouse');
-        ch.classList.remove('friends'); ch.classList.add('chal'); $('chChal').classList.add('inv');
+        ch.classList.remove('friends'); ch.classList.add('chal'); $('chChal').classList.add('inv'); $('chChal').classList.remove('live');
         setText('ccErr', '');
         renderChalForm();
       }
@@ -15928,9 +16220,10 @@
       }
       function renderChalForm() {
         if (fr.form && fr.form.inv) return renderInvForm();
-        $('chChal').classList.remove('inv'); setText('ccGo', 'Send the challenge (Enter)');
         const f = fr.form, sk = f.format === 'skins', per = sk ? HOLES.length : 1;
-        setText('ccTitle', `Challenge ${f.name}`);
+        $('chChal').classList.remove('inv'); $('chChal').classList.toggle('live', !!f.live);
+        setText('ccGo', f.live ? `⚡ Send the live challenge (Enter)` : 'Send the challenge (Enter)');
+        setText('ccTitle', f.live ? `⚡ Live 1v1 vs ${f.name}` : `📅 1v1 challenge vs ${f.name}`);
         for (const b of $('ccFmt').children) b.classList.toggle('on', b.dataset.fmt === f.format);
         setText('ccFmtNote', { match: 'Most holes won (net)', stroke: 'Lowest net total', skins: 'An entry per hole; a halved hole carries' }[f.format]);
         const cap = Math.floor(Math.min(career.cash, f.p.cash ?? 0) / per / 5) * 5, inp = $('ccStake');
@@ -15967,16 +16260,23 @@
         $('ccGo').disabled = true; setText('ccErr', 'Sending…');
         const hcp = f.hcp === 'agreed' ? { strokes: f.n, to: f.who } : f.hcp;
         let r;
-        try { r = await (f.inv ? chApi('invite', { to: f.picked, format: f.format, stake: f.stake, tier: f.tier, hcp }) : chApi('create', { to: f.to, format: f.format, stake: f.stake, tier: f.tier, hcp })); } catch { r = { status: 0, data: { error: 'Can\'t reach the server' } }; }
+        try { r = await (f.inv ? chApi('invite', { to: f.picked, format: f.format, stake: f.stake, tier: f.tier, hcp }) : chApi('create', { to: f.to, format: f.format, stake: f.stake, tier: f.tier, hcp, ...(f.live ? { live: true } : {}) })); } catch { r = { status: 0, data: { error: 'Can\'t reach the server' } }; }
         $('ccGo').disabled = false;
         if (r.status !== 200) return setText('ccErr', r.data.error || `Something went wrong (${r.status})`);
-        fr.form = null; $('chChal').classList.remove('inv');
+        fr.form = null; $('chChal').classList.remove('inv', 'live');
         await syncLoad();                                    // (the server took your entry: pick up the new cash)
+        if (f.live) {                                        // a live 1v1: wait here for the answer, then straight onto the 1st tee
+          const ch = r.data.challenge; fr.list = [ch, ...fr.list.filter((c) => c.id !== ch.id)];
+          openFriends(`Live challenge sent to ${f.name}. Your ${money(escrowOf(f.format, f.stake))} is held; it comes back if they don't answer in 5 minutes.`);
+          return liveWaitShow(ch.id);
+        }
         openFriends(f.inv ? `Invitations sent to ${f.picked.length} friend${f.picked.length > 1 ? 's' : ''}. Your ${money(escrowOf(f.format, f.stake))} is held until it settles. Start it once someone's in.`
           : `Challenge sent to ${f.name}. Your ${money(escrowOf(f.format, f.stake))} is held until it settles; you get it back if they decline.`);
       }
       // ---- playing it: the same course and conditions as the friend (the circuit's holes, each hole's fixed wind and
       // greens), the career's own stats and bag; no rival, no tee toss, no doubles
+      // a friend round already on the go that a live 1v1 would have to wait for ('' = none)
+      const pvpBusy = () => { const pc = career && career.pvpCard; return pc && pc.holes.length && !pc.live ? `Finish your round against ${pc.vsName} first` : ''; };
       function playFriend(id) {
         const ch = fr.list.find((c) => c.id === id), me = session.id;
         if (!ch || ch.status !== 'open' || ch.cards[me]) return;
@@ -15990,7 +16290,8 @@
             career.pvpCard = { id, inv: true, tier: ch.tier, format: ch.format, stake: ch.stake, vs: null, vsName: `${k} friend${k === 1 ? '' : 's'}`, host: ch.names[ch.host], deadline: ch.deadline, n, mine: n > 0, holes: [] };
           } else {
             const o = chOther(ch);
-            career.pvpCard = { id, tier: ch.tier, format: ch.format, stake: ch.stake, vs: o, vsName: ch.names[o], deadline: ch.deadline, n: ch.strokes.player ? ch.strokes.n : 0, mine: ch.strokes.player === me, holes: [] };
+            career.pvpCard = { id, tier: ch.tier, format: ch.format, stake: ch.stake, vs: o, vsName: ch.names[o], deadline: ch.deadline, n: ch.strokes.player ? ch.strokes.n : 0, mine: ch.strokes.player === me, holes: [],
+              ...(ch.live ? { live: true, toss: ch.toss, shots: [] } : {}) };     // (a live 1v1: who has the honour on the 1st; your shots as sent)
           }
           careerSave();
         }
@@ -16007,6 +16308,7 @@
         round.on = true; round.over = false; round.match = null; round.pvp = pc; round.lbDone = true; lbEntry.active = false;
         round.scores = pc.holes.map((h) => h && { strokes: h.strokes, putts: h.putts, par: h.par, pen: h.pen });
         document.body.classList.add('round', 'match'); hideScorecard();
+        if (pc.live) liveStart(pc);                          // a live 1v1: ready on the 1st tee, and the polling starts
         hp.holeIdx = Math.min(pc.holes.length, HOLES.length - 1); useCourse(TIERS[pc.tier] || null);
         buildHole(hp.holeIdx); enterHole(); resumeRoundTilt(pc); resumeHoleProgress(pc);
         $('btnRound').textContent = 'Leave the round';
@@ -16020,8 +16322,10 @@
         pc.holes[i] = { strokes: hp.strokes, putts: hp.putts, pen: hp.pen, par: HOLE.par };
         careerSave();
         sendPvpHoles(pc);                                    // each hole goes to the server as it's finished (audit 3.4)
-        if (!k) return '';
-        return pc.mine ? `You get ${k > 1 ? `${k} strokes` : 'a stroke'} here: net ${hp.strokes - k}` : `${pc.vsName} gets ${k > 1 ? `${k} strokes` : 'a stroke'} on this hole`;
+        // (a live 1v1: you saw your friend's score, so the card says it)
+        const th = pc.live && lv.theirs.find((s) => s.i === i && s.h), vs = th ? `${pc.vsName}: ${th.n}${th.n === hp.strokes ? ' · halved' : th.n > hp.strokes ? ' · your hole' : ` · ${pc.vsName}'s hole`}` : '';
+        if (!k) return vs;
+        return (vs ? `${vs}\n` : '') + (pc.mine ? `You get ${k > 1 ? `${k} strokes` : 'a stroke'} here: net ${hp.strokes - k}` : `${pc.vsName} gets ${k > 1 ? `${k} strokes` : 'a stroke'} on this hole`);
       }
       // Audit 3.4: the server takes a friend round hole by hole, in order, and a hole can't change once it's in; the card
       // at the end must be those holes. pc.sent = how many it has confirmed. Sending again what's already in is fine (the
@@ -16071,6 +16375,7 @@
       }
       function confirmLeavePvp() {
         const pc = round.pvp;
+        if (pc && pc.live && !round.over && !lv.over) return liveLeave();     // (a live 1v1: leaving is a forfeit)
         return !pc || round.over || confirm(`Leave now? You can resume the round ${pc.inv ? `in ${pc.host}'s invitational` : `against ${pc.vsName}`} from Friends until ${frDate(pc.deadline)} (the hole you're on starts again).`);
       }
       function pvpToClubhouse() {
@@ -16078,6 +16383,292 @@
         if (hp.on) leaveHole();
         openClubhouse();
         openFriends();
+      }
+
+      // =====================================================================================================
+      //  LIVE 1v1 (user request, 2026-12-02): both players at once, STRICT TURNS (user's choice), each seeing the other's
+      //  shots. It's a friend round (round.pvp: the card goes to the server hole by hole and settles as ever) with this on top:
+      //   - each of your strokes goes to the server as it ends (liveRecord: from, to, strokes so far, putt / chip / full /
+      //     a penalty move), and the other player's come back on a poll (livePoll) and play out on your course on the
+      //     career rival's orange ball (npcPlayStroke / updateNpc);
+      //   - turns are golf's: the honour on the tee (the server's toss on the 1st, then whoever won the last decided hole),
+      //     then whoever is farther from the hole (liveWho). Both games work it out from the same shots, rounded the same
+      //     way, so they agree. While it's the other's turn your swing waits (npc.starting) and your own view stays; while
+      //     one of their shots plays, the camera follows it (npcTurn);
+      //   - presence: each poll marks you seen. Gone LIVE.dropMs, the other can claim the match: a forfeit (user's choice),
+      //     or, if you never teed off, the entries come back. Leaving the round is a forfeit too.
+      //  Upstash (free-tier-budget): a poll is 4 commands, every LIVE.fast ms while you wait for the other player, every
+      //  LIVE.slow ms otherwise (presence only). The server caps live matches a day.
+      // =====================================================================================================
+      const LIVE = { fast: 3000, slow: 20000, dropMs: 180000, answerMs: 300000 };
+      const lv = { id: null, timer: 0, nextAt: 0, theirs: [], ready: { me: false, them: false }, seen: 0, now: 0, startedAt: 0, wait: null, cb: null,
+        sending: false, again: false, my: { i: -1, n: 0, pos: null, holed: false }, polling: false, over: false, instant: false, turnShown: '',
+        boxId: null, boxMode: null, boxTimer: 0, dismissed: [] };
+      const liveOn = () => !!(round.on && round.pvp && round.pvp.live);
+      const rivalOn = () => !!round.match || liveOn();
+      const rivalName = () => (round.match ? npcById(round.match.npc).nick : round.pvp ? round.pvp.vsName : '');
+      const liveLeftText = (c) => { const s = Math.max(0, Math.ceil((c.created + LIVE.answerMs - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+      const r2 = (v) => Math.round(v * 100) / 100;          // (= the server's rounding of a shot: both games decide turns on the same numbers)
+      function liveStart(pc) {
+        liveStop();
+        pc.shots = pc.shots || [];
+        Object.assign(lv, { id: pc.id, theirs: [], ready: { me: false, them: false }, seen: 0, now: 0, startedAt: Date.now(), wait: null, cb: null, over: false,
+          my: { i: -1, n: 0, pos: null, holed: false }, polling: true, instant: pc.holes.length > 0 || pc.shots.length > 0, turnShown: '' });     // (instant: a rejoin)
+        chApi('lready', { id: pc.id }).then((r) => { if (r.status === 200) liveTake(r.data); else if (r.status === 409) liveOver(r.data.status, r.data.line); }).catch(() => { /* the poll tries again */ });
+        liveSchedule(LIVE.fast);
+      }
+      function liveStop() {
+        clearTimeout(lv.timer); lv.polling = false; lv.wait = null; lv.cb = null;
+        if (npc.starting && !round.match) npc.starting = false;
+        $('liveBar').classList.remove('on');
+      }
+      function liveSchedule(ms) {
+        if (!lv.polling) return;
+        const at = Date.now() + ms;
+        if (lv.nextAt > Date.now() && lv.nextAt <= at) return;    // (one sooner is already due)
+        clearTimeout(lv.timer); lv.nextAt = at; lv.timer = setTimeout(livePoll, ms);
+      }
+      async function livePoll() {
+        lv.nextAt = 0;
+        if (!lv.polling || !lv.id) return;
+        let r = null;
+        try { r = await chApi('lpoll', { id: lv.id, have: lv.theirs.length }); } catch { /* offline: the next one */ }
+        if (!lv.polling) return;
+        if (r && r.status === 200) liveTake(r.data);
+        else if (r && r.status === 404) return liveOver('closed', 'That live match is gone');
+        liveSchedule(lv.wait || (round.over && round.pvp && round.pvp.live) ? LIVE.fast : LIVE.slow);
+      }
+      // what a poll (or lready) says: the other's new shots, who's ready, when they were last seen, whether it's over
+      function liveTake(d) {
+        if (!d || !lv.polling) return;
+        if (d.status && d.status !== 'open') return liveOver(d.status, d.line);
+        if (Array.isArray(d.shots) && d.total - d.shots.length === lv.theirs.length) lv.theirs.push(...d.shots);
+        if (d.ready) lv.ready = d.ready;
+        if (d.seen !== undefined) { lv.seen = d.seen; lv.now = d.now; }
+        const pc = round.pvp;
+        if (pc && pc.live && d.mine !== undefined && d.mine < pc.shots.length) liveSend();     // (a write that was lost: again)
+        liveFeed();
+        if (lv.instant) { lv.instant = false; livePlaceAll(); }   // (a rejoin, the first poll: where their ball is now, not a replay)
+        liveTakeTurns();
+        liveBar();
+      }
+      // the other's shots on this hole, onto the orange ball's plan (their first from a spot beside yours on the tee)
+      function liveFeed() {
+        if (!liveOn() || !npc.plan || !npc.teeSpot) return;
+        const mine = lv.theirs.filter((s) => s.i === hp.holeIdx);
+        while (npc.plan.length < mine.length) {
+          const s = mine[npc.plan.length], k = npc.plan.length;
+          npc.plan.push({ from: k === 0 ? { ...npc.teeSpot } : { x: s.f[0], z: s.f[1] }, to: { x: s.t[0], z: s.t[1] }, type: s.ty, holed: s.h, tee: k === 0, n: s.n });
+        }
+      }
+      function livePlaceAll() {
+        if (!npc.plan || npc.busy) return;
+        const last = npc.plan[npc.plan.length - 1];
+        npc.k = npc.plan.length; npc.trail = npc.plan.map((st) => ({ a: st.from, b: st.to }));
+        if (last) { npc.pos = { ...last.to }; npc.cur = { ...last.to }; npc.holed = npc.done = !!last.holed; }
+      }
+      // a new hole: the orange ball on the tee beside yours, and your own place in the shots you've sent (a rejoin)
+      function liveHoleStart() {
+        const t0 = pathPoint(0), t1 = pathPoint(4), tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
+        const tee = { x: -(t1.z - t0.z) / tl * 2.4, z: (t1.x - t0.x) / tl * 2.4 };
+        Object.assign(npc, { plan: [], k: 0, pos: { ...tee }, cur: { ...tee }, teeSpot: tee, done: false, holed: false, anim: null, busy: false, fast: false, trail: [], wait: null, starting: false });
+        npcTrailGeo.setDrawRange(0, 0); npcTurn = false;
+        const sent = (round.pvp.shots || []).filter((s) => s.i === hp.holeIdx), last = sent[sent.length - 1];
+        lv.my = { i: hp.holeIdx, n: last ? last.n : 0, pos: last ? { x: last.t[0], z: last.t[1] } : { x: 0, z: 0 }, holed: !!(last && last.h) };
+        liveFeed();
+        setTimeout(() => liveTakeTurns(), 0);
+      }
+      // the honour: whoever won the last hole someone won, else the server's toss
+      function liveHonour() {
+        const pc = round.pvp;
+        for (let i = hp.holeIdx - 1; i >= 0; i--) {
+          const m = pc.holes[i] && pc.holes[i].strokes, t = lv.theirs.find((s) => s.i === i && s.h);
+          if (m && t && m !== t.n) return m < t.n ? 'me' : 'them';
+        }
+        return pc.toss === session.id ? 'me' : 'them';
+      }
+      // whose turn: 'me', 'them', or null (both holed). Their shots must all have been played out first (liveTakeTurns).
+      function liveWho() {
+        const myDone = hp.done || lv.my.holed, theirDone = npc.holed;
+        if (myDone && theirDone) return null;
+        if (myDone) return 'them';
+        if (theirDone) return 'me';
+        const myNone = lv.my.n === 0 && !hp.strokes, theirNone = !npc.plan.length;
+        if (myNone && theirNone) return liveHonour();
+        if (myNone) return 'me';                              // they've teed off: yours next
+        if (theirNone) return 'them';
+        const pin = hole.pin, dm = Math.hypot(pin.x - r2(hp.ball.x), pin.z - r2(hp.ball.z)), dt = Math.hypot(pin.x - npc.pos.x, pin.z - npc.pos.z);
+        if (Math.abs(dm - dt) < 0.01) return session.id < round.pvp.vs ? 'me' : 'them';     // (dead level: the same answer in both games)
+        return dm > dt ? 'me' : 'them';
+      }
+      // play out whatever of theirs has come in, then: your turn (input on), theirs (wait), or the hole is over (cb)
+      function liveTakeTurns(cb = null) {
+        if (cb) lv.cb = cb;
+        if (!liveOn() || !hp.on || !npc.plan || npc.busy) return;
+        if (!lv.ready.me || !lv.ready.them) return liveWait('ready');
+        liveFeed();
+        if (npc.k < npc.plan.length) {                       // one of their shots to watch
+          lv.wait = null; npc.starting = false; npcTurn = true;
+          npcPlayStroke(() => liveTakeTurns());
+          return liveBar();
+        }
+        const who = liveWho();
+        if (who === 'them') return liveWait('shot');
+        if (npcTurn && !onGreenView()) updateTreeClearance(hp.ball.x, hp.ball.z, state.aim);     // back to your trees
+        npcTurn = false; npc.starting = false; npc.fast = false; lv.wait = null;
+        liveBar();
+        if (who === null) { const f = lv.cb; lv.cb = null; if (f) f(); return; }
+        const key = `${hp.holeIdx}:${hp.strokes}`;
+        if (lv.turnShown !== key && (hp.strokes || npc.plan.length)) { lv.turnShown = key; toast(`Your turn · ${fmtToPin(pinDist())} to the pin`, 1400); }
+      }
+      function liveWait(what) {
+        lv.wait = what; npcTurn = false; npc.starting = true;  // (your swing waits; your own view stays)
+        liveBar(); liveSchedule(LIVE.fast);
+      }
+      // one of your strokes has ended (setupNextShot) or you've holed out (finishHole): send it
+      function liveRecord(holed = false) {
+        if (!liveOn() || !hole) return;
+        const pc = round.pvp, my = lv.my;
+        if (my.i !== hp.holeIdx || my.holed || (!holed && hp.strokes <= my.n)) return;
+        const from = my.pos, to = holed ? { x: hole.pin.x, z: hole.pin.z } : { x: hp.ball.x, z: hp.ball.z };
+        const last = hp.history[hp.history.length - 1], moved = Math.hypot(to.x - from.x, to.z - from.z);
+        const ty = (last && last.drop) || (!holed && moved < 0.5) ? 'pen'          // a drop, or stroke and distance
+          : (last && last.putt) || surfaceAt(from.x, from.z) === 'green' ? 'putt' : Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z) <= CHIP.maxYd * YD ? 'chip' : 'full';
+        pc.shots.push({ i: hp.holeIdx, n: hp.strokes, f: [r2(from.x), r2(from.z)], t: [r2(to.x), r2(to.z)], ty, h: !!holed });
+        Object.assign(my, { n: hp.strokes, pos: { x: r2(to.x), z: r2(to.z) }, holed: !!holed });
+        careerSave(true);
+        liveSend();
+      }
+      // your shots so far to the server (the whole list: sending it again is harmless); retried until it's in
+      async function liveSend() {
+        const pc = round.pvp && round.pvp.live ? round.pvp : null;
+        if (!pc) return;
+        if (lv.sending) { lv.again = true; return; }
+        lv.sending = true;
+        let ok = false;
+        try {
+          const r = await chApi('lshot', { id: pc.id, shots: pc.shots });
+          ok = r.status === 200;
+          if (r.status === 409) liveOver(r.data.status, r.data.line);
+        } catch { /* offline */ }
+        lv.sending = false;
+        if (lv.again) { lv.again = false; liveSend(); }
+        else if (!ok && lv.polling) setTimeout(liveSend, 3000);
+      }
+      // the bar over the course: whose turn it is; and when the other has been gone too long, the claim
+      function liveBar() {
+        const on = liveOn() && hp.on, el = $('liveBar');
+        el.classList.toggle('on', on);
+        if (!on) return;
+        const nm = escH(rivalName()), their = npc.plan ? npc.plan.length && npc.plan[npc.plan.length - 1].n : 0;
+        const txt = lv.wait === 'ready' ? `⚡ Waiting for ${nm} to reach the 1st tee`
+          : round.over ? `⚡ Waiting for ${nm}'s card`
+          : npcTurn ? `⚡ ${nm} is playing`
+          : lv.wait === 'shot' ? `⚡ ${nm} to play${their ? ` · ${their} on this hole so far` : ''}`
+          : hp.done ? `⚡ You're in · ${nm} to finish the hole` : `<span class="me">⚡ Your turn</span> · hole ${hp.holeIdx + 1}`;
+        $('lvTxt').innerHTML = txt;
+        const gone = (lv.seen ? lv.now - lv.seen : Date.now() - lv.startedAt) > LIVE.dropMs;
+        $('lvClaim').style.display = gone ? '' : 'none';
+        if (gone) setText('lvClaim', lv.ready.them ? `${rivalName()} has gone · claim the match` : `${rivalName()} never showed · call it off`);
+      }
+      async function liveClaim() {
+        if (!lv.id) return;
+        let r;
+        try { r = await chApi('lclaim', { id: lv.id }); } catch { r = { status: 0, data: { error: 'Can\'t reach the server' } }; }
+        if (r.status !== 200) return toast(r.data.error || `Couldn't claim it (${r.status})`, 2600);
+        const ch = r.data.challenge;
+        liveOver(ch.status, ch.result && ch.result.line);
+      }
+      // the match is over (settled, a forfeit, a claim, or it closed): mid-round, back to Friends with the result; at the
+      // end of the round, the shared card (submitPvp shows it for whoever's card settled it)
+      function liveOver(status, line) {
+        if (lv.over) return;
+        lv.over = true;
+        const id = lv.id;
+        liveStop();
+        if (status === 'done' && round.on && round.over) {
+          loadFriends(true).then(() => { const c = fr.list.find((x) => x.id === id); if (c && c.status === 'done' && $('scorecard').classList.contains('on')) showSharedCard(c, headlineFor(c)); });
+          return;
+        }
+        if (career && career.pvpCard && career.pvpCard.id === id) { career.pvpCard = null; careerSave(); }
+        toast(`⚡ ${line || 'The live match is over'}`, 5000);
+        if (round.on && round.pvp && round.pvp.id === id) { endRound(); if (hp.on) leaveHole(); openClubhouse(); openFriends(line || ''); }
+        syncLoad();
+      }
+      // leaving a live match part-way: a forfeit (user's choice: a dropout forfeits)
+      function liveLeave() {
+        const pc = round.pvp;
+        if (!confirm(`Leave the live match? That's a forfeit: ${pc.vsName} wins the prize.`)) return false;
+        lv.over = true; liveStop();
+        chApi('forfeit', { id: pc.id }).then(() => syncLoad()).catch(() => { /* the claim does it */ });
+        career.pvpCard = null; careerSave();
+        return true;
+      }
+
+      // ---- the invitation (to you) and yours waiting for an answer: a box over whatever you're doing
+      function liveBoxShow(title, body, btns) { setText('lbxTitle', title); $('lbxBody').innerHTML = body; $('lbxBtns').innerHTML = btns; $('liveBox').classList.add('on'); }
+      function liveBoxHide() { $('liveBox').classList.remove('on'); clearInterval(lv.boxTimer); lv.boxId = null; lv.boxMode = null; }
+      const liveTerms = (c) => `${FR_FMT[c.format]} · ${money(c.stake)}${c.format === 'skins' ? ' a skin' : ''} · ${TIERS[c.tier].course}`;
+      // yours, sent: the countdown, and on to the 1st tee the moment they accept
+      function liveWaitShow(id) {
+        const c = fr.list.find((x) => x.id === id);
+        if (!c) return;
+        lv.boxId = id; lv.boxMode = 'wait';
+        const draw = () => liveBoxShow(`⚡ Live 1v1 vs ${c.names[c.to]}`, `<p>Waiting for ${escH(c.names[c.to])} to accept · <b>${liveLeftText(c)}</b> left</p>`
+          + `<p>${liveTerms(c)}. Your entry comes back if they don't answer.</p>`, '<button data-lb="cancel" class="no">Call it off</button>');
+        draw();
+        clearInterval(lv.boxTimer);
+        let n = 0;
+        lv.boxTimer = setInterval(async () => {
+          if (lv.boxId !== id) return;
+          draw();
+          if (++n % 3) return;                                // (the countdown each second; the server every 3)
+          if (Date.now() > c.created + LIVE.answerMs) { liveBoxHide(); await loadFriends(true); syncLoad(); return openFriends('Not answered in time: your entry is back.'); }
+          let r;
+          try { r = await chApi('lpoll', { id, have: 0 }); } catch { return; }
+          if (lv.boxId !== id || r.status !== 200) return;
+          if (r.data.status === 'open') { liveBoxHide(); await loadFriends(true); playFriend(id); }
+          else if (r.data.status !== 'pending') { liveBoxHide(); await loadFriends(true); syncLoad(); openFriends(r.data.line || 'It\'s off'); }
+        }, 1000);
+      }
+      // to you: the ping (every minute) says there's one; the details come from the list
+      async function liveInvited(cid) {
+        if (!cid || lv.boxId === cid || lv.dismissed.includes(cid) || liveOn() || !career) return;
+        await loadFriends(true);
+        const c = fr.list.find((x) => x.id === cid);
+        if (!c || c.status !== 'pending' || c.to !== session.id || lv.boxId) return;
+        lv.boxId = cid; lv.boxMode = 'invite';
+        const draw = () => {
+          const busy = round.on ? 'Finish or leave the round you\'re in to accept.' : liveMatch() ? liveMatchMsg() : pvpBusy();
+          liveBoxShow(`⚡ ${c.names[c.from]} wants to play you live`, `<p>${liveTerms(c)}, now: you take turns and watch each other's shots.</p>`
+            + `<p>Accepting holds ${money(escrowOf(c.format, c.stake))} until it settles · <b>${liveLeftText(c)}</b> left to answer.${busy ? `<br><b>${escH(busy)}</b>` : ''}</p>`,
+            `<button data-lb="accept" ${busy ? 'disabled' : ''}>⚡ Play now</button><button data-lb="decline" class="no">Decline</button><button data-lb="later" class="no">Not now</button>`);
+        };
+        draw();
+        clearInterval(lv.boxTimer);
+        lv.boxTimer = setInterval(() => { if (lv.boxId !== cid) return; if (Date.now() > c.created + LIVE.answerMs) return liveBoxHide(); draw(); }, 1000);
+      }
+      async function liveAccept(id) {
+        if (liveMatch()) return setText('frMsg', liveMatchMsg());
+        if (pvpBusy()) return setText('frMsg', pvpBusy());
+        let r;
+        try { r = await chApi('accept', { id }); } catch { r = { status: 0, data: { error: 'Can\'t reach the server' } }; }
+        liveBoxHide();
+        if (r.status !== 200) { toast(r.data.error || `Couldn't accept (${r.status})`, 3000); return loadFriends(true); }
+        await syncLoad(); await loadFriends(true);
+        playFriend(id);
+      }
+      async function liveBoxClick(e) {
+        const b = e.target.closest('button[data-lb]');
+        if (!b || b.disabled) return;
+        b.blur();
+        const id = lv.boxId, act = b.dataset.lb;
+        if (act === 'accept') return liveAccept(id);
+        if (act === 'later') { lv.dismissed.push(id); return liveBoxHide(); }
+        b.disabled = true;
+        try { await chApi(act, { id }); } catch { /* the list closes it in the end */ }
+        liveBoxHide(); await loadFriends(true); syncLoad();
+        if (clubOpen) openFriends(act === 'cancel' ? 'Live challenge called off: your entry is back.' : 'Declined.');
       }
 
       // ---- RESULTS (MULTIPLAYER_PLAN.md, M4): the shared final scorecard (both cards, the strokes, the nets, the match or
@@ -16564,6 +17155,7 @@
           const r = await profileApi('ping');
           if (r.status === 401) return signInExpired();
           if (r.status === 200 && career && r.data.ver > sync.ver && !sync.busy && !round.on) syncLoad();
+          if (r.status === 200 && r.data.liveInvite) liveInvited(r.data.liveInvite);      // a friend wants to play you live, now
         } catch { /* offline: the next one */ }
       }, 60000);
       /*</tour>*/
@@ -18743,17 +19335,19 @@
         npcPlayStroke(() => npcTakeTurns(finish, cb));
       }
       function npcPlayStroke(next) {
-        const st = npc.plan[npc.k], nn = npcById(round.match.npc), d = Math.hypot(st.to.x - st.from.x, st.to.z - st.from.z);
+        const st = npc.plan[npc.k], nick = rivalName(), live = liveOn(), d = Math.hypot(st.to.x - st.from.x, st.to.z - st.from.z);
         const yd = Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / YD);
         npc.busy = true;
         if (st.type === 'pen') {                               // out of bounds: the penalty stroke, and back to the tee (audit 4.7)
-          toast(`${nn.nick}: out of bounds · +1 penalty\nHe re-tees, playing ${npc.k + 2}`, 2000);
+          // (a live 1v1: a drop or stroke and distance, the ball moved; st.n = their strokes so far, penalties in)
+          toast(live ? `${nick}: a penalty stroke\nPlaying ${st.n + 1}` : `${nick}: out of bounds · +1 penalty\nHe re-tees, playing ${npc.k + 2}`, 2000);
           npc.anim = { st, t: 0, dur: 0.01, land: 0, apex: 0, delay: npc.fast ? 0 : 1.2, next };
           return;
         }
         if (!onGreenView()) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.to.x - st.from.x, -(st.to.z - st.from.z)) * R2D);   // keep the trees out of the camera's way
-        if (st.type === 'putt') toast(`${nn.nick} putts from ${Math.max(1, Math.round(d / FT))} ft`, 1600);
-        else toast(`${nn.nick} · ${st.type === 'chip' ? 'chips with a wedge' : npcClubFor(Math.round(d / YD), st.tee, HOLE.par)} · ${yd} yds to the pin`, 1600);
+        if (st.type === 'putt') toast(`${nick} putts from ${Math.max(1, Math.round(d / FT))} ft`, 1600);
+        else if (live) toast(`${nick} · ${st.type === 'chip' ? 'chips' : 'plays'} from ${yd} yds to the pin`, 1600);
+        else toast(`${nick} · ${st.type === 'chip' ? 'chips with a wedge' : npcClubFor(Math.round(d / YD), st.tee, HOLE.par)} · ${yd} yds to the pin`, 1600);
         const dur = npc.fast ? 0.25 : st.type === 'putt' ? 1.2 + d * 0.12 : st.type === 'chip' ? 1.6 + d * 0.02 : 1.8 + d / 85;
         const land = st.type === 'putt' ? 0 : st.type === 'chip' ? 0.5 : 0.88, apex = st.type === 'putt' ? 0 : st.type === 'chip' ? clamp(d * 0.18, 1.5, 7) : clamp(d * 0.11, 8, 34);
         npc.anim = { st, t: 0, dur, land, apex, delay: npc.fast ? 0 : 0.7, next };
@@ -18762,9 +19356,10 @@
       const npcV = new THREE.Vector3(), npcV2 = new THREE.Vector3(), npcDir = new THREE.Vector3();
       // each frame: move his ball, draw the trail, end the stroke
       function updateNpc(dt) {
-        const show = !!round.match && hp.on && !!npc.plan && !npc.holed;
-        npcBall.visible = show; npcTrail.visible = !!round.match && hp.on && npcTurn;
-        if (!round.match || !npc.plan) return;
+        // (the rival of a career match, or the friend in a live 1v1: rivalOn)
+        const show = rivalOn() && hp.on && !!npc.plan && !npc.holed;
+        npcBall.visible = show; npcTrail.visible = rivalOn() && hp.on && npcTurn;
+        if (!rivalOn() || !npc.plan) return;
         const a = npc.anim;
         let hx = npc.pos.x, hz = npc.pos.z, y = 0;
         if (a) {
@@ -18780,12 +19375,12 @@
             npc.anim = null; npc.pos = { ...st.to }; npc.k++; npc.trail.push({ a: st.from, b: st.to });
             if (st.holed) { npc.done = true; npc.holed = true; }
             saveHoleProgress();                                // (his progress on the hole too: audit 1.4)
-            const nn = npcById(round.match.npc);
-            if (st.holed) { npc.done = true; npc.holed = true; toast(`${nn.nick} holes out: ${npc.k} on the hole`, 1800); }
+            const nick = rivalName();
+            if (st.holed) { npc.done = true; npc.holed = true; toast(`${nick} holes out: ${st.n || npc.k} on the hole`, 1800); }
             else if (st.type === 'pen') { /* (its toast was shown as it began) */ }
-            else if (st.ob) toast(`${nn.nick}: out of bounds!`, 1500);
-            else if (st.type !== 'putt') toast(`${nn.nick}: ${SURF[surfaceAt(st.to.x, st.to.z)].name.toLowerCase()} · ${Math.round(npcDist() / YD)} yds left`, 1500);
-            else toast(`${nn.nick} leaves it ${Math.max(1, Math.round(npcDist() / FT))} ft away`, 1500);
+            else if (st.ob) toast(`${nick}: out of bounds!`, 1500);
+            else if (st.type !== 'putt') toast(`${nick}: ${(SURF[surfaceAt(st.to.x, st.to.z)] || SURF.heavy).name.toLowerCase()} · ${Math.round(npcDist() / YD)} yds left`, 1500);
+            else toast(`${nick} leaves it ${Math.max(1, Math.round(npcDist() / FT))} ft away`, 1500);
             npc.busy = false;
             a.next();
             return;
@@ -20155,7 +20750,8 @@
         if (dropOpen) return dropKey(e);                 // and the drop card (1-3, Esc)
         if (tipsOn) return tipsKey(e);                   // and the tips window: → / Enter next, ← back, Esc / I close
         /*<tour>*/if (tossOpen) return tossKey(e);                 // the tee toss (Enter once it has landed)
-        if ((npcTurn || npc.starting) && !['KeyK', 'KeyI', 'KeyL'].includes(e.code)) {          // the rival is playing (or about to tee off): Space / Enter hurry him up
+        // (a live 1v1, waiting for your friend: H leaves too, which is a forfeit: confirmLeavePvp asks)
+        if ((npcTurn || npc.starting) && !['KeyK', 'KeyI', 'KeyL'].includes(e.code) && !(liveOn() && e.code === 'KeyH')) {          // the rival is playing (or about to tee off): Space / Enter hurry him up
           if (['Space', 'Enter', 'NumpadEnter', 'KeyR'].includes(e.code)) { e.preventDefault(); npcHurry(); }
           return;
         }
@@ -20505,7 +21101,17 @@
         $('ccWho').addEventListener('change', (e) => { fr.form.who = e.target.value; e.target.blur(); renderChalForm(); });
         $('ccGo').addEventListener('click', (e) => { e.currentTarget.blur(); sendChallenge(); });
         $('ccBack').addEventListener('click', (e) => { e.currentTarget.blur(); openFriends(); });
-        $('frInvBtn').addEventListener('click', (e) => { e.currentTarget.blur(); openInvForm(); });     // a friends invitational
+        // the three ways to play (user request 2026-12-02): an invitational opens its form; live and 1v1 need a friend, so
+        // they point at the friends below (and, for live, the ones online)
+        $('frModes').addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-mode]'); if (!b) return;
+          b.blur();
+          if (b.dataset.mode === 'inv') return openInvForm();
+          fr.pick = fr.pick === b.dataset.mode ? null : b.dataset.mode; renderFriends();
+          const h = $('frList').querySelector('.fr-pickhint'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+        $('liveBox').addEventListener('click', liveBoxClick);          // a live invitation, or yours waiting
+        $('lvClaim').addEventListener('click', (e) => { e.currentTarget.blur(); liveClaim(); });
         $('chCoach').addEventListener('click', coachClick);
         $('cdList').addEventListener('click', caddieClick);
         $('trList').addEventListener('click', trophyClick);
@@ -20844,7 +21450,8 @@
 
         // hint line
         let hint;
-        /*<tour>*/if (npcTurn) hint = `<b>${npcById(round.match.npc).nick}</b> is playing · <kbd>Space</kbd> or click to hurry him up`;
+        /*<tour>*/if (npcTurn) hint = liveOn() ? `<b>${escH(rivalName())}</b> is playing · <kbd>Space</kbd> or click to speed up the replay` : `<b>${npcById(round.match.npc).nick}</b> is playing · <kbd>Space</kbd> or click to hurry him up`;
+        else if (liveOn() && npc.starting) hint = `Waiting for <b>${escH(rivalName())}</b> · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave (a forfeit)`;
         else /*</tour>*/if (hp.on && hp.done) hint = doneHint();
         else if (chip && state.view === 'overhead') hint = `<kbd>Click</kbd> / drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> place the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>Wheel</kbd> zoom (${state.puttZoom === 'green' ? 'full green' : 'chip'}) · <kbd>V</kbd> green read · <kbd>Space</kbd> step in`;
         else if (chip && state.view === 'scout') hint = `<kbd>V</kbd> overhead · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>Space</kbd> step in${hp.on ? '' : ' · <kbd>N</kbd> new chip · <kbd>Shift+N</kbd> new green · <kbd>C</kbd> range'}`;
@@ -20860,8 +21467,8 @@
         }
         else if (peek) hint = 'Looking down the line — swing is locked · <kbd>A</kbd><kbd>D</kbd> adjust aim · Orange = feet, white = target line';
         else hint = 'Hold <kbd>Left-Click</kbd>: pull the ring left, swing it back <b>through the ball</b> · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>W</kbd> lower / <kbd>S</kbd> higher · <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>X</kbd> back to the shot type · <kbd>Shift</kbd> peek · <kbd>P</kbd> practice · <kbd>Space</kbd> back';
-        if (hp.on && !hp.done && !isPutt() && hint && state.view !== 'flight' && !swing.active/*<tour>*/ && !npcTurn/*</tour>*/) hint += ' · <kbd>U</kbd> take a drop';
-        if (round.on && hint && !hp.done/*<tour>*/ && !npcTurn/*</tour>*/) hint += ' · <kbd>K</kbd> scorecard';
+        if (hp.on && !hp.done && !isPutt() && hint && state.view !== 'flight' && !swing.active/*<tour>*/ && !npcTurn && !npc.starting/*</tour>*/) hint += ' · <kbd>U</kbd> take a drop';
+        if (round.on && hint && !hp.done/*<tour>*/ && !npcTurn && !npc.starting/*</tour>*/) hint += ' · <kbd>K</kbd> scorecard';
         if (txtCache.get('hint') !== hint) { txtCache.set('hint', hint); $('hint').innerHTML = hint; }
 
         // ---- telemetry card
@@ -21020,7 +21627,8 @@
         $('tbSetup').style.color = '';
 
         let hint;
-        /*<tour>*/if (npcTurn) hint = `<b>${npcById(round.match.npc).nick}</b> is playing · <kbd>Space</kbd> or click to hurry him up`;
+        /*<tour>*/if (npcTurn) hint = liveOn() ? `<b>${escH(rivalName())}</b> is playing · <kbd>Space</kbd> or click to speed up the replay` : `<b>${npcById(round.match.npc).nick}</b> is playing · <kbd>Space</kbd> or click to hurry him up`;
+        else if (liveOn() && npc.starting) hint = `Waiting for <b>${escH(rivalName())}</b> · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave (a forfeit)`;
         else /*</tour>*/if (hp.on && hp.done) hint = doneHint();
         else if (state.view === 'overhead') hint = `<kbd>Click</kbd> / drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> place target marker · <kbd>C</kbd> reset to cup · <kbd>Wheel</kbd> zoom (${state.puttZoom === 'green' ? 'full green' : 'putt'}) · <kbd>V</kbd> green read · <kbd>Space</kbd> step in`;
         else if (state.view === 'scout' && hp.on) hint = '<kbd>V</kbd> overhead view · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move marker · <kbd>C</kbd> cup · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> scale · <kbd>[</kbd><kbd>]</kbd> putter · <kbd>Space</kbd> step in';
@@ -21029,8 +21637,8 @@
         else if (swing.active) hint = swing.phase === 'ready' || swing.phase === 'back' ? 'Draw the putter <b>back</b> slowly into the marker band…' : 'Stroke it <b>through the gate</b>, about twice as fast as you took it back';
         else if (peek) hint = 'Looking down your start line — the stroke is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> adjust marker · <kbd>C</kbd> cup';
         else hint = 'Hold <kbd>Left-Click</kbd>: pull back slowly to set the pace, then stroke through the ball about twice as fast · <kbd>Shift</kbd> peek · <kbd>V</kbd> overhead · <kbd>P</kbd> practice · <kbd>Space</kbd> back';
-        if (hp.on && !hp.done && !isPutt() && hint && state.view !== 'flight' && !swing.active/*<tour>*/ && !npcTurn/*</tour>*/) hint += ' · <kbd>U</kbd> take a drop';
-        if (round.on && hint && !hp.done/*<tour>*/ && !npcTurn/*</tour>*/) hint += ' · <kbd>K</kbd> scorecard';
+        if (hp.on && !hp.done && !isPutt() && hint && state.view !== 'flight' && !swing.active/*<tour>*/ && !npcTurn && !npc.starting/*</tour>*/) hint += ' · <kbd>U</kbd> take a drop';
+        if (round.on && hint && !hp.done/*<tour>*/ && !npcTurn && !npc.starting/*</tour>*/) hint += ' · <kbd>K</kbd> scorecard';
         if (txtCache.get('hint') !== hint) { txtCache.set('hint', hint); $('hint').innerHTML = hint; }
 
         // ---- telemetry card
@@ -21477,7 +22085,7 @@
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP,/*</tour>*/
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)

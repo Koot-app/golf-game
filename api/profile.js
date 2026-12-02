@@ -290,8 +290,9 @@ module.exports = async (req, res) => {
       return send(200, { ok: true });
     }
     if (action === 'ping') {                                 // still here (the seen time above); the career's version
-      const [v] = await redis([['HGET', `golf:career:${id}`, 'ver']]);
-      return send(200, { ver: +v || 0 });
+      // (and a live 1v1 waiting for an answer from you, api/challenge.js: the game shows the invitation)
+      const [v, inv] = await redis([['HGET', `golf:career:${id}`, 'ver'], ['GET', `golf:liveinv:${id}`]]);
+      return send(200, { ver: +v || 0, liveInvite: inv || null });
     }
     // ---- ADMIN ONLY: the server checks the session's profile is an admin (api/_admins.js), whatever the page shows
     if (action === 'members' || action === 'gift') {
@@ -437,8 +438,10 @@ module.exports = async (req, res) => {
     if (action === 'players') {
       const [ids] = await redis([['SMEMBERS', 'golf:players']]);
       const list = (ids || []).slice(0, 200);
-      const players = (await summaries(list)).filter((s) => s && NAME_RE.test(String(s.name)))     // (audit 3.3: the summaries)
-        .map((s) => ({ name: s.name, tierMax: s.tierMax, cash: s.cash, rep: s.rep, handicap: s.handicap, rounds: s.rounds, trophies: s.trophies }));
+      // (online: for a live 1v1, the friend must be here now. One GET a player: the same "seen" the admin page reads)
+      const [sums, seen] = await Promise.all([summaries(list), list.length ? redis(list.map((p) => ['GET', `golf:seen:${p}`])) : []]), now = Date.now();
+      const players = sums.map((s, i) => (s ? { ...s, online: +seen[i] > now - ONLINE_MS } : s)).filter((s) => s && NAME_RE.test(String(s.name)))     // (audit 3.3: the summaries)
+        .map((s) => ({ name: s.name, tierMax: s.tierMax, cash: s.cash, rep: s.rep, handicap: s.handicap, rounds: s.rounds, trophies: s.trophies, online: s.online }));
       return send(200, { players });
     }
     if (action === 'password') {                             // change your password (audit 3.7)

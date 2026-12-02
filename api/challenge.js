@@ -46,6 +46,47 @@ const DAYS = 7 * 24 * 3600 * 1000;               // to play it, once accepted (a
 const KEEP = 60 * 24 * 3600 * 1000;              // finished challenges drop off the list after this
 const MAX_ACTIVE = 12;                           // pending + open challenges a player can be in
 const MAX_STAKE = 100000;
+// LIVE 1v1 (user request, 2026-12-02): a challenge with `live: true` is played by both players at the same time, strict
+// turns, each seeing the other's shots. It's a challenge in every other way (entries held, hole by hole, the card, the
+// settling); the live part is a small hash beside it, golf:live:<cid>, that each player reads and writes their own
+// fields of without the challenge's lock: status, from, to, toss (who has the honour on the 1st), line; and per player
+// ready:<id> (teed up), seen:<id> (the last poll: presence), shots:<id> (their shots so far, JSON).
+//     create { ..., live: true }   the friend must be online now (golf:seen); golf:liveinv:<to> tells their game (ping)
+//     accept / decline / cancel    as a challenge; an invite not accepted in LIVE_ANSWER_MS is closed, the entry back
+//     lpoll  { id, have }          -> the hash, the other's shots from `have` on, and marks you seen (4 commands a poll)
+//     lshot  { id, shots }         your shots so far · lready { id } you're on the 1st tee
+//     lclaim { id }                the other hasn't been seen for LIVE_DROP_MS: they forfeit (user: a dropout forfeits),
+//                                  or, if they never teed off, both entries come back
+// Upstash's free tier counts every command (free-tier-budget): LIVE_PER_DAY caps the live matches started a day.
+const LIVE_ANSWER_MS = 5 * 60 * 1000;
+const LIVE_DROP_MS = +process.env.GOLF_LIVE_DROP_MS || 3 * 60 * 1000;
+const LIVE_PER_DAY = +process.env.GOLF_LIVE_PER_DAY || 8;
+const ONLINE_MS = 150000;                        // = api/profile.js: seen this recently is online
+const liveKey = (cid) => `golf:live:${cid}`;
+const LIVE_TYPES = ['full', 'chip', 'putt', 'pen'];
+// a player's shots as sent: [{ i hole, n strokes after it, f [x, z] from, t [x, z] to, ty, h holed }], cleaned
+function cleanShots(a) {
+  if (!Array.isArray(a) || a.length > 300) return null;
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 5000 ? Math.round(v * 100) / 100 : null);
+  const pt = (p) => (Array.isArray(p) && p.length === 2 && num(p[0]) !== null && num(p[1]) !== null ? [num(p[0]), num(p[1])] : null);
+  const out = [];
+  for (const s of a) {
+    if (!s || !Number.isInteger(s.i) || s.i < 0 || s.i >= HOLES || !Number.isInteger(s.n) || s.n < 1 || s.n > 30 || !LIVE_TYPES.includes(s.ty)) return null;
+    const f = pt(s.f), t = pt(s.t);
+    if (!f || !t) return null;
+    out.push({ i: s.i, n: s.n, f, t, ty: s.ty, h: !!s.h });
+  }
+  return out;
+}
+const liveDay = () => new Date().toISOString().slice(0, 10);
+// HGETALL as an object (Upstash returns [k, v, k, v, ...])
+function hashOf(a) {
+  const o = {};
+  if (Array.isArray(a)) for (let i = 0; i < a.length; i += 2) o[a[i]] = a[i + 1];
+  else if (a && typeof a === 'object') Object.assign(o, a);
+  return o;
+}
+const parseShots = (s) => { const v = parse(s); return Array.isArray(v) ? v : []; };
 
 // a career's handicap: _career.js (shared with api/profile.js, and the same as handicapOf() in index.html)
 const { handicapOf, outcomeFor, invPairs } = require('./_career');
@@ -279,8 +320,11 @@ async function finish(ch, result) {
   ch.status = result.kind === 'refund' ? 'closed' : 'done';
   ch.result = result; ch.finished = Date.now();
   await putCh(ch);
+  if (ch.live) await liveEnd(ch);
   return payOut(ch);
 }
+// a live match is over (settled, forfeited, closed): both games see it on their next poll
+const liveEnd = (ch) => redis([['HSET', liveKey(ch.id), 'status', ch.status, 'line', (ch.result && ch.result.line) || ''], ['DEL', `golf:liveinv:${ch.to}`]]);
 // past the deadline: whoever hasn't sent a card forfeits; if neither has, both get their stakes back
 async function expire(ch) {
   if (ch.status !== 'open' || Date.now() <= ch.deadline) return ch;
@@ -474,7 +518,14 @@ module.exports = async (req, res) => {
       if ((await getChs(mine || [])).filter(isActive).length >= MAX_ACTIVE) return send(400, { error: `You're in ${MAX_ACTIVE} challenges already — finish some first` });
       // (audit 3.9: and a cap on the other side too, so nobody can be flooded with challenges)
       if ((await getChs(theirs || [])).filter(isActive).length >= MAX_ACTIVE) return send(400, { error: `${cTo.name} has ${MAX_ACTIVE} challenges on already — try again later` });
-      const ch = { id: crypto.randomBytes(8).toString('hex'), from: me, to, names: { [me]: cMe.name, [to]: cTo.name }, format, stake, tier, hcp, status: 'pending', created: Date.now(), cards: {}, held: {}, esc: true };
+      const live = b.live === true;
+      if (live) {                                            // a live 1v1: they must be here now, and there's a daily cap
+        const [seen] = await redis([['GET', `golf:seen:${to}`]]);
+        if (!(+seen > Date.now() - ONLINE_MS)) return send(400, { error: `${cTo.name} isn't online right now. Send a 1v1 challenge instead: you each play on your own time.` });
+        const day = `golf:live:day:${liveDay()}`, [, n] = await redis([['SET', day, 0, 'EX', 172800, 'NX'], ['INCR', day]]);
+        if (n > LIVE_PER_DAY) return send(429, { error: `Live matches are full for today (${LIVE_PER_DAY} a day, to keep the game's server free). Send a 1v1 challenge instead, or try tomorrow.` });
+      }
+      const ch = { id: crypto.randomBytes(8).toString('hex'), from: me, to, names: { [me]: cMe.name, [to]: cTo.name }, format, stake, tier, hcp, status: 'pending', created: Date.now(), cards: {}, held: {}, esc: true, ...(live ? { live: true } : {}) };
       ch.strokes = strokesFor(ch, cMe, cTo);                  // a preview: fixed for good when it's accepted
       // the challenger's stake is held from now, not from the accept: otherwise their own PC, which doesn't hear about
       // the accept until it next syncs, could spend it in the meantime and go below zero (audit 1.3). The challenge is
@@ -485,6 +536,8 @@ module.exports = async (req, res) => {
       catch (e) { await redis([['DEL', `golf:ch:${ch.id}`], ['SREM', `golf:chs:${me}`, ch.id], ['SREM', `golf:chs:${to}`, ch.id]]); throw e; }
       ch.held[me] = true;
       await putCh(ch);
+      if (live) await redis([['HSET', liveKey(ch.id), 'status', 'pending', 'from', me, 'to', to, 'created', String(ch.created)], ['EXPIRE', liveKey(ch.id), 2 * 86400],
+        ['SET', `golf:liveinv:${to}`, ch.id, 'EX', LIVE_ANSWER_MS / 1000]]);
       return send(200, { challenge: view(ch, me) });
     }
 
@@ -527,12 +580,13 @@ module.exports = async (req, res) => {
       for (const [k, cid] of (ids || []).entries()) {
         let ch = all[k];
         if (!ch) { drop.push(cid); continue; }
-        const stale = ch.status === 'pending' && Date.now() > ch.created + DAYS;
+        const unanswered = (c) => c.status === 'pending' && Date.now() > c.created + (c.live ? LIVE_ANSWER_MS : DAYS);
+        const stale = unanswered(ch);
         const due = (ch.status === 'open' && Date.now() > ch.deadline) || (ch.status === 'done' && ch.result && owed(ch)) || (ch.status === 'closed' && owed(ch));
         if (stale || due) {
           try {
             ch = await withLock(cid, async (c) => {
-              if (c.status === 'pending' && Date.now() > c.created + DAYS) { c.status = 'closed'; c.result = { kind: 'unanswered', line: 'Not answered in time' }; c.finished = Date.now(); await putCh(c); return refundHeld(c); }
+              if (unanswered(c)) { c.status = 'closed'; c.result = { kind: 'unanswered', line: 'Not answered in time' }; c.finished = Date.now(); await putCh(c); if (c.live) await liveEnd(c); return refundHeld(c); }
               if (c.status === 'open') return expire(c);
               if (c.status === 'closed') return c.result && c.result.payout ? payOut(c) : refundHeld(c);
               return payOut(c);
@@ -549,9 +603,36 @@ module.exports = async (req, res) => {
     }
 
     const cid = String(b.id || '');
-    if (!['accept', 'decline', 'cancel', 'start', 'hole', 'submit', 'forfeit'].includes(action)) return send(400, { error: 'Unknown action' });
+    // ---- LIVE 1v1 (see the top): the live hash's own fields, no lock (each player writes only their own). Cheap on
+    // purpose: no rate counter (it would cost as much as it saves), one read and one write besides the session.
+    if (action === 'lpoll' || action === 'lshot' || action === 'lready') {
+      if (!/^[a-f0-9]{16}$/.test(cid)) return send(404, { error: 'No such match' });
+      const key = liveKey(cid), [L] = await redis([['HGETALL', key]]), h = hashOf(L);
+      if (h.from !== me && h.to !== me) return send(404, { error: 'No such match' });
+      const o = h.from === me ? h.to : h.from, now = Date.now();
+      if (action === 'lshot') {
+        const s = cleanShots(b.shots);
+        if (!s) return send(400, { error: 'Those shots don\'t look right' });
+        if (h.status !== 'open') return send(409, { error: 'That match is over', status: h.status, line: h.line || '' });
+        await redis([['HSET', key, `shots:${me}`, JSON.stringify(s), `seen:${me}`, String(now)]]);
+        return send(200, { ok: true, n: s.length });
+      }
+      if (action === 'lready') {
+        if (h.status !== 'open') return send(409, { error: 'That match is over', status: h.status, line: h.line || '' });
+        await redis([['HSET', key, `ready:${me}`, h[`ready:${me}`] || String(now), `seen:${me}`, String(now)]]);
+        h[`ready:${me}`] = h[`ready:${me}`] || String(now);
+      } else await redis([['HSET', key, `seen:${me}`, String(now)]]);
+      const theirs = parseShots(h[`shots:${o}`]), have = Number.isInteger(b.have) && b.have >= 0 ? b.have : 0;
+      return send(200, {
+        status: h.status, line: h.line || '', toss: h.toss || null, now,
+        ready: { me: !!h[`ready:${me}`], them: !!h[`ready:${o}`] }, seen: +(h[`seen:${o}`] || 0),
+        shots: theirs.slice(have), total: theirs.length, mine: parseShots(h[`shots:${me}`]).length,
+      });
+    }
+    if (!['accept', 'decline', 'cancel', 'start', 'hole', 'submit', 'forfeit', 'lclaim'].includes(action)) return send(400, { error: 'Unknown action' });
     const ch = await withLock(cid, async (ch) => {
       if (!peopleOf(ch).includes(me)) throw fail(404, 'No such challenge');
+      if (action === 'lclaim' && !ch.live) throw fail(400, 'Only a live match');      // (an invitational's last branch is a forfeit)
       if (isInv(ch)) return invAction(ch, action, me, b);
       if (action === 'start') throw fail(400, 'Only an invitational is started');
       if (action === 'decline' || action === 'cancel') {
@@ -560,11 +641,26 @@ module.exports = async (req, res) => {
         ch.status = 'closed'; ch.finished = Date.now();
         ch.result = { kind: action === 'decline' ? 'declined' : 'cancelled', line: action === 'decline' ? `${ch.names[me]} declined` : `${ch.names[me]} called it off` };
         await putCh(ch);
+        if (ch.live) await liveEnd(ch);
         return refundHeld(ch);                                 // the challenger's stake goes back
+      }
+      if (action === 'lclaim') {                             // a live match: the other player has gone
+        if (!ch.live) throw fail(400, 'Only a live match');
+        if (ch.status !== 'open') throw fail(400, 'That match is over');
+        const o = other(ch, me), [L] = await redis([['HGETALL', liveKey(ch.id)]]), h = hashOf(L);
+        if (+(h[`seen:${o}`] || 0) > Date.now() - LIVE_DROP_MS) throw fail(400, `${ch.names[o]} is still connected`);
+        if (!h[`ready:${o}`]) {                              // they never teed off: nobody loses anything
+          const E = escrowOf(ch);
+          return finish(ch, { kind: 'refund', winner: null, line: `${ch.names[o]} never teed off: entries returned`, payout: { [ch.from]: E, [ch.to]: E }, net: { [ch.from]: 0, [ch.to]: 0 } });
+        }
+        const res = forfeitResult(ch, o, 'forfeit');
+        res.line = `${ch.names[o]} left the live match: ${ch.names[me]} wins`;
+        return finish(ch, res);
       }
       if (action === 'accept') {
         if (ch.to !== me) throw fail(400, 'Only the one challenged can accept');
         if (ch.status !== 'pending') throw fail(400, 'It isn\'t waiting for an answer any more');
+        if (ch.live && Date.now() > ch.created + LIVE_ANSWER_MS) throw fail(400, 'That live challenge has run out: ask for another');
         const [cFrom, cTo] = await Promise.all([getCareer(ch.from), getCareer(ch.to)]);
         if (!cFrom || !cTo) throw fail(404, 'That player has no career');
         if ((cFrom.tierMax || 1) < ch.tier || (cTo.tierMax || 1) < ch.tier) throw fail(400, 'You both need that circuit open');
@@ -585,7 +681,9 @@ module.exports = async (req, res) => {
           ch.held[p] = true; taken.push(p); await putCh(ch);
         }
         ch.status = 'open'; ch.accepted = Date.now(); ch.deadline = ch.accepted + DAYS;
+        if (ch.live) ch.toss = Math.random() < 0.5 ? ch.from : ch.to;      // the honour on the 1st tee
         await putCh(ch);
+        if (ch.live) await redis([['HSET', liveKey(ch.id), 'status', 'open', 'toss', ch.toss, 'accepted', String(ch.accepted)], ['DEL', `golf:liveinv:${me}`]]);
         return ch;
       }
       if (ch.status !== 'open') throw fail(400, ch.status === 'pending' ? 'It hasn\'t been accepted yet' : 'That challenge is over');
