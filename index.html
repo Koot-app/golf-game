@@ -11756,7 +11756,9 @@
         //  Palm Crest Resort while it played the muni's holes mirrored)
         2: { course: 'Cedar Hollow Golf Club', holes: HOLES_T2, stimpAdd: 1, windMult: 1.0, mirror: false, obMult: 1, treeMult: 1.5, bunkerDepth: 1/*<tour>*/, rep: 40, entry: 0, desc: 'A course of its own: tight tree-lined holes, faster greens, bigger money'/*</tour>*/ },
         // (holes: user request 2026-11-20, a course of its own and then the hardest: HOLES_T3; it played the muni's holes)
-        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, bunkerDepth: 1.3/*<tour>*/, rep: 120, entry: 500, desc: 'Long, narrow and tree-lined, deep sand, lightning greens, high rollers'/*</tour>*/ },
+        // (career: what a career round there plays instead, user request 2026-12-02: a little easier, greens half a foot
+        //  slower and the wind a little softer. The arcade's Hawthorne, and its Top 10, stay as they were.)
+        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, bunkerDepth: 1.3/*<tour>*/, rep: 120, entry: 500, desc: 'Long, narrow and tree-lined, deep sand, lightning greens, high rollers', career: { stimpAdd: 2, windMult: 1.2 }/*</tour>*/ },
         // (COURSE4_PLAN.md, user request 2026-11-27: a fourth course, traced from screenshots, and the hardest: the
         //  longest, water on five holes, the quickest greens and the most wind. The name is made up.)
         4: { course: 'Blackwater National', holes: HOLES_T4, stimpAdd: 3, windMult: 1.4, mirror: false, obMult: 0.8, treeMult: 1.5, bunkerDepth: 1.3/*<tour>*/, rep: 320, entry: 25000, desc: 'The hardest test: the longest course, water on five holes, the quickest greens, the biggest prizes'/*</tour>*/ },
@@ -11806,8 +11808,10 @@
           treeMult: v.treeMult, bunkerDepth: v.bunkerDepth, bunkerFaceDeg: v.bunkerFaceDeg,
         };
       }
-      function setCourse(tier) {                             // a career match's course, or back to the plain holes
-        const v = tier ? TIERS[tier] : null;
+      // a tier's course; in a career round, with its career conditions if it has its own (TIERS[3].career)
+      const courseFor = (t, inCareer) => (inCareer && TIERS[t].career ? (TIERS[t].careerV ??= { ...TIERS[t], ...TIERS[t].career }) : TIERS[t]);
+      function setCourse(tier, inCareer = false) {           // a career match's course, or back to the plain holes
+        const v = tier ? courseFor(tier, inCareer) : null;
         if (v === courseV) return;
         useCourse(v);
         buildHole(hp.holeIdx);
@@ -16558,7 +16562,7 @@
           careerSave();
         }
         closeClubhouse();
-        setCourse(ch.tier);
+        setCourse(ch.tier, true);                            // (a career round: the career's conditions)
         openRoundIntro('pvp');
       }
       function startFriendRound() {
@@ -16571,7 +16575,7 @@
         round.scores = pc.holes.map((h) => h && { strokes: h.strokes, putts: h.putts, par: h.par, pen: h.pen });
         document.body.classList.add('round', 'match'); hideScorecard();
         if (pc.live) liveStart(pc);                          // a live 1v1: ready on the 1st tee, and the polling starts
-        hp.holeIdx = Math.min(pc.holes.length, HOLES.length - 1); useCourse(TIERS[pc.tier] || null);
+        hp.holeIdx = Math.min(pc.holes.length, HOLES.length - 1); useCourse(courseFor(pc.tier, true) || null);
         buildHole(hp.holeIdx); enterHole(); resumeRoundTilt(pc); resumeHoleProgress(pc);
         $('btnRound').textContent = 'Leave the round';
         const give = holeStrokes(pc.n)[hp.holeIdx];
@@ -18764,8 +18768,8 @@
         { id: 'marco', tier: 2, first: 'Marco', nick: 'Mulligan', last: 'Bellini', skill: 0.65, spread: 1.15, maxStake: 300, press: 0.8, desc: 'Brilliant one hole, a disaster the next', lines: { hello: 'No mulligans today. Probably.', win: 'Bellissimo. Pay the man.', lose: 'Bah! The wind, the greens, everything.', halve: 'A draw. Like football.', cantPay: 'In my family we have a word for this.', press: 'Double it! Now it gets fun.', pressed: 'Ah, you have courage. I like it.' } },
         { id: 'rita', tier: 2, first: 'Rita', nick: 'The Closer', last: 'Delgado', skill: 0.55, spread: 0.7, maxStake: 500, press: 0.5, desc: 'Never misses a short putt when a prize is on it', lines: { hello: 'Bring your putter. You\'ll need it.', win: 'Closed. As always.', lose: 'Fair. You earned that.', halve: 'Even. Don\'t get used to it.', cantPay: 'Then we settle it another way.', press: 'Let\'s double it. I close better than you.', pressed: 'Bold. Fine.' } },
         { id: 'jim', tier: 2, first: 'Jim', nick: 'Pro-Am', last: 'Kessler', skill: 0.45, spread: 0.6, maxStake: 800, press: 0.3, desc: 'A retired club pro who plays Cedar Hollow every day', lines: { hello: 'Thirty years teaching this game. Let\'s see.', win: 'Lesson\'s free. The match isn\'t.', lose: 'Well struck, son. Well struck.', halve: 'A fair contest.', cantPay: 'I taught you better than that.', press: 'Alright. Double it.', pressed: 'Accepted.' } },
-        // ---- tier 3: the country club (chunk 8)
-        { id: 'whit', tier: 3, first: 'Whitaker', nick: 'Old Money', last: 'Pell', skill: 0.5, spread: 0.6, maxStake: 1500, press: 0.3, desc: 'Fourth-generation member; never hurried, never rattled', lines: { hello: 'Shall we play for a modest prize?', win: 'Splendid. My man will collect.', lose: 'Hm. Most irregular.', halve: 'A gentleman\'s draw.', cantPay: 'One simply settles up at Hawthorne.', press: 'I believe I shall double it.', pressed: 'If you insist.' } },
+        // ---- tier 3: the country club (chunk 8). Whitaker was 0.5 until 2026-12-02: a little too good for the first rival there
+        { id: 'whit', tier: 3, first: 'Whitaker', nick: 'Old Money', last: 'Pell', skill: 0.6, spread: 0.6, maxStake: 1500, press: 0.3, desc: 'Fourth-generation member; never hurried, never rattled', lines: { hello: 'Shall we play for a modest prize?', win: 'Splendid. My man will collect.', lose: 'Hm. Most irregular.', halve: 'A gentleman\'s draw.', cantPay: 'One simply settles up at Hawthorne.', press: 'I believe I shall double it.', pressed: 'If you insist.' } },
         { id: 'ana', tier: 3, first: 'Ana', nick: 'Ice', last: 'Lindqvist', skill: 0.3, spread: 0.5, maxStake: 2500, press: 0, desc: 'A former college star: says nothing, misses nothing', lines: { hello: '...', win: 'Good game.', lose: 'Good game.', halve: 'Good game.', cantPay: 'That was a mistake.', press: '...', pressed: 'Fine.' } },
         { id: 'duke', tier: 3, first: 'Duke', nick: 'Club Champ', last: 'Harrington', skill: 0.0, spread: 0.5, maxStake: 3000, press: 0.6, desc: 'Eleven-time club champion. It\'s his course', lines: { hello: 'Welcome to my course.', win: 'They don\'t give eleven titles away.', lose: '...Rematch. Tomorrow. Same prize.', halve: 'You\'ve got game. Not enough, but some.', cantPay: 'Members pay their debts.', press: 'Double it. Let\'s see what you\'re made of.', pressed: 'Ha! Gladly.' } },
         { id: 'vic', tier: 3, first: 'Victor', nick: 'The Hammer', last: 'Kane', skill: 0.2, spread: 0.7, maxStake: 5000, press: 1, desc: 'Plays for the biggest prizes, and collects in person', lines: { hello: 'I hear you like a challenge.', win: 'Nothing personal. Just business.', lose: 'Enjoy it. It won\'t happen twice.', halve: 'Interesting.', cantPay: 'I was hoping you\'d say that.', press: 'Double it. Always double it.', pressed: 'Now we\'re talking.' } },
@@ -19085,7 +19089,7 @@
         career.match = { npc: n.id, format: cmFormat, presses: [], stake, tier: career.tier, no: career.history.length + 1, salt: (Math.random() * 2 ** 31) >>> 0, holes: [], settled: false, feePaid: false };
         careerSave();
         closeClubhouse();
-        setCourse(career.tier);                               // the circuit's course (chunk 8)
+        setCourse(career.tier, true);                         // the circuit's course (chunk 8), as a career plays it
         openRoundIntro('match');
       }
       // ---- playing it
@@ -19109,7 +19113,7 @@
         if (m.noCaddie) setStats(careerStats());              // (your own stats this match; they come back after it)
         round.scores = m.holes.map((h) => h && { strokes: h.me, putts: h.putts, par: h.par, pen: h.pen });
         document.body.classList.add('round', 'match'); hideScorecard();
-        hp.holeIdx = Math.min(m.holes.length, HOLES.length - 1); useCourse(TIERS[m.tier] || null);
+        hp.holeIdx = Math.min(m.holes.length, HOLES.length - 1); useCourse(courseFor(m.tier, true) || null);
         buildHole(hp.holeIdx); enterHole(); resumeRoundTilt(m); resumeHoleProgress(m);
         $('btnRound').textContent = 'Forfeit the match';
         m.presses = m.presses || [];
@@ -19457,7 +19461,7 @@
       }
       function enterTour(t) {
         closeClubhouse();
-        setCourse(t.tier);
+        setCourse(t.tier, true);
         openRoundIntro('tour');
       }
       // teeing off: the entry fee is paid (no refund from here on)
@@ -19472,7 +19476,7 @@
         round.on = true; round.over = false; round.match = null; round.pvp = null; round.tour = t; round.lbDone = true; lbEntry.active = false;
         round.scores = t.holes.map((h) => h && { strokes: h.strokes, putts: h.putts, par: h.par, pen: h.pen });
         document.body.classList.add('round', 'match'); hideScorecard();
-        hp.holeIdx = Math.min(t.holes.length, HOLES.length - 1); useCourse(TIERS[t.tier] || null);
+        hp.holeIdx = Math.min(t.holes.length, HOLES.length - 1); useCourse(courseFor(t.tier, true) || null);
         buildHole(hp.holeIdx); enterHole(); resumeRoundTilt(t); resumeHoleProgress(t);
         $('btnRound').textContent = 'Withdraw';
         toast(`🏆 ${T.name}\n${t.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : `${tourField(T).length} rivals in the field · ${money(T.purse[0])} to the winner`} · ${HOLE.name}, par ${HOLE.par}`, 3600);
@@ -22418,6 +22422,7 @@
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
+        get courseV() { return courseV; }, variantDef, courseFor, setCourse,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)

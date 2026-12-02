@@ -1553,7 +1553,9 @@
       grid-template-columns: 1fr !important;
     }
 
-    
+    body.career label:has(#inPower), body.career label:has(#inDex), body.career label:has(#inComp), body.career label:has(#inPer), body.career label:has(#inPutter) {
+      display: none !important;
+    }
 
     .bag-tag {
       font-style: normal;
@@ -7868,8 +7870,9 @@
           treeMult: v.treeMult, bunkerDepth: v.bunkerDepth, bunkerFaceDeg: v.bunkerFaceDeg,
         };
       }
-      function setCourse(tier) {
-        const v = tier ? TIERS[tier] : null;
+      const courseFor = (t, inCareer) => (inCareer && TIERS[t].career ? (TIERS[t].careerV ??= { ...TIERS[t], ...TIERS[t].career }) : TIERS[t]);
+      function setCourse(tier, inCareer = false) {
+        const v = tier ? courseFor(tier, inCareer) : null;
         if (v === courseV) return;
         useCourse(v);
         buildHole(hp.holeIdx);
