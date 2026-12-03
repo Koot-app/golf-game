@@ -6099,7 +6099,9 @@
           return;
         }
 
+        const x0 = p.x, y0 = p.y, z0 = p.z;
         airStep(f, dt);
+        if (f.green && f.green.hole) flagAir(f, x0, y0, z0, f.green.hole, f.green.h(f.green.hole.x, f.green.hole.z));
         if (f.obstacle) {
           const id = f.obstacle(p.x, p.y, p.z);
           if (id >= 0 && !(f.hitIds && f.hitIds.has(id))) { (f.hitIds || (f.hitIds = new Set())).add(id); treeDeflect(f, f.rnd || Math.random, f.obstaclePart ? f.obstaclePart(id, p.x, p.y, p.z) : 'canopy'); }
@@ -6134,6 +6136,34 @@
       }
 
       const backUp = (x) => TUNE.backKeep * Math.max(0, x - TUNE.backFrom);
+      const FLAG = { r: 0.0095, h: 2.13, eAir: 0.35, eRoll: 0.45, keep: 0.8, low: 0.15, eLow: 0.1, keepLow: 0.4 };
+      function flagHitT(ax, az, bx, bz) {
+        const R = FLAG.r + BALL_R, dx = bx - ax, dz = bz - az, A = dx * dx + dz * dz, B = 2 * (ax * dx + az * dz), C = ax * ax + az * az - R * R;
+        if (C <= 0 || A < 1e-12) return -1;
+        const disc = B * B - 4 * A * C;
+        if (disc < 0) return -1;
+        const t = (-B - Math.sqrt(disc)) / (2 * A);
+        return t >= 0 && t <= 1 ? t : -1;
+      }
+      function flagBounce(v, px, pz, e) {
+        const d = Math.hypot(px, pz) || 1, nx = px / d, nz = pz / d, vn = v.x * nx + v.z * nz;
+        if (vn >= 0) return false;
+        const tx = v.x - vn * nx, tz = v.z - vn * nz;
+        v.x = tx * FLAG.keep - e * vn * nx; v.z = tz * FLAG.keep - e * vn * nz;
+        return true;
+      }
+      function flagAir(f, x0, y0, z0, hole, gy) {
+        const p = f.p, t = flagHitT(x0 - hole.x, z0 - hole.z, p.x - hole.x, p.z - hole.z);
+        if (t < 0) return false;
+        const y = y0 + (p.y - y0) * t;
+        if (y < gy || y > gy + FLAG.h) return false;
+        p.x = x0 + (p.x - x0) * t; p.z = z0 + (p.z - z0) * t; p.y = y;
+        const low = y - gy < FLAG.low, kv = f.v;
+        if (!flagBounce(kv, p.x - hole.x, p.z - hole.z, low ? FLAG.eLow : FLAG.eAir)) return false;
+        if (low) { kv.x *= FLAG.keepLow; kv.z *= FLAG.keepLow; }
+        f.rpm *= 0.3; f.release = 0; f.flagHit = (f.flagHit || 0) + 1;
+        return true;
+      }
       const TREE_BIG_BRANCH = 0.15;
 
       function treeDeflect(f, rnd = Math.random, part = 'canopy') {
@@ -6184,7 +6214,9 @@
           else if (q.phase !== 'roll') f.phase = 'stopped';
           return;
         }
+        const x0 = p.x, y0 = p.y, z0 = p.z;
         airStep(f, dt);
+        if (g.hole && Math.abs(g.hole.z) < 1e4) flagAir(f, x0, y0, z0, g.hole, g.h(g.hole.x, g.hole.z));
         const gy = g.h(p.x, p.z);
         if (p.y <= gy && (v.y < 0 || p.x * p.x + p.z * p.z > 0.09)) { p.y = gy; chipBounce(f, g.surfAt(p.x, p.z)); }
         if (f.t > 30) f.phase = 'stopped';
@@ -6218,7 +6250,7 @@
           v.y = 0; f.phase = 'roll';
           f.q = {
             green: g, p: { x: p.x, z: p.z }, v: { x: v.x, z: v.z }, dir: Math.atan2(v.x, -v.z), skid: 0, t: 0, rolled: 0,
-            phase: 'roll', holed: false, lip: false, inCup: false, maxBreak: 0, holeSpeed: null,
+            phase: 'roll', holed: false, lip: false, inCup: false, maxBreak: 0, holeSpeed: null, pin: true,
             landed: clamp(((f.landV ?? 0) - CHIP.fastLandLo) / (CHIP.fastLandHi - CHIP.fastLandLo), 0, 1),
             extraDecel: backing ? 0 : CHIP.checkDecel * (f.rpm / 9000) * S.check * (1 - TUNE.shapeRoll * f.release),
           };
@@ -6527,7 +6559,12 @@
         v.x += ax * dt; v.z += az * dt;
         const ns = Math.hypot(v.x, v.z);
         if (ns < 0.02 && pull < (sand ? BUNKER.sandDecel + (q.extraDecel || 0) : decel)) { v.x = v.z = 0; q.phase = 'stopped'; return; }
+        const px0 = p.x, pz0 = p.z;
         p.x += v.x * dt; p.z += v.z * dt; q.rolled += ns * dt; q.t += dt;
+        if (q.pin) {
+          const t = flagHitT(px0 - g.hole.x, pz0 - g.hole.z, p.x - g.hole.x, p.z - g.hole.z);
+          if (t >= 0) { p.x = px0 + (p.x - px0) * t; p.z = pz0 + (p.z - pz0) * t; if (flagBounce(v, p.x - g.hole.x, p.z - g.hole.z, FLAG.eRoll)) q.flagHit = (q.flagHit || 0) + 1; }
+        }
         const side = p.x * Math.cos(q.dir) + p.z * Math.sin(q.dir);
         if (Math.abs(side) > Math.abs(q.maxBreak)) q.maxBreak = side;
         const dh = Math.hypot(p.x - g.hole.x, p.z - g.hole.z);
@@ -12800,6 +12837,7 @@
         statEff, statF, shapeRange, compOffset,
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
+        FLAG, flagHitT,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
