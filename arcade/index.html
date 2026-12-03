@@ -9307,8 +9307,13 @@
         $('tbPinL').textContent = 'Target pin'; $('panelTitle').textContent = '🎯 Driving range';
       }
 
+      function resetShotSetup() {
+        state.shotShape = 'straight'; state.height = 0; state.spinCtl = 0; state.chipType = 'stock';
+        state.face = state.stance = state.ballPos = 0; state.shotSet = null;
+      }
       function setupNextShot() {
         shot = null; puttRun = null; telemetry = null;
+        resetShotSetup();
         saveHoleProgress();
         if (!hp.onTee && hp.mapZoom === 0) hp.mapZoom = 1;
         const surf = surfaceAt(hp.ball.x, hp.ball.z);
@@ -9388,7 +9393,7 @@
         hole.surface.decel = rollDecel(holeStimp());
         green = chipView(hole.surface, hp.ball, holeChipSurf);
         hp.frame = { beta: green.beta, u: green.u, r: green.r };
-        if (isChip()) startChip(); else setMode('chip');
+        if (isChip()) { startChip(); applyChipType(state.chipType, true); } else setMode('chip');
       }
 
       function fullShotGreen(hb) {

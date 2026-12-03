@@ -13487,9 +13487,19 @@
         /*<tour>*/if (leftPvp) toast('Left the round\nResume it from 🤝 Friends in the clubhouse (J)', 2400);/*</tour>*/
       }
 
+      // EACH SHOT FROM THE STOCK SHOT (user request 2026-12-03: "you picked a fade, you picked an extra high shot; once
+      // you've done that shot, I want it to reset back to the default shot settings"). On a hole every new stroke starts
+      // straight, at the middle height, with normal spin and the stance, face and ball square; a chip from the Stock
+      // preset (enterHoleChip). Before, the height and the spin were kept across shots. The range keeps what you set, so
+      // you can practise the same shot again and again.
+      function resetShotSetup() {
+        state.shotShape = 'straight'; state.height = 0; state.spinCtl = 0; state.chipType = 'stock';
+        state.face = state.stance = state.ballPos = 0; state.shotSet = null;
+      }
       // Read the lie from where the ball finished and set up the next stroke.
       function setupNextShot() {
         shot = null; puttRun = null; telemetry = null;
+        resetShotSetup();                                      // (each stroke from the stock shot)
         saveHoleProgress();                                    // where the ball lies now, and the strokes so far (audit 1.4)
         /*<tour>*/if (round.match && !hp.onTee && !hp.done) setTimeout(() => npcTakeTurns(), 0);     // a match: is the rival away?
         if (liveOn() && !hp.done) { liveRecord(); setTimeout(() => liveTakeTurns(), 0); }    // a live 1v1: your stroke to your friend, then whose turn
@@ -13590,7 +13600,7 @@
         hole.surface.decel = rollDecel(holeStimp());
         green = chipView(hole.surface, hp.ball, holeChipSurf);
         hp.frame = { beta: green.beta, u: green.u, r: green.r };
-        if (isChip()) startChip(); else setMode('chip');
+        if (isChip()) { startChip(); applyChipType(state.chipType, true); } else setMode('chip');     // (its preset: Stock, resetShotSetup)
       }
 
       // The hole's green as a chip view in a full shot's own frame (the ball at the origin, world-aligned axes), for
@@ -21198,7 +21208,8 @@
         const s = state.shotSet;
         if (s && state.face === s.face && state.stance === s.stance && state.ballPos === s.ballPos) applyShot(null, true);
       }
-      // height (W / S, or the ladder) and spin (B, or the buttons): both are kept across shots and clubs
+      // height (W / S, or the ladder) and spin (B, or the buttons): both are kept across clubs, and on the range across
+      // shots (on a hole each stroke starts from the stock shot: resetShotSetup, 2026-12-03)
       function setHeight(h) {
         if (swing.active || state.view === 'flight' || isPutt()) return;
         let v = clamp(Math.round(h), -2, 2);
