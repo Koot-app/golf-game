@@ -7837,6 +7837,21 @@
         return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E, x0, z0, nx, nz, cell: c, H };
       }
       const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
+      function hillRiseNear(b) {
+        const T = hole.terrT;
+        if (!T) return 0;
+        const key = `${b.x.toFixed(1)},${b.z.toFixed(1)}`;
+        if (T.riseKey === key) return T.rise;
+        const y0 = T.at(b.x, b.z), R = 160, i0 = Math.max(0, Math.floor((b.x - R - T.x0) / T.cell)), i1 = Math.min(T.nx - 1, Math.ceil((b.x + R - T.x0) / T.cell));
+        const j0 = Math.max(0, Math.floor((b.z - R - T.z0) / T.cell)), j1 = Math.min(T.nz - 1, Math.ceil((b.z + R - T.z0) / T.cell));
+        let top = y0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+          if ((x - b.x) ** 2 + (z - b.z) ** 2 <= R * R) top = Math.max(top, T.H[j * T.nx + i]);
+        }
+        T.riseKey = key; T.rise = Math.max(0, top - y0);
+        return T.rise;
+      }
       function terrainMesh(T) {
         const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, k = Math.min(3.5, 4096 / Math.max(W, D));
         const cv = document.createElement('canvas'); cv.width = Math.ceil(W * k); cv.height = Math.ceil(D * k);
@@ -9188,7 +9203,8 @@
           if (green3d && hp.frame) {
             const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
             const ty = hole.terr ? hole.terr(b.x, b.z) : 0;
-            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 : drop) - ty, -(-b.x * s + b.z * c));
+            const rise = putt ? hillRiseNear(b) : 0;
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 - rise : drop) - ty, -(-b.x * s + b.z * c));
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
           holeGreenG.visible = !green3d;
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);
@@ -9371,7 +9387,7 @@
           while (fc.phase !== 'stopped' && fc.phase !== 'holed') stepChip(fc, 1 / 240);
           if (!shot.done) updateChipShot(0);
           const nb = green.toSurface(fc.p.x, fc.p.z);
-          holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, 0, hp.ball.z); shot.tracer.group.rotation.y = -hp.frame.beta;
+          holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, hole.terr ? hole.surface.h(hp.ball.x, hp.ball.z) : 0, hp.ball.z); shot.tracer.group.rotation.y = -hp.frame.beta;
           if (shot.holed) { landBall(nb); return finishHole(); }
           landBall(nb);
           return setupNextShot();

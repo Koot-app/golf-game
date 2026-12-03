@@ -11811,6 +11811,23 @@
       }
       // the ground's height at hole point (x, z): the terrain (HILLS; 0 on a flat course) and the bunkers' bowls
       const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
+      // how far the ground within 160 m of hole point b rises above it (0 on a flat course): the putting view drops the
+      // course that much more, so it stays below the putting surface (layoutWorld)
+      function hillRiseNear(b) {
+        const T = hole.terrT;
+        if (!T) return 0;
+        const key = `${b.x.toFixed(1)},${b.z.toFixed(1)}`;
+        if (T.riseKey === key) return T.rise;
+        const y0 = T.at(b.x, b.z), R = 160, i0 = Math.max(0, Math.floor((b.x - R - T.x0) / T.cell)), i1 = Math.min(T.nx - 1, Math.ceil((b.x + R - T.x0) / T.cell));
+        const j0 = Math.max(0, Math.floor((b.z - R - T.z0) / T.cell)), j1 = Math.min(T.nz - 1, Math.ceil((b.z + R - T.z0) / T.cell));
+        let top = y0;
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = T.x0 + i * T.cell, z = T.z0 + j * T.cell;
+          if ((x - b.x) ** 2 + (z - b.z) ** 2 <= R * R) top = Math.max(top, T.H[j * T.nx + i]);
+        }
+        T.riseKey = key; T.rise = Math.max(0, top - y0);
+        return T.rise;
+      }
       // the course as one mesh over the hills: its surfaces painted on a canvas (the fairway mown in stripes), cut away
       // where the bunkers' bowls are (they're drawn as before, standing on the terrain), and shaded by its slope the way
       // the bowls are (BOWL_SUN), so level ground has the colours the flat course had
@@ -13333,7 +13350,10 @@
           if (green3d && hp.frame) {              // turn the hole so the cup is straight ahead, and drop it below the green's ground
             const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
             const ty = hole.terr ? hole.terr(b.x, b.z) : 0;                    // (HILLS: the green views stand at the ball's level)
-            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 : drop) - ty, -(-b.x * s + b.z * c));
+            // (HILLS: putting, the course is the backdrop below the green's own ground; round a sunken green the ground
+            //  rises more than the 3 m it's dropped, and the fairway stood up through the putting surface: dropped below it)
+            const rise = putt ? hillRiseNear(b) : 0;
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 - rise : drop) - ty, -(-b.x * s + b.z * c));
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
           holeGreenG.visible = !green3d;
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);   // keep the camera out of the trees (those trees are not obstacles)
@@ -13562,7 +13582,8 @@
           if (!shot.done) updateChipShot(0);
           const nb = green.toSurface(fc.p.x, fc.p.z);
           // the trail stays where it was hit: in the hole's frame, turned back out of the green's frame
-          holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, 0, hp.ball.z); shot.tracer.group.rotation.y = -hp.frame.beta;
+          // (HILLS: the chip's heights are from its own ground, so the trail stands there: it floated over a sunken green)
+          holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, hole.terr ? hole.surface.h(hp.ball.x, hp.ball.z) : 0, hp.ball.z); shot.tracer.group.rotation.y = -hp.frame.beta;
           if (shot.holed) { landBall(nb); return finishHole(); }
           landBall(nb);
           return setupNextShot();
