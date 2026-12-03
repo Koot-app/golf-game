@@ -9959,7 +9959,9 @@
       // (swing audit S8.1 / S3.2: createFlight's `green`), so a pitch lands and rolls by one rule either side of 45 yds.
       function chipBounce(f, key) {
         const p = f.p, v = f.v, g = f.g, S = CHIP.surf[key] || CHIP.surf.fairway;
-        if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; f.landSurf = key; f.landV = Math.hypot(v.x, v.y, v.z); }
+        // (y: the ground there, as stepFlight's own landing has it. User report 2026-12-03: a full shot onto a green below the
+        //  course's 0 m, now the hills are live, had its landing ring drawn at 0, floating over the green)
+        if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z, y: p.y }; f.landSurf = key; f.landV = Math.hypot(v.x, v.y, v.z); }
         if (Math.hypot(p.x - g.hole.x, p.z - g.hole.z) < HOLE_R * 0.9 && Math.hypot(v.x, v.z) < CHIP.dunkSpeed) {      // straight in the cup
           p.x = g.hole.x; p.z = g.hole.z; v.x = v.y = v.z = 0; f.phase = 'holed'; f.holed = true; return;
         }
@@ -20206,7 +20208,7 @@
       }
       function npcHurry() { if (npcTurn) { npc.fast = true; if (npc.anim) { npc.anim.delay = 0; npc.anim.dur = Math.min(npc.anim.dur, npc.anim.t + 0.2); } } }
       // ---- the tee toss (first hole): a spinning tee; the point lands toward whoever tees off first
-      let tossOpen = false;
+      let tossOpen = false, tossLand = null;          // (tossLand: lands the tee now, while it's still spinning)
       function openToss() {
         const m = round.match, nn = npcById(m.npc), res = Math.random() < 0.5 ? 'me' : 'npc';
         tossOpen = true;
@@ -20215,23 +20217,33 @@
         tee.style.transition = 'none'; tee.style.transform = 'rotate(0deg)';
         $('teeToss').classList.add('on');
         void tee.offsetWidth;                                  // restart the spin
-        const wobble = (Math.random() * 2 - 1) * 14;
+        const wobble = (Math.random() * 2 - 1) * 14, endDeg = 1440 + (res === 'me' ? 180 : 0) + wobble;
         tee.style.transition = 'transform 2.1s cubic-bezier(.15,.65,.2,1)';
-        tee.style.transform = `rotate(${1440 + (res === 'me' ? 180 : 0) + wobble}deg)`;
-        setTimeout(() => {
+        tee.style.transform = `rotate(${endDeg}deg)`;
+        const said = res === 'me' ? 'It points at you: you have the honour' : `It points at ${nn.nick}: he tees off first`;
+        const timer = setTimeout(() => tossLand && tossLand(), 2200);
+        tossLand = () => {
+          clearTimeout(timer); tossLand = null;
+          tee.style.transition = 'none'; tee.style.transform = `rotate(${endDeg}deg)`;
           m.toss = res; careerSave();
-          setText('ttResult', res === 'me' ? 'It points at you: you have the honour' : `It points at ${nn.nick}: he tees off first`);
+          setText('ttResult', said);
           $('ttGo').disabled = false; $('ttGo').focus();
-        }, 2200);
+          return said;
+        };
       }
       function closeToss() {
         if (!tossOpen || !round.match || !round.match.toss) return;
         tossOpen = false; $('teeToss').classList.remove('on'); $('ttGo').blur();
         npcHoleStart();
       }
+      // (user request 2026-12-03: it took three presses to get past it; Space, Enter or R now closes it in one, also
+      //  while the tee is still spinning: it lands there and then, and who has the honour is said as it closes)
       function tossKey(e) {
         e.preventDefault();
-        if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) closeToss();
+        if (e.repeat || !['Enter', 'NumpadEnter', 'Space', 'KeyR'].includes(e.code)) return;
+        const said = tossLand ? tossLand() : null;
+        closeToss();
+        if (said) toast(said, 2200);
       }
       // the course preview's buttons start a test round or the career's match
       /*</tour>*/

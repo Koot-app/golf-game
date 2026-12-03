@@ -6223,7 +6223,7 @@
       }
       function chipBounce(f, key) {
         const p = f.p, v = f.v, g = f.g, S = CHIP.surf[key] || CHIP.surf.fairway;
-        if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; f.landSurf = key; f.landV = Math.hypot(v.x, v.y, v.z); }
+        if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z, y: p.y }; f.landSurf = key; f.landV = Math.hypot(v.x, v.y, v.z); }
         if (Math.hypot(p.x - g.hole.x, p.z - g.hole.z) < HOLE_R * 0.9 && Math.hypot(v.x, v.z) < CHIP.dunkSpeed) {
           p.x = g.hole.x; p.z = g.hole.z; v.x = v.y = v.z = 0; f.phase = 'holed'; f.holed = true; return;
         }
