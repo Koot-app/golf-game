@@ -8303,6 +8303,11 @@
     #clubhouse .ch-pips i.cad {
       background: linear-gradient(#8ff0ae, #3fb36a);
     }
+
+    /* a stat past 10 with the caddie's help (user request, 2026-12-03): its number in the caddie's green */
+    #clubhouse .ch-stat.past b {
+      color: #5ee08a;
+    }
   </style>
 </head>
 
@@ -9102,6 +9107,7 @@
         tiltMax: 5,                     // user request, 2026-12-01: the most Tilt there is (it had no ceiling: double figures happened)
         tiltBetterLie: 0.5,             // ...and a shot that finishes in a better lie than it was played from keeps this share (rounded down)
         compOffsetMax: 0.85,            // fraction of Tilt difficulty offset at Composure 10 (0% at Composure 1)
+        compOffsetCap: 0.95,            // ...and past 10 (a caddie's help) it carries on, up to this: Tilt is never all gone
         fitPower: 0.45,                 // share of ball speed lost at a total misfit (the club cannot get to the ball cleanly)
         fitLaunch: 0.35,                // share of launch angle lost at a total misfit (it comes out low and thin)
         fitMishit: 0.85,                // chance of an outright topped / fat shot at a total misfit (grows with misfit squared)
@@ -9128,6 +9134,9 @@
         // --- DEXTERITY vs DIFFICULTY: the asked-for difficulty (power x shape x spin) is multiplied by this before it
         //     turns into dispersion. Above 1 the ask costs extra; near 0 it is almost free.
         dexRiskMin: 1.75, dexRiskMax: 0.15,        // at DEX 1 / DEX 10 (linear between)
+        dexRiskFloor: 0.05,                        // ...and past 10 (a caddie's help, statF) it carries on down to this, never free
+        past10: 0.5,                               // STATS PAST 10 (user request 2026-12-03): a caddie's help on top of a stat that's
+                                                   // already 10 still counts, each point past 10 as this much of a point (statEff)
         //     Tuned in the shape audit (2026-11-16) so draw minus fade is about: driver +10 yds total (draw carries a few
         //     less — this drive is slightly under-spun — and rolls ~15 more), irons and wedges +7-9 yds ("take one more club
         //     for a fade"), spin ~100-200 rpm less with woods and ~900-1700 less with irons and wedges, launch ~0.5-1.5 deg lower.
@@ -9269,19 +9278,27 @@
       };
 
       // the game's own scatter at Dexterity d (1..10, fractional allowed), from TUNE.dexSpreadByDex (swing audit S6.4)
+      // (past 10, statEff: it carries on at the 9-to-10 step, so Dexterity 12 plays as 11: 0.36 → 0.27)
       const dexSpreadAt = (d) => {
-        const t = TUNE.dexSpreadByDex, x = clamp((d || 5) - 1, 0, t.length - 1), i = Math.min(t.length - 2, Math.floor(x));
-        return lerp(t[i], t[i + 1], x - i);
+        const t = TUNE.dexSpreadByDex, x = clamp(statEff(d || 5) - 1, 0, t.length - 1 + 3 * TUNE.past10), i = Math.min(t.length - 2, Math.floor(x));
+        return Math.max(0.2, lerp(t[i], t[i + 1], x - i));
       };
       // 1 -> 0.82, 5 -> 1.00, 10 -> 1.10. Swing audit S4.4 (the user's direction: a career starts as a beginner): Power 1
       // swings a driver at about 94 mph, a typical amateur's, and Power 2 (a new career) at about 99; it was 0.90 + 0.025 a
       // point (102 mph at Power 1, a good club player). Power 5 and up are unchanged (5 is the tour average, the test round).
-      const powerMult = (p) => p <= 5 ? 0.82 + (p - 1) * 0.045 : 1.0 + (p - 5) * 0.02;
-      // Composure (1..10 stat points) offsets the behind-the-scenes Tilt penalty stacked by consecutive bad shots.
-      const compOffset = (c) => {
-        const pts = c > 10 ? c / 10 : (c || 5);
-        return lerp(0, TUNE.compOffsetMax, clamp((pts - 1) / 9, 0, 1));
-      };
+      // STATS PAST 10 (user request 2026-12-03): the coach takes a stat to 10, and a caddie's help goes on top, so with one
+      // on the bag a stat can be 11 to 13. Each point past 10 counts as TUNE.past10 of a point (statEff: 12 plays as 11),
+      // and statF is a stat's factor, 0 at 1 and 1 at 10, carrying on past 1 above 10. Whatever reads it keeps its result
+      // in bounds: a read's band never narrows below its floor nor its bias turns round, the cost of an ask never drops
+      // below TUNE.dexRiskFloor, Composure never takes all the Tilt off (TUNE.compOffsetCap).
+      const statEff = (v) => (v > 10 ? 10 + (v - 10) * TUNE.past10 : v);
+      const statF = (v) => (statEff(v) - 1) / 9;
+      // (past 10, Power carries on at the 5-to-10 rate: Power 12 plays as 11, 1.12)
+      const powerMult = (p) => { p = statEff(p); return p <= 5 ? 0.82 + (p - 1) * 0.045 : 1.0 + (p - 5) * 0.02; };
+      // Composure (stat points; past 10 with a caddie) offsets the behind-the-scenes Tilt penalty stacked by consecutive
+      // bad shots. (It read a value over 10 as the old 0–100 scale, so a Composure of 12 counted as 1.2: nothing uses that
+      // scale now.)
+      const compOffset = (c) => Math.min(TUNE.compOffsetCap, lerp(0, TUNE.compOffsetMax, Math.max(0, statF(c || 5))));
       function tiltPenalty(composure, badStreak = 0) {
         const n = Math.max(0, badStreak || 0);
         if (n <= 0) return 0;
@@ -9296,7 +9313,7 @@
         return { s, mishit: TUNE.fitMishit * s * s, power: 1 - TUNE.fitPower * s };
       }
       // How much a fully committed draw/fade is amplified at this Dexterity.
-      const shapeRange = (dex) => lerp(TUNE.shapeRangeMin, TUNE.shapeRangeMax, (dex - 1) / 9);
+      const shapeRange = (dex) => lerp(TUNE.shapeRangeMin, TUNE.shapeRangeMax, statF(dex));
 
       // Mouse speed at impact that counts as 100% tempo for a backswing of this length.
       const tempoTarget = (bsRaw, cal) => cal.vTarget * Math.pow(clamp(bsRaw, 0.15, 1), TUNE.tempoExp);
@@ -9409,7 +9426,7 @@
         const lie = LIES[env.lie], slope = SLOPES[env.slope];
         const tilt = tiltPenalty(env.composure, env.badStreak);
         const comp = tilt > 0.005 ? 'tilted' : 'neutral';
-        const dexF = (env.dex - 1) / 9;
+        const dexF = statF(env.dex);                       // (past 1 with a caddie's help past 10)
         const bell = () => rnd() + rnd() - 1;              // random in [-1, 1], weighted toward 0
         // Swing audit S6.4 (the user's direction: a career starts as a beginner and climbs to the tour): the game's own
         // scatter by Dexterity is a table, TUNE.dexSpreadByDex (Dex 1..10, interpolated). It is set so that, with the
@@ -9574,7 +9591,7 @@
         // face value, a dexterous player's costs a fraction. Contact is not an ask — missing the ball is the player's
         // own execution — so Dexterity does not excuse it.
         const asked = (1 + cx.power) * (1 + cx.shape) * (1 + cx.height) * (1 + cx.spin) * (1 + cx.lie) * (1 + cx.flop) * (1 + cx.grain) - 1;
-        const dexRisk = lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, dexF);
+        const dexRisk = Math.max(TUNE.dexRiskFloor, lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, dexF));
         // The wrong club for the lie and getting tilted multiply on top, like a missed contact: skill does not excuse them.
         const fit = clubFit(club, env.lie, env.teed);
         cx.club = TUNE.cxClub * fit.s;
@@ -9603,7 +9620,7 @@
         const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * (1 - 0.6 * bounceK);
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;
-        if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (env.power - 1));   // power stat muscles it out
+        if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (statEff(env.power) - 1));   // power stat muscles it out (past 10: statEff)
         if (lie.rough && club.rescue) liePower = 1 - (1 - liePower) * 0.7;              // a hybrid's sole cuts through grass: 30% less loss
         const groove = club.groove || 1, dirtyLie = !!lie.rough || env.lie === 'bunker' || env.lie === 'fbunker';
         if (lie.flier && !env.stock && rnd() < lie.flier * (1 + 2 * (1 - groove))) {        // occasionally grass trapped on the face kills the spin: it jumps and runs
@@ -10213,7 +10230,7 @@
       // cfg = { scaleFt, stimp, composure, badStreak, dex }
       function computePutt(sw, putter, cfg, rnd = Math.random) {
         const tilt = tiltPenalty(cfg.composure, cfg.badStreak);
-        const comp = tilt > 0.005 ? 'tilted' : 'neutral', dexF = (cfg.dex - 1) / 9, flags = [];
+        const comp = tilt > 0.005 ? 'tilted' : 'neutral', dexF = statF(cfg.dex), flags = [];     // (past 1 past 10: statF)
         const gate = puttGate(putter, cfg.composure, cfg.badStreak);
 
         // (Putting audit PT8) DEXTERITY is the hands: it sets how much of the stroke's direction reaches the ball, and how far
@@ -10767,7 +10784,7 @@
           pinFlag.scale.set(fk, fk, 1);
           pinFlag.position.y = pinBaseY + 2.1 - 0.14 * fk - (big ? 0 : 0.02);
         }
-        const perF = (state.perception - 1) / 9, n = Math.floor(beadBase.length * lerp(0.25, 1, perF));
+        const perF = statF(state.perception), n = Math.floor(beadBase.length * Math.min(1, lerp(0.25, 1, perF)));
         const reading = state.view !== 'address' || isPeeking();
         const ovh = state.view === 'overhead';
         // THE OVERHEADS (user request, 2026-11-21, chipping first, then putting: at high Perception the downhill arrows,
@@ -12448,9 +12465,10 @@
       // The player's read of the target marker's flat distance.
       function readMarker() {
         const flatFt = state.markDist / FT;
-        const perF = (state.perception - 1) / 9;
-        const bias = (puttReadU * 2 - 1) * lerp(0.10, 0, perF);
-        const half = lerp(0.12, 0.01, perF);
+        // (past 10 with a caddie, statF: no bias, and the band narrows on, to ±0.5% at the most)
+        const perF = statF(state.perception);
+        const bias = (puttReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF));
+        const half = Math.max(0.005, lerp(0.12, 0.01, perF));
         const lo = flatFt * (1 + bias - half), hi = flatFt * (1 + bias + half);
         const cupLo = green.distFt * (1 + bias - half), cupHi = green.distFt * (1 + bias + half);
         markRead = { flatFt, lo, hi, bias, half, cupLo, cupHi };
@@ -12702,8 +12720,8 @@
         const sig = `${chipKeyOf()}#${state.markDist.toFixed(3)}#${state.aim.toFixed(2)}#${state.perception}#${chipReadU}#${green.ball.x.toFixed(2)},${green.ball.z.toFixed(2)}`;
         if (!force && sig === chipSig && chipRead) return;
         chipSig = sig;
-        const rows = chipTable(), perF = (state.perception - 1) / 9, mult = CHIP_LIE_READ[state.lie] || 1;
-        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, perF) * mult, half = lerp(0.12, 0.015, perF) * mult;    // |bias| < half: the truth is always inside
+        const rows = chipTable(), perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;     // (past 10: statF)
+        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;    // |bias| < half: the truth is always inside
         const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
         const t = bsForCarry(rows, c), a = bsForCarry(rows, lo), b = bsForCarry(rows, hi), mid = bsForCarry(rows, c * (1 + bias));
         // flat rollout, from the middle of the band (not the true number), on whatever the marker sits on
@@ -15262,8 +15280,8 @@
           : tourLive() ? `<b>🏆 Resume your invitational</b><i>${tourById(career.tour.id).short} · thru ${career.tour.holes.filter(Boolean).length}</i>` : '<b>⛳ Play a match</b><i>Take on a local, or enter an invitational</i>';
         $('chStats').innerHTML = CAREER_STATS.map(([k, n, what]) => {
           const v = career.stats[k], cd = caddieOf();                     // the caddie's help: green pips past your own
-          const e = cd ? Math.min(COACH.maxStat, v + caddieBonus(cd)[k]) : v;
-          return `<div class="ch-stat" title="${n}: ${what}${e > v ? ` (${v} + ${e - v} from ${cd.short})` : ''}"><span>${n}</span><div class="ch-pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < v ? 'on' : i < e ? 'cad' : ''}"></i>`).join('')}</div><b>${e}</b></div>`;
+          const e = cd ? v + caddieBonus(cd)[k] : v;                      // (past 10 too: statEff)
+          return `<div class="ch-stat${e > COACH.maxStat ? ' past' : ''}" title="${n}: ${what}${e > v ? ` (${v} + ${e - v} from ${cd.short}${e > COACH.maxStat ? ': past 10, each point counts half' : ''})` : ''}"><span>${n}</span><div class="ch-pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < v ? 'on' : i < e ? 'cad' : ''}"></i>`).join('')}</div><b>${e}</b></div>`;
         }).join('');
       }
       // ---- the circuits (chunk 8): tier 2 opens at 40 reputation; tier 3 needs 120, players' irons, a newer driver and a
@@ -17322,7 +17340,7 @@
         const c = career, el = $('hmCarStats');
         if (!el) return;
         const st = c && c.stats ? c.stats : CAREER.stats, cd = c && c.caddie ? CADDIES.find((x) => x.id === c.caddie) || null : null, b = caddieBonus(cd);
-        const rows = CAREER_STATS.map(([k, n, what]) => { const v = Math.min(COACH.maxStat, st[k] || 1); return statRowHTML(n, what, v, Math.min(COACH.maxStat, v + (b[k] || 0))); }).join('');
+        const rows = CAREER_STATS.map(([k, n, what]) => { const v = Math.min(COACH.maxStat, st[k] || 1); return statRowHTML(n, what, v, v + (b[k] || 0)); }).join('');     // (a caddie's help goes past 10)
         const foot = !c ? `Every career starts at ${CAREER.stats.power} in each: lessons from the coach build them up`
           : `${cd ? `<span class="cadk">■</span> ${cd.short}'s help · ` : ''}Lessons from the coach (in the clubhouse) build them up · the arcade plays everyone at ${ARCADE_STATS.power}`;
         el.innerHTML = `${golferSvg('#35e0ff')}<div><div class="hm-st-h">${c ? 'Your golfer' : 'A new golfer'} · out of 10</div>${rows}<div class="hm-st-h hm-st-foot">${foot}</div></div>`;
@@ -17862,10 +17880,11 @@
       const caddieOf = () => (career && career.caddie && CADDIES.find((c) => c.id === career.caddie)) || null;
       // on your bag right now: a career is on, and not a match the caddie is sitting out (unpaid loop fee)
       const caddieOn = () => careerOn && !!caddieOf() && !(round.match && round.match.noCaddie);
-      // the career's stats with the caddie's help (never past 10)
+      // the career's stats with the caddie's help. It goes past 10 (user request 2026-12-03: with a stat already at 10 the
+      // caddie still helped nothing): each point past 10 counts as half a point (statEff, TUNE.past10)
       function careerStats() {
         const s = { ...career.stats }, b = caddieBonus(caddieOn() ? caddieOf() : null);
-        for (const k of Object.keys(b)) s[k] = Math.min(COACH.maxStat, s[k] + b[k]);
+        for (const k of Object.keys(b)) s[k] = s[k] + b[k];
         return s;
       }
       // between holes of a round: a calm caddie walks some (or all) of the tilt off
@@ -17890,8 +17909,8 @@
           const open = (career.tierMax || 1) >= c.tier && (career.rep || 0) >= c.rep, mine = cur === c.id;
           const b = caddieBonus(c), perk = (k, label) => {
             if (!b[k]) return '';
-            const got = Math.min(COACH.maxStat, st[k] + b[k]) - st[k];
-            return `<em class="${k === 'power' || k === 'dex' ? 'big' : ''}">+${b[k]} ${label}${got < b[k] ? ` <s>(+${got} for you: near the top)</s>` : ''}</em>`;
+            const past = Math.max(0, st[k] + b[k] - COACH.maxStat);           // (past 10 it still helps, at half a point a point)
+            return `<em class="${k === 'power' || k === 'dex' ? 'big' : ''}">+${b[k]} ${label}${past ? ` <s>(to ${st[k] + b[k]}: past 10 counts half)</s>` : ''}</em>`;
           };
           const perks = [perk('power', 'Power'), perk('dex', 'Dexterity'), perk('composure', 'Composure'), perk('perception', 'Perception'),
             c.calm === 1 ? '<em>walks off one level of tilt each hole</em>' : c.calm === 2 ? '<em>every hole starts with no tilt</em>' : ''].filter(Boolean).join('');
@@ -18632,7 +18651,7 @@
       function renderBagRoom() {
         const V = bagView, G = V ? V.gear : { bag: career.bag, out: career.out || [], snapped: career.snapped || [], putter: career.putter, putters: career.putters || [], spares: career.spares || [], caddie: career.caddie };
         const cd = G.caddie ? CADDIES.find((c) => c.id === G.caddie) || null : null;
-        const statsOf = () => { if (!V) return careerStats(); const s = { ...(G.stats || CAREER.stats) }, b = caddieBonus(cd); for (const k of Object.keys(b)) s[k] = Math.min(COACH.maxStat, s[k] + b[k]); return s; };
+        const statsOf = () => { if (!V) return careerStats(); const s = { ...(G.stats || CAREER.stats) }, b = caddieBonus(cd); for (const k of Object.keys(b)) s[k] = s[k] + b[k]; return s; };     // (past 10 too)
         const eff = statsOf();
         // a friend's club: their model in the slot, their stats (and their career's seed for a used club's bent lie), then put everything back
         const numbersOf = (i) => {
@@ -19813,13 +19832,13 @@
       function windRead(mph = state.windMph, from = state.windDir, holeI = hp.on ? hp.holeIdx : -1) {
         const m = Math.round(mph || 0);
         if (!m) return { lo: 0, hi: 0, mid: 0, exact: true, txt: '0' };
-        const perF = clamp((state.perception - 1) / 9, 0, 1);
+        const perF = Math.max(0, statF(state.perception)), perF1 = Math.min(1, perF);     // (past 10: the band narrows on to the true number)
         if (windRead.session === undefined) windRead.session = (Math.random() * 4294967296) >>> 0;     // (the session's, set on first use)
         let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(from || 0) + 1, 2246822519);
         for (const ch of (courseV && courseV.course) || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
         const u = rng32(h >>> 0)();
-        const half = m * lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF) + lerp(TUNE.windReadMph, 0, perF);
-        const bias = (u * 2 - 1) * m * lerp(TUNE.windReadBias, 0, perF);
+        const half = m * Math.max(0, lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF)) + lerp(TUNE.windReadMph, 0, perF1);
+        const bias = (u * 2 - 1) * m * lerp(TUNE.windReadBias, 0, perF1);
         const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
         return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
       }
@@ -20965,11 +20984,11 @@
           return { carry: s.carry, total: s.total, carryLo: c, carryHi: c, totalLo: t, totalHi: t, carryMid: s.carry, totalMid: s.total, carryTxt: String(c), totalTxt: String(t), exact: true, half: 0 };
         }
         const lie = LIES[state.lie], club = CLUBS[ci], fit = clubFit(club, state.lie, isTeed(club));
-        const perF = (state.perception - 1) / 9;
+        const perF = statF(state.perception);                // (past 10: no bias, and the band narrows on to 6% of the spread)
         const baseSpread = (lie.pVar || 0.05) * 1.9 + fit.s * 0.08;
-        const half = baseSpread * lerp(1.0, 0.12, perF);
+        const half = baseSpread * Math.max(0.06, lerp(1.0, 0.12, perF));
         const u = rng32((state.lieSeed ^ (ci * 7919)) + 17)();
-        const bias = (u * 2 - 1) * baseSpread * 0.5 * lerp(1.0, 0, perF);
+        const bias = (u * 2 - 1) * baseSpread * 0.5 * lerp(1.0, 0, Math.min(1, perF));
         const lf = lieFactor(ci), ac = s.carry * lf.carry, at = s.total * lf.total;     // the lie's real average (S6.2)
         const carryLo = Math.max(1, Math.round(ac * (1 + bias - half)));
         const carryHi = Math.max(carryLo + 1, Math.round(ac * (1 + bias + half)));
@@ -21257,7 +21276,7 @@
         $('outWindDir').textContent = `${state.windDir}°`;
         $('outWindDir').title = windFromWords(state.windDir);
         $('outPower').textContent = `${state.power} · ${(powerMult(state.power) * 100).toFixed(0)}%`;
-        const dexRisk = lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, (state.dex - 1) / 9);
+        const dexRisk = Math.max(TUNE.dexRiskFloor, lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, statF(state.dex)));
         $('outDex').textContent = `${state.dex} · ${dexRisk > 1 ? '+' : '−'}${Math.abs(Math.round((dexRisk - 1) * 100))}%`;
         $('outDex').title = `Risk from a difficult shot is multiplied by ${dexRisk.toFixed(2)}. Shot-shaping range ${shapeRange(state.dex).toFixed(2)}×.`;
         $('inComp').value = state.composure;
@@ -22442,6 +22461,7 @@
       window.__golf = {
         // (swing audit, SWING_AUDIT_PLAN.md: internals the audit's probes read; nothing here changes how the game plays)
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
+        statEff, statF, shapeRange, compOffset,     // (stats past 10: tools/test/stats-past10.js)
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
@@ -22450,7 +22470,7 @@
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
-        get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns,
+        get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)

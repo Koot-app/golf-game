@@ -5211,6 +5211,8 @@
     
 
     
+
+    
   </style>
 </head>
 
@@ -5667,6 +5669,7 @@
         tiltMax: 5,
         tiltBetterLie: 0.5,
         compOffsetMax: 0.85,
+        compOffsetCap: 0.95,
         fitPower: 0.45,
         fitLaunch: 0.35,
         fitMishit: 0.85,
@@ -5685,6 +5688,8 @@
         shapeRangeMin: 1.15, shapeRangeMax: 2.1,
         shapeRampLo: 1.5, shapeRampHi: 6,
         dexRiskMin: 1.75, dexRiskMax: 0.15,
+        dexRiskFloor: 0.05,
+        past10: 0.5,
         shapeFullDeg: 8, shapeFullPerLoft: 0.45, shapeLaunchDeg: 1.0, shapeSpin: 0.10, shapeKeep: 0.10, shapeRoll: 0.35,
         shapeLoftLo: 10.5, shapeLoftHi: 20, shapeAirMin: 0.4,
         chipRelease: 0.3, chipKickMs: 2.0, chipKickRpm: 6000, chipKickShare: 0.5,
@@ -5770,14 +5775,13 @@
       };
 
       const dexSpreadAt = (d) => {
-        const t = TUNE.dexSpreadByDex, x = clamp((d || 5) - 1, 0, t.length - 1), i = Math.min(t.length - 2, Math.floor(x));
-        return lerp(t[i], t[i + 1], x - i);
+        const t = TUNE.dexSpreadByDex, x = clamp(statEff(d || 5) - 1, 0, t.length - 1 + 3 * TUNE.past10), i = Math.min(t.length - 2, Math.floor(x));
+        return Math.max(0.2, lerp(t[i], t[i + 1], x - i));
       };
-      const powerMult = (p) => p <= 5 ? 0.82 + (p - 1) * 0.045 : 1.0 + (p - 5) * 0.02;
-      const compOffset = (c) => {
-        const pts = c > 10 ? c / 10 : (c || 5);
-        return lerp(0, TUNE.compOffsetMax, clamp((pts - 1) / 9, 0, 1));
-      };
+      const statEff = (v) => (v > 10 ? 10 + (v - 10) * TUNE.past10 : v);
+      const statF = (v) => (statEff(v) - 1) / 9;
+      const powerMult = (p) => { p = statEff(p); return p <= 5 ? 0.82 + (p - 1) * 0.045 : 1.0 + (p - 5) * 0.02; };
+      const compOffset = (c) => Math.min(TUNE.compOffsetCap, lerp(0, TUNE.compOffsetMax, Math.max(0, statF(c || 5))));
       function tiltPenalty(composure, badStreak = 0) {
         const n = Math.max(0, badStreak || 0);
         if (n <= 0) return 0;
@@ -5790,7 +5794,7 @@
         const s = clamp((lie.need - (club.loft + (lie.rough ? club.rescue || 0 : 0))) / lie.span, 0, 1);
         return { s, mishit: TUNE.fitMishit * s * s, power: 1 - TUNE.fitPower * s };
       }
-      const shapeRange = (dex) => lerp(TUNE.shapeRangeMin, TUNE.shapeRangeMax, (dex - 1) / 9);
+      const shapeRange = (dex) => lerp(TUNE.shapeRangeMin, TUNE.shapeRangeMax, statF(dex));
 
       const tempoTarget = (bsRaw, cal) => cal.vTarget * Math.pow(clamp(bsRaw, 0.15, 1), TUNE.tempoExp);
       const powerFromBackswing = (bs) => bs > 1 ? 1 + (bs - 1) * TUNE.backswingGain : Math.pow(bs, TUNE.backswingExp);
@@ -5875,7 +5879,7 @@
         const lie = LIES[env.lie], slope = SLOPES[env.slope];
         const tilt = tiltPenalty(env.composure, env.badStreak);
         const comp = tilt > 0.005 ? 'tilted' : 'neutral';
-        const dexF = (env.dex - 1) / 9;
+        const dexF = statF(env.dex);
         const bell = () => rnd() + rnd() - 1;
         const dexSpread = env.stock ? 0 : dexSpreadAt(env.dex);
         const flags = [];
@@ -5957,7 +5961,7 @@
           contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - TUNE.contactFree) / (TUNE.contactFull - TUNE.contactFree), 0, 1),
         };
         const asked = (1 + cx.power) * (1 + cx.shape) * (1 + cx.height) * (1 + cx.spin) * (1 + cx.lie) * (1 + cx.flop) * (1 + cx.grain) - 1;
-        const dexRisk = lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, dexF);
+        const dexRisk = Math.max(TUNE.dexRiskFloor, lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, dexF));
         const fit = clubFit(club, env.lie, env.teed);
         cx.club = TUNE.cxClub * fit.s;
         cx.tilt = tilt;
@@ -5976,7 +5980,7 @@
         const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * (1 - 0.6 * bounceK);
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;
-        if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (env.power - 1));
+        if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (statEff(env.power) - 1));
         if (lie.rough && club.rescue) liePower = 1 - (1 - liePower) * 0.7;
         const groove = club.groove || 1, dirtyLie = !!lie.rough || env.lie === 'bunker' || env.lie === 'fbunker';
         if (lie.flier && !env.stock && rnd() < lie.flier * (1 + 2 * (1 - groove))) {
@@ -6448,7 +6452,7 @@
 
       function computePutt(sw, putter, cfg, rnd = Math.random) {
         const tilt = tiltPenalty(cfg.composure, cfg.badStreak);
-        const comp = tilt > 0.005 ? 'tilted' : 'neutral', dexF = (cfg.dex - 1) / 9, flags = [];
+        const comp = tilt > 0.005 ? 'tilted' : 'neutral', dexF = statF(cfg.dex), flags = [];
         const gate = puttGate(putter, cfg.composure, cfg.badStreak);
 
         const dexLine = lerp(PUTT.dexLine[0], PUTT.dexLine[1], dexF), dexStrike = lerp(PUTT.dexStrike[0], PUTT.dexStrike[1], dexF);
@@ -6932,7 +6936,7 @@
           pinFlag.scale.set(fk, fk, 1);
           pinFlag.position.y = pinBaseY + 2.1 - 0.14 * fk - (big ? 0 : 0.02);
         }
-        const perF = (state.perception - 1) / 9, n = Math.floor(beadBase.length * lerp(0.25, 1, perF));
+        const perF = statF(state.perception), n = Math.floor(beadBase.length * Math.min(1, lerp(0.25, 1, perF)));
         const reading = state.view !== 'address' || isPeeking();
         const ovh = state.view === 'overhead';
         beads.visible = reading;
@@ -8434,9 +8438,9 @@
 
       function readMarker() {
         const flatFt = state.markDist / FT;
-        const perF = (state.perception - 1) / 9;
-        const bias = (puttReadU * 2 - 1) * lerp(0.10, 0, perF);
-        const half = lerp(0.12, 0.01, perF);
+        const perF = statF(state.perception);
+        const bias = (puttReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF));
+        const half = Math.max(0.005, lerp(0.12, 0.01, perF));
         const lo = flatFt * (1 + bias - half), hi = flatFt * (1 + bias + half);
         const cupLo = green.distFt * (1 + bias - half), cupHi = green.distFt * (1 + bias + half);
         markRead = { flatFt, lo, hi, bias, half, cupLo, cupHi };
@@ -8658,8 +8662,8 @@
         const sig = `${chipKeyOf()}#${state.markDist.toFixed(3)}#${state.aim.toFixed(2)}#${state.perception}#${chipReadU}#${green.ball.x.toFixed(2)},${green.ball.z.toFixed(2)}`;
         if (!force && sig === chipSig && chipRead) return;
         chipSig = sig;
-        const rows = chipTable(), perF = (state.perception - 1) / 9, mult = CHIP_LIE_READ[state.lie] || 1;
-        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, perF) * mult, half = lerp(0.12, 0.015, perF) * mult;
+        const rows = chipTable(), perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;
+        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;
         const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
         const t = bsForCarry(rows, c), a = bsForCarry(rows, lo), b = bsForCarry(rows, hi), mid = bsForCarry(rows, c * (1 + bias));
         const hd = heading(state.aim), surf = green.surfAt(hd.x * c, hd.z * c);
@@ -10563,13 +10567,13 @@
       function windRead(mph = state.windMph, from = state.windDir, holeI = hp.on ? hp.holeIdx : -1) {
         const m = Math.round(mph || 0);
         if (!m) return { lo: 0, hi: 0, mid: 0, exact: true, txt: '0' };
-        const perF = clamp((state.perception - 1) / 9, 0, 1);
+        const perF = Math.max(0, statF(state.perception)), perF1 = Math.min(1, perF);
         if (windRead.session === undefined) windRead.session = (Math.random() * 4294967296) >>> 0;
         let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(from || 0) + 1, 2246822519);
         for (const ch of (courseV && courseV.course) || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
         const u = rng32(h >>> 0)();
-        const half = m * lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF) + lerp(TUNE.windReadMph, 0, perF);
-        const bias = (u * 2 - 1) * m * lerp(TUNE.windReadBias, 0, perF);
+        const half = m * Math.max(0, lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF)) + lerp(TUNE.windReadMph, 0, perF1);
+        const bias = (u * 2 - 1) * m * lerp(TUNE.windReadBias, 0, perF1);
         const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
         return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
       }
@@ -11395,11 +11399,11 @@
           return { carry: s.carry, total: s.total, carryLo: c, carryHi: c, totalLo: t, totalHi: t, carryMid: s.carry, totalMid: s.total, carryTxt: String(c), totalTxt: String(t), exact: true, half: 0 };
         }
         const lie = LIES[state.lie], club = CLUBS[ci], fit = clubFit(club, state.lie, isTeed(club));
-        const perF = (state.perception - 1) / 9;
+        const perF = statF(state.perception);
         const baseSpread = (lie.pVar || 0.05) * 1.9 + fit.s * 0.08;
-        const half = baseSpread * lerp(1.0, 0.12, perF);
+        const half = baseSpread * Math.max(0.06, lerp(1.0, 0.12, perF));
         const u = rng32((state.lieSeed ^ (ci * 7919)) + 17)();
-        const bias = (u * 2 - 1) * baseSpread * 0.5 * lerp(1.0, 0, perF);
+        const bias = (u * 2 - 1) * baseSpread * 0.5 * lerp(1.0, 0, Math.min(1, perF));
         const lf = lieFactor(ci), ac = s.carry * lf.carry, at = s.total * lf.total;
         const carryLo = Math.max(1, Math.round(ac * (1 + bias - half)));
         const carryHi = Math.max(carryLo + 1, Math.round(ac * (1 + bias + half)));
@@ -11594,7 +11598,7 @@
         $('outWindDir').textContent = `${state.windDir}°`;
         $('outWindDir').title = windFromWords(state.windDir);
         $('outPower').textContent = `${state.power} · ${(powerMult(state.power) * 100).toFixed(0)}%`;
-        const dexRisk = lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, (state.dex - 1) / 9);
+        const dexRisk = Math.max(TUNE.dexRiskFloor, lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, statF(state.dex)));
         $('outDex').textContent = `${state.dex} · ${dexRisk > 1 ? '+' : '−'}${Math.abs(Math.round((dexRisk - 1) * 100))}%`;
         $('outDex').title = `Risk from a difficult shot is multiplied by ${dexRisk.toFixed(2)}. Shot-shaping range ${shapeRange(state.dex).toFixed(2)}×.`;
         $('inComp').value = state.composure;
@@ -12580,6 +12584,7 @@
       }
       window.__golf = {
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
+        statEff, statF, shapeRange, compOffset,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
