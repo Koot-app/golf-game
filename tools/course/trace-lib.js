@@ -1,4 +1,4 @@
-// Shared by the course traces (t2-trace.js, t3-trace.js): turns a trace in screenshot pixels into a HOLES_Tn block
+// Shared by the course traces (t2-trace.js, t3-trace.js, t4-trace.js): turns a trace in screenshot pixels into a HOLES_Tn block
 // and writes it into index.html between "const HOLES_Tn = [" and its "(end of HOLES_Tn ...)" line.
 //
 // A hole in a trace (pixels of the 923 x 2000 screenshot as displayed, except sizes given in yards):
@@ -16,7 +16,7 @@
 //   treeGap   metres between the first cut and the tree line (default 7)
 //   lanes     [{ pts: [point, ...], w }]: a second route to the green, fairway w yards either side of its line
 //   terrain   the hole's ground (makeTerrain's def.terrain): { tee: [m, yds], rise: [yds, m], profile: [[f, m], ...],
-//             roll: m, table: m } (makeTerrain explains them)
+//             cant: [slope, f0, f1], roll: m, table: m } (makeTerrain explains them)
 const fs = require('fs'), path = require('path');
 // green outlines: radius x (1 + sum amp*cos(k*theta - phase)); theta from the green's own +x (0 right, 90 the far side)
 const kidney = (at, a2 = 0.08, a3 = 0.09) => [[2, -a2, (2 * at + 720) % 360], [3, -a3, (3 * at + 1080) % 360]];   // a bite out of the edge at `at` degrees

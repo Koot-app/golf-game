@@ -1,5 +1,5 @@
-// HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; live since, on Rolling
-// Pines, Cedar Hollow and Hawthorne, the last two designed from the user's notes on the real holes). The
+// HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; live since, on every
+// course: Rolling Pines, and Cedar Hollow, Hawthorne and Blackwater designed from the user's notes on the real holes). The
 // holes as written (Rolling Pines) are built on rolling ground. For each of the nine holes: how long it takes to build,
 // the ground's range, how steep the fairway gets (the steepest, and nine in ten points under), that the tee, the green
 // and the bunkers are level (the putting surface and the bowls are as they were), and a drive down the middle: where it
@@ -115,6 +115,46 @@
     if (D.table && !(table > 0.6 * D.table)) { hawOk = false; hnotes.push(`${i + 1}: the tabletop is only ${table.toFixed(1)} m up`); }
   }
   say(hawOk, `Hawthorne's ground is as the notes have it: the climbs and falls along each hole, steady, the greens, bunkers and ponds level, the 6th and 9th up on tabletops${hnotes.length ? ` (${hnotes.join('; ')})` : ''}`);
+  // BLACKWATER NATIONAL, designed (user notes 2026-12-03 and the course's own hole guide): Hawthorne's checks (the
+  // heights along the line, fairways under 8%, the greens, greenside bunkers and ponds level, the tabletops up), and:
+  // a hole with no climb or fall stays flat, the 3rd's fairway tilts down to the left, and the 7th's green stands
+  // above the pond beside it without being pulled down to it (the water is 2-8 yds from the green's sand there: the
+  // bank between them is one grid cell, so the long bunker's water-side lip and the pond's edge tilt with it)
+  g.setCourse(4); await sleep(200);
+  out.push('', 'Blackwater  profile: want → got (m)                        green   fairway max   green / bunkers / ponds   table / tilt / pond');
+  let bwOk = true; const bnotes = [];
+  for (let i = 0; i < 9; i++) {
+    g.selectHole(i);
+    const h = g.hole, T = h.terrT, D = g.HOLE.terrain, at = (s) => { const p = g.pathPoint(Math.max(0, s)); return h.terr(p.x, p.z); };
+    const sF = h.cl.find((p) => Math.sqrt(g.inEllipse(h.green, p.x, p.z)) < (D.table ? 2.3 : 1.6)).s - 18;
+    const got = (D.profile || []).map(([f, m]) => [m, at(f * sF)]);
+    let fmax = 0, lo = Infinity, hi = -Infinity;
+    for (let s = h.from; s < sF; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z); fmax = Math.max(fmax, Math.hypot(gr.x, gr.z)); }
+    for (let s = 0; s <= sF; s += 4) { lo = Math.min(lo, at(s)); hi = Math.max(hi, at(s)); }
+    const [grn, pnd] = levels(h); let bnk = 0;
+    for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) for (const d of h.dips) if (d.type === 'bunker') bnk = Math.max(bnk, slope(...pt(d, a, r)));
+    const table = D.table ? T.green - at(sF - 10) : null, extra = [];
+    if (table !== null) extra.push(`up ${table.toFixed(1)} m`);
+    // (the cant: 20 m right of the line less 20 m left of it, halfway along the tilted part)
+    let cant = null;
+    if (D.cant) {
+      const s = (D.cant[1] + D.cant[2]) / 2 * sF, p = g.pathPoint(s), q = g.pathPoint(s + 2), l = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / l, nz = (q.x - p.x) / l;
+      cant = h.terr(p.x + nx * 20, p.z + nz * 20) - h.terr(p.x - nx * 20, p.z - nz * 20);
+      extra.push(`right ${cant.toFixed(1)} m above left over 40 m`);
+    }
+    // (the big pond by a tabletop green: how far the green stands above it)
+    const big = D.table && h.water.find((w) => Math.min(w.rx, w.rz) > 5), drop = big ? T.green - h.terr(big.x, big.z) : null;
+    if (drop !== null) extra.push(`${drop.toFixed(1)} m above its pond`);
+    out.push(`  ${i + 1}  ${(got.map(([w, v]) => `${w} → ${v.toFixed(1)}`).join(', ') || `flat: ${lo.toFixed(1)}..${hi.toFixed(1)}`).padEnd(52)}  ${T.green.toFixed(1).padStart(5)}   ${(fmax * 100).toFixed(1).padStart(5)}%        ${(grn * 100).toFixed(1)}% / ${(bnk * 100).toFixed(1)}% / ${(pnd * 100).toFixed(1)}%        ${extra.join(', ')}`);
+    for (const [w, v] of got) if (Math.abs(v - w) > 0.5 + 2 * (D.roll || 0)) { bwOk = false; bnotes.push(`${i + 1}: ${v.toFixed(1)} m where the notes want ${w}`); }
+    if (!D.profile && hi - lo > 2 * (D.roll || 0) + 0.6) { bwOk = false; bnotes.push(`${i + 1}: not flat (${(hi - lo).toFixed(1)} m)`); }
+    if (fmax > 0.08) { bwOk = false; bnotes.push(`${i + 1}: ${(fmax * 100).toFixed(0)}% on the fairway`); }
+    if (grn > 0.01 || bnk > (drop !== null ? 0.25 : 0.01) || pnd > (drop !== null ? 0.16 : 0.01)) { bwOk = false; bnotes.push(`${i + 1}: not level (green ${(grn * 100).toFixed(1)}%, bunkers ${(bnk * 100).toFixed(1)}%, ponds ${(pnd * 100).toFixed(1)}%)`); }
+    if (D.table && !(table > 0.6 * D.table)) { bwOk = false; bnotes.push(`${i + 1}: the tabletop is only ${table.toFixed(1)} m up`); }
+    if (D.cant && !(cant > 0.7 * D.cant[0] * 40 && cant < 1.3 * D.cant[0] * 40)) { bwOk = false; bnotes.push(`${i + 1}: the fairway's tilt is ${cant.toFixed(1)} m over 40 m, not ${(D.cant[0] * 40).toFixed(1)}`); }
+    if (drop !== null && !(drop > 0.6 * D.table)) { bwOk = false; bnotes.push(`${i + 1}: the green is only ${drop.toFixed(1)} m above its pond`); }
+  }
+  say(bwOk, `Blackwater's ground is as the notes have it: the climbs and falls along each hole, the flat holes flat, the 3rd's fairway tilting left, the greens, bunkers and ponds level, the 1st and 7th greens raised${bnotes.length ? ` (${bnotes.join('; ')})` : ''}`);
   g.setCourse(null); await sleep(200);
   // a career round at the muni is on the hills too (user decision 2026-12-03: "on everywhere, career too")
   if (g.openMatchPicker) {
