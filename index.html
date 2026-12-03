@@ -11170,6 +11170,7 @@
           path: [[0, 0], [-9, -93], [-16, -146], [-17, -185], [-19, -244], [-21, -280], [-25, -314]],          // 315 yds along the fairway, 315 from tee to green
           halfWidth: 17, firstCut: 8,
           fairway: [[-9, -93, 12.5, 9.5], [-12, -118, 19, 15.5], [-16, -146, 19.5, 19], [-17, -185, 18, 18], [-18, -216, 17.5, 16.5], [-19, -244, 16, 14], [-19, -262, 12.5, 9.5], [-20, -270, 8, 6.5], [-21, -280, 10.5, 10], [-23, -294, 8.5, 8.5]],
+          terrain: { rise: [20, 0.8], roll: 0.2 },        // flat and open; up into the green from 10-20 yds short
           green: { x: -25, z: -314, rx: 13, rz: 14.5, rot: 0.15, shape: [[2, -0.07, 270], [3, -0.09, 225]] }, pin: [-27, -311],
           greenSurface: { tilt: { x: -0.006, z: -0.010 }, bumps: [{ x: -4, z: 3, amp: 4, sigma: 4 }, { x: 4, z: -5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11184,6 +11185,7 @@
           halfWidth: 20, firstCut: 8,
           fairway: [[-94, -82, 4, 4], [-100, -95, 17, 17], [-110, -146, 23.5, 25], [-101, -196, 27, 28.5], [-84, -250, 22, 23.5], [-74, -290, 15, 18.5], [-71, -304, 8.5, 10], [-70, -312, 2.5, 2.5], [-57, -327, 2.5, 2.5], [-52, -332, 6.5, 6.5], [-31, -350, 12.5, 12.5], [-11, -369, 12, 11.5], [3, -380, 8.5, 8]],
           fairwayGaps: [[[-70, -313], [-57, -326]]],
+          terrain: { tee: [3.5, 80], rise: [50, 0.8], roll: 0.3 },        // elevated tee down a chute, the fairway flat, a little up the last 50 yds
           green: { x: 10, z: -387, rx: 13.5, rz: 11.5, rot: 0, shape: [[2, -0.08, 130], [3, -0.08, 15]] }, pin: [13, -384],
           greenSurface: { tilt: { x: 0.007, z: -0.006 }, tiers: [{ x: 0, z: 0, ang: -0.7, rise: 4, width: 5 }], bumps: [{ x: 5, z: 3, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11199,6 +11201,7 @@
           path: [[0, 0], [-30, -59], [-74, -111], [-78, -164], [-76, -206], [-67, -238], [-55, -269], [-37, -297], [-16, -325], [0, -345]],          // 390 yds along the fairway, 345 from tee to green
           halfWidth: 20, firstCut: 8,
           fairway: [[-55, -88, 3.5, 3.5], [-74, -111, 23, 20], [-78, -164, 28, 23], [-76, -206, 25, 23], [-67, -238, 17, 18.5], [-57, -266, 10.5, 12], [-48, -279, 5.5, 5.5], [-34, -301, 12.5, 12.5], [-15, -327, 11, 11], [-6, -337, 7.5, 7.5]],
+          terrain: { roll: 0.8 },        // flat, gently rolling throughout
           green: { x: 0, z: -345, rx: 10.5, rz: 17, rot: -0.15, shape: [[1, -0.1, 270], [3, 0.1, 90]] }, pin: [-1, -351],
           greenSurface: { tilt: { x: -0.008, z: -0.008 }, bumps: [{ x: 3, z: 4, amp: 4, sigma: 4.5 }, { x: -4, z: -5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11213,6 +11216,7 @@
           path: [[0, 0], [-7, -127], [-15, -182], [-13, -246], [-7, -288], [-4, -333]],          // 334 yds along the fairway, 333 from tee to green
           halfWidth: 16, firstCut: 7,
           fairway: [[-7, -127, 2.5, 2.5], [-10, -151, 12, 12], [-15, -182, 12.5, 17.5], [-14, -216, 10.5, 22.5], [-13, -246, 10.5, 27], [-9, -273, 11, 26], [-7, -289, 6.5, 24.5], [-5, -306, 2, 21.5], [-4, -318, 0, 16.5]],
+          terrain: { tee: [2.5, 100], rise: [150, 2.5], roll: 0.3 },        // a slightly elevated tee onto a lower fairway, uphill the last 150 yds
           green: { x: -4, z: -333, rx: 11.5, rz: 12.5, rot: 0, shape: [[2, -0.07, 90], [3, -0.08, 315]] }, pin: [-1, -335],
           greenSurface: { tilt: { x: 0.004, z: -0.011 }, bumps: [{ x: -5, z: 2, amp: 3, sigma: 4 }] },
           bunkers: [
@@ -11227,6 +11231,7 @@
           path: [[0, 0], [-7, -61], [-14, -104], [-17, -132], [-21, -162]],          // 163 yds along the fairway, 163 from tee to green
           halfWidth: 7, firstCut: 6,
           fairway: [[-13, -102, 4.5, 4], [-15, -112, 8.5, 6.5], [-16, -127, 7.5, 4], [-18, -137, 6, 3.5], [-19, -144, 5, 4.5]],
+          terrain: { roll: 0.2 },        // generally flat
           green: { x: -21, z: -162, rx: 10, rz: 16, rot: 0.2, shape: [[2, -0.2, 0], [3, 0.05, 90]] }, pin: [-22, -156],
           greenSurface: { tilt: { x: -0.005, z: -0.009 }, tiers: [{ x: 0, z: -1, ang: -Math.PI / 2, rise: 4, width: 4 }], bumps: [{ x: 3, z: 6, amp: -3, sigma: 3.5 }] },
           bunkers: [
@@ -11241,6 +11246,7 @@
           path: [[0, 0], [25, -37], [50, -60], [61, -105], [71, -156], [63, -217], [48, -281], [36, -340]],          // 364 yds along the fairway, 342 from tee to green
           halfWidth: 19, firstCut: 7,
           fairway: [[41, -49, 3.5, 3.5], [50, -60, 18.5, 18], [61, -105, 27, 25.5], [71, -156, 21, 15], [67, -191, 24.5, 19.5], [63, -217, 27.5, 18.5], [55, -251, 27, 18], [48, -281, 21.5, 18.5], [44, -295, 15.5, 15.5], [41, -314, 17, 15], [39, -327, 12.5, 12.5]],
+          terrain: { rise: [100, 1.8], roll: 0.6 },        // some undulation, slightly uphill the last 100 yds
           green: { x: 36, z: -340, rx: 11.5, rz: 14.5, rot: 0, shape: [[2, -0.24, 0]] }, pin: [37, -347],
           greenSurface: { tilt: { x: 0.006, z: -0.008 }, bumps: [{ x: -3, z: -3, amp: 4, sigma: 4 }, { x: 4, z: 5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11254,6 +11260,7 @@
           path: [[0, 0], [-3, -82], [-7, -115], [-12, -149], [-17, -179]],          // 180 yds along the fairway, 180 from tee to green
           halfWidth: 12, firstCut: 7,
           fairway: [[-6, -106, 3.5, 3.5], [-7, -115, 14, 9], [-9, -132, 17.5, 12.5], [-11, -145, 13.5, 10], [-12, -151, 5.5, 5.5], [-13, -158, 4, 5], [-15, -167, 3, 4.5]],
+          terrain: { roll: 0.5 },        // flat with light contouring
           green: { x: -17, z: -179, rx: 10, rz: 14, rot: 0.55, shape: [[1, -0.09, 270], [3, 0.09, 90]] }, pin: [-19, -183],
           greenSurface: { tilt: { x: -0.007, z: -0.006 }, tiers: [{ x: 0, z: 0, ang: 0, rise: 4, width: 5 }], bumps: [{ x: -6, z: 3, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11267,6 +11274,8 @@
           path: [[0, 0], [1, -125], [8, -251], [38, -305], [56, -355], [53, -403], [34, -437], [0, -448]],          // 489 yds along the fairway, 448 from tee to green
           halfWidth: 16, firstCut: 8,
           fairway: [[1, -71, 4, 4], [1, -94, 13.5, 17.5], [1, -125, 12.5, 25], [4, -182, 11.5, 24], [7, -240, 21, 23], [22, -278, 17.5, 17.5], [38, -305, 17.5, 16], [56, -355, 17.5, 11.5], [53, -403, 16, 13.5], [34, -437, 15.5, 13.5], [17, -444, 11.5, 11.5]],
+          lanes: [{ pts: [[12, -271], [3, -294], [-7, -320], [-15, -355], [-18, -390], [-14, -420], [-6, -437]], w: 6 }],        // the narrow left route
+          terrain: { roll: 0.25 },        // flat
           green: { x: 0, z: -448, rx: 11, rz: 13, rot: 0.3, shape: [[2, -0.07, 0], [3, -0.08, 180]] }, pin: [2, -451],
           greenSurface: { tilt: { x: 0.005, z: -0.010 }, bumps: [{ x: 3, z: -4, amp: 3, sigma: 4 }, { x: -4, z: 5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11274,7 +11283,7 @@
             { x: 32, z: -217, rx: 4.5, rz: 10, rot: 0.1, type: 'fbunker', depth: 2.5 },        // right of the landing zone
             { x: -20, z: -449, rx: 4, rz: 4, rot: 0, type: 'bunker', depth: 3 },        // left of the green
           ],
-          hardpan: [], water: [], groves: [{ x: 14, z: -338, rx: 14, rz: 38 }],
+          hardpan: [], water: [], groves: [{ x: 13, z: -370, rx: 13, rz: 52 }],
         },
         {
           name: 'Hole 9', par: 4, si: 4, desc: 'Carry the pond, then bend left', ob: 42, wind: { mph: 8, from: 240 }, stimp: 11.5,
@@ -11282,6 +11291,7 @@
           halfWidth: 18, firstCut: 7,
           fairway: [[25, -91, 2.5, 2.5], [27, -103, 8.5, 8.5], [32, -121, 8.5, 8.5], [45, -183, 13.5, 22.5], [49, -197, 18, 21], [42, -225, 22.5, 19], [34, -255, 25.5, 14.5], [23, -272, 16.5, 12], [18, -282, 8, 7.5], [10, -293, 6, 6]],
           fairwayGaps: [[[34, -125], [45, -181]]],
+          terrain: { rise: [50, 0.8], roll: 0.25 },        // flat, a very slight rise the last 50 yds
           green: { x: -1, z: -310, rx: 11.5, rz: 12, rot: 0, shape: [[2, -0.1, 300], [3, -0.1, 270]] }, pin: [-4, -308],
           greenSurface: { tilt: { x: -0.006, z: -0.012 }, bumps: [{ x: -3, z: 3, amp: 4, sigma: 4 }] },
           bunkers: [
@@ -11690,6 +11700,16 @@
         h.fescue = (def.fescue || []).map(el);
         h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h }));
         h.treeGap = def.treeGap ?? 7;
+        // (HOLES_T2's 8th, user notes 2026-12-03: "a central strip of trees splits the fairway into two routes ... the left
+        //  route is quite narrow") lanes: [{ pts: [[x, z], ...], w }] yards, a second way to the green, fairway w either
+        //  side of its own line (smoothed like the centre line), the first cut round it, out of bounds LANE_ROOM past its
+        //  edge; the trees between the two routes stand where neither corridor is
+        h.lanes = (def.lanes || []).map((l) => {
+          const pts = new THREE.CatmullRomCurve3(l.pts.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal').getSpacedPoints(60);
+          const cl = pts.map((p) => ({ x: p.x, z: p.z, s: 0 }));
+          for (let i = 1; i < cl.length; i++) cl[i].s = cl[i - 1].s + Math.hypot(cl[i].x - cl[i - 1].x, cl[i].z - cl[i - 1].z);
+          return { cl, w: l.w * YD };
+        });
         h.fwShaped = !!(def.fairway && def.fairway.length);
         if (!h.fwShaped) { h.fw = () => H; h.fwBase = h.fw; h.cutHalf = () => H + cut; return; }
         const S = def.fairway.map(([x, z, l, r]) => [nearOn(h.cl, x * YD, z * YD).s, l * YD, r * YD]).sort((a, b) => a[0] - b[0]);
@@ -11765,7 +11785,10 @@
         }
         return -1;
       }
-      const isOB = (x, z) => pathNear(x, z).d > hole.ob;
+      // (lanes, layFairway) how far (x, z) is outside the nearest lane's fairway (negative: on it); Infinity without one
+      const LANE_ROOM = 20;          // m: out of bounds this far past a lane's fairway (its cut, the trees, then the stakes)
+      const laneEdge = (h, x, z) => { let e = Infinity; if (h.lanes) for (const l of h.lanes) e = Math.min(e, nearOn(l.cl, x, z).d - l.w); return e; };
+      const isOB = (x, z) => pathNear(x, z).d > hole.ob && laneEdge(hole, x, z) > LANE_ROOM;
       // (HOLES_T2's fairwayGaps, in metres along the centre line as h.gaps: no fairway there)
       const inFairwayGap = (h, s) => !!h.gaps && h.gaps.some(([a, b]) => s >= a && s <= b);
       function surfaceAt(x, z) {
@@ -11773,12 +11796,12 @@
         for (const b of hole.bunkers) if (inEllipse(b, x, z) < 1) return b.type;
         if (hole.water) for (const w of hole.water) if (inEllipse(w, x, z) < 1) return 'water';      // (WATER)
         if (Math.abs(x) < 4 && Math.abs(z) < 4) return 'tee';
-        const n = pathNear(x, z);
-        if (n.d > hole.ob) return 'ob';                                     // beyond the white stakes
-        if ((n.s >= hole.from && n.d <= hole.fw(n.s, n.side) && !inFairwayGap(hole, n.s)) || inEllipse(hole.green, x, z, 1.3) < 1) return 'fairway';      // fairway (its shape: layFairway) and the collar
+        const n = pathNear(x, z), le = laneEdge(hole, x, z);
+        if (n.d > hole.ob && le > LANE_ROOM) return 'ob';                   // beyond the white stakes
+        if ((n.s >= hole.from && n.d <= hole.fw(n.s, n.side) && !inFairwayGap(hole, n.s)) || le <= 0 || inEllipse(hole.green, x, z, 1.3) < 1) return 'fairway';      // fairway (its shape: layFairway), a lane, and the collar
         for (const h of hole.hardpan) if (inEllipse(h, x, z) < 1) return 'hardpan';
         for (const f of hole.fescue) if (inEllipse(f, x, z) < 1) return 'fescue';      // (tall grass: over the rough, never the fairway)
-        return n.d <= hole.cutHalf(n.s, n.side) ? 'light' : 'heavy';
+        return n.d <= hole.cutHalf(n.s, n.side) || le <= hole.cut ? 'light' : 'heavy';
       }
       // ---- the bunkers' bowls (see BUNKER). hole.dips: one per bunker, greenside and fairway, built in buildHole.
       const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -11869,9 +11892,20 @@
       // (a trial: free play and the arcade's round on Rolling Pines, never a career round: no course record, handicap or
       //  money match is played on it)
       // (careerOn: the first hole is built while the page is still starting, before it exists)
-      const hillsFor = () => HILLS_ON && holesFor(courseV) === HOLES_BASE/*<tour>*/ && !(() => { try { return careerOn; } catch { return false; } })()/*</tour>*/;
-      function makeTerrain(h, idx) {
+      // (Cedar Hollow too, user notes 2026-12-03, with its holes' ground as it is: HILLS_DESIGNED)
+      const hillsFor = () => HILLS_ON && (holesFor(courseV) === HOLES_BASE || holesFor(courseV) === HOLES_T2)/*<tour>*/ && !(() => { try { return careerOn; } catch { return false; } })()/*</tour>*/;
+      // A DESIGNED hole's ground (def.terrain, HOLES_T2: from the user's notes on the real holes, 2026-12-03) in place of
+      // the random one. Heights in metres, lengths in yards:
+      //   tee: [m, yds]   an elevated tee: the ground falls m from it by yds down the hole
+      //   rise: [yds, m]  the ground rises m over the last yds short of the green, up into it
+      //   roll: m         gentle undulation along and across the fairway, this much up and down at most
+      // The rough banks up a little at the sides (HILLS_DESIGNED.bank); the green, its greenside bunkers and the tee are
+      // level as on the random holes (the green complex a tighter one, greenFlat, so a rise runs up to the green), and
+      // so is each pond.
+      const HILLS_DESIGNED = { bank: 0.002, bankMax: 1.5, greenFlat: [1.15, 1.6], waveLen: [70, 115], crossLen: 25 };
+      function makeTerrain(h, idx, def = null) {
         if (!hillsFor()) return null;
+        const D = def && def.terrain, HD = HILLS_DESIGNED;
         const r = rng32(7000 + idx * 131), rand = (a, b) => a + (b - a) * r(), L = h.length;
         const rise = rand(-1, 1) * HILLS.rise, tilt = rand(-1, 1) * HILLS.tilt;
         const swells = [0, 1].map(() => ({ a: rand(...HILLS.swell) * (r() < 0.5 ? -1 : 1), l: rand(...HILLS.swellLen), p: r() * Math.PI * 2 }));
@@ -11879,7 +11913,7 @@
           const s = rand(40, Math.max(60, L - 50)), c = pathPoint(s), q = pathPoint(Math.min(L, s + 2)), l = Math.hypot(q.x - c.x, q.z - c.z) || 1, off = rand(-50, 50);
           return { x: c.x - (q.z - c.z) / l * off, z: c.z + (q.x - c.x) / l * off, a: rand(...HILLS.moundAmp) * (r() < 0.35 ? -1 : 1), sg: rand(...HILLS.moundSigma) };
         });
-        const raw = (x, z) => {
+        const randomRaw = (x, z) => {
           const n = nearOn(h.cl, x, z), s = clamp(n.s, 0, L), ends = smooth01(0, 45, s) * (1 - smooth01(L - 60, L - 25, s));
           let y = rise * smooth01(L * 0.1, L * 0.85, s) + tilt * n.side * Math.min(n.d, 60);
           for (const w of swells) y += w.a * Math.sin(2 * Math.PI * s / w.l + w.p) * ends;
@@ -11887,16 +11921,36 @@
           for (const m of mounds) y += m.a * Math.exp(-((x - m.x) ** 2 + (z - m.z) ** 2) / (2 * m.sg * m.sg));
           return y;
         };
+        // (designed: def.terrain, above; the green's front edge along the line, where a rise tops out)
+        const gS = nearOn(h.cl, h.green.x, h.green.z).s, gR = (h.green.rx + h.green.rz) / 2, ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+        const designedRaw = (x, z) => {
+          const n = nearOn(h.cl, x, z), s = clamp(n.s, 0, L);
+          let y = 0;
+          if (D.tee) y -= D.tee[0] * smooth01(12, Math.max(20, D.tee[1] * YD), s);
+          if (D.rise) y += D.rise[1] * smooth01(gS - gR - D.rise[0] * YD, gS - gR, s);       // (topping out at the green's front)
+          if (D.roll) {
+            const ends = smooth01(25, 70, s) * (1 - smooth01(gS - gR - 45, gS - gR - 12, s)), [l1, l2] = HD.waveLen;
+            y += D.roll * ends * (0.55 * Math.sin(2 * Math.PI * s / l1 + ph[0]) + 0.3 * Math.sin(2 * Math.PI * s / l2 + ph[1]) + 0.15 * Math.sin(n.side * n.d / HD.crossLen + ph[2]));
+          }
+          return y + Math.min(HD.bankMax, HD.bank * Math.max(0, n.d - h.cutHalf(s, n.side)) ** 2);
+        };
+        const raw = D ? designedRaw : randomRaw;
         const tee = (x, z) => lerp(0, raw(x, z), smooth01(...HILLS.teeFlat, Math.hypot(x, z)));
         const E = tee(h.green.x, h.green.z);
         // (the green complex at one level: the green, and its greenside bunkers with it, eased out from all of them)
         const gb = (h.dips || []).filter((d) => d.type === 'bunker');
         const onGreen = (x, z) => {
-          let w = smooth01(...HILLS.greenFlat, Math.sqrt(inEllipse(h.green, x, z)));
+          let w = smooth01(...(D ? HD.greenFlat : HILLS.greenFlat), Math.sqrt(inEllipse(h.green, x, z)));
           for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) w = Math.min(w, smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)))); }
           return lerp(E, tee(x, z), w);
         };
-        const final = onGreen;
+        // (designed: each pond level at its middle's height, eased out from its bank)
+        const ponds = D ? (h.water || []).map((w) => ({ w, y: onGreen(w.x, w.z) })) : [];
+        const final = (x, z) => {
+          let y = onGreen(x, z);
+          for (const p of ponds) y = lerp(p.y, y, smooth01(1.05, 1.5, Math.sqrt(inEllipse(p.w, x, z))));
+          return y;
+        };
         const M = HILLS.margin, c = HILLS.cell, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
         const nx = Math.ceil((mapFullBounds.v1 - mapFullBounds.v0 + 2 * M) / c) + 1, nz = Math.ceil((mapFullBounds.u1 - mapFullBounds.u0 + 2 * M) / c) + 1;
         const H = new Float32Array(nx * nz);
@@ -11943,8 +11997,8 @@
         const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); g.fill(); };
         const blob = (e, color, kk = 1) => poly(outlinePts(e, kk, 72), color);
         // a strip along the centre line between halfFn's edges, in runs of 4 segments (each its own colour: the stripes)
-        const band = (halfFn, fromS, colors, gaps = false) => {
-          const cl = hole.cl, edge = (i, sg) => { const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, hf = halfFn(cl[i].s, sg); return [cl[i].x + sg * (-tz / l) * hf, cl[i].z + sg * (tx / l) * hf]; };
+        const band = (halfFn, fromS, colors, gaps = false, line = hole.cl) => {
+          const cl = line, edge = (i, sg) => { const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, hf = halfFn(cl[i].s, sg); return [cl[i].x + sg * (-tz / l) * hf, cl[i].z + sg * (tx / l) * hf]; };
           for (let i = 0; i < cl.length - 1; i += 4) {
             const ids = []; for (let j = i; j <= Math.min(cl.length - 1, i + 4); j++) if (cl[j].s >= fromS && !(gaps && inFairwayGap(hole, cl[j].s))) ids.push(j);
             if (ids.length < 2) continue;
@@ -11953,9 +12007,11 @@
         };
         const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
         band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
+        for (const l of hole.lanes) band(() => l.w + hole.cut, 0, [hex(GROUND_COL.light)], false, l.cl);     // (a second route: lanes)
         hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
         hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
         band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
+        for (const l of hole.lanes) band(() => l.w, 0, ['#57a844', '#4d9a3c'], false, l.cl);
         hole.water.forEach((w) => blob(w, '#5a7a45', 1.05)); hole.water.forEach((w) => blob(w, hex(GROUND_COL.water)));
         poly([[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], hex(GROUND_COL.tee));
         blob(hole.green, hex(GROUND_COL.collar), 1.3); blob(hole.green, hex(GROUND_COL.green));
@@ -12155,12 +12211,13 @@
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         const addPt = (x, z, r = 0) => { u0 = Math.min(u0, -z - r); u1 = Math.max(u1, -z + r); v0 = Math.min(v0, x - r); v1 = Math.max(v1, x + r); };
         for (const p of cl) addPt(p.x, p.z);
+        for (const l of hole.lanes) for (const p of l.cl) addPt(p.x, p.z, l.w);     // (a second route: lanes)
         addPt(hole.green.x, hole.green.z, Math.max(hole.green.rx, hole.green.rz));
         for (const b of hole.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
         for (const w of hole.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }      // (the ponds too)
         Object.assign(mapFullBounds, { u0: u0 - 22, u1: u1 + 30, v0: v0 - 42, v1: v1 + 42 });
         // HILLS (a trial, ?hills): the hole's terrain; the green's height field (and the bunkers' bowls) sit on it
-        const T = makeTerrain(hole, idx);
+        const T = makeTerrain(hole, idx, def);
         hole.terr = T ? T.at : null; hole.terrGrad = T ? T.grad : null; hole.terrT = T;
         if (T) { const h1 = surface.h, g1 = surface.grad; surface.h = (x, z) => h1(x, z) + T.at(x, z); surface.grad = (x, z) => { const a = g1(x, z), b = T.grad(x, z); return { x: a.x + b.x, z: a.z + b.z }; }; }
         const tY = (x, z) => (T ? T.at(x, z) : 0);          // (the terrain's height there: 0 on a flat course)
@@ -12171,13 +12228,28 @@
         // ---- ground: heavy rough everywhere, with the first cut, hardpan, fairway, sand and green laid on top
         // (it doesn't write depth, so the greenside bunkers' bowls, drawn after the ground, show below it: bowlMeshes)
         // (HILLS: one painted mesh over the terrain in place of the layers; the flat rough stays round it, out to the horizon)
-        const base = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ map: holeRoughTex, depthWrite: false }));
-        base.rotation.x = -Math.PI / 2; base.position.set((mapFullBounds.v0 + mapFullBounds.v1) / 2, T ? -0.05 : 0, -(mapFullBounds.u0 + mapFullBounds.u1) / 2);
+        // (HILLS, user report 2026-12-03: a green in a hollow chipped to came out the colour of the rough, no flag. The flat
+        //  rough at the course's 0 m lay over the hollow, and with no depth written it painted over the green and the pin;
+        //  the chip view, raising the course to the ball's level, lifted it 2.5 m over the green. It stops at the terrain's
+        //  edge now, a cell inside it, where the terrain has faded to 0: the terrain covers its own ground.)
+        const bx = (mapFullBounds.v0 + mapFullBounds.v1) / 2, bz = -(mapFullBounds.u0 + mapFullBounds.u1) / 2;
+        let baseGeo = new THREE.PlaneGeometry(2600, 2600);
+        if (T) {
+          const sh = new THREE.Shape([[-1300, -1300], [1300, -1300], [1300, 1300], [-1300, 1300]].map(([x, y]) => new THREE.Vector2(x, y)));
+          // (the plane's own x, y: x along the course's x, y up its -z)
+          const X0 = T.x0 + T.cell - bx, X1 = T.x0 + (T.nx - 2) * T.cell - bx, Y0 = -(T.z0 + (T.nz - 2) * T.cell - bz), Y1 = -(T.z0 + T.cell - bz);
+          sh.holes.push(new THREE.Path([[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]].map(([x, y]) => new THREE.Vector2(x, y))));
+          baseGeo = new THREE.ShapeGeometry(sh);
+          const uv = baseGeo.attributes.uv, p = baseGeo.attributes.position;
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + 1300) / 2600, (p.getY(i) + 1300) / 2600);      // (as the plane's, for the texture's repeat)
+        }
+        const base = new THREE.Mesh(baseGeo, new THREE.MeshLambertMaterial({ map: holeRoughTex, depthWrite: false }));
+        base.rotation.x = -Math.PI / 2; base.position.set(bx, T ? -0.05 : 0, bz);
         holeCourseG.add(base);
         if (T) holeCourseG.add(terrainMesh(T));
 
-        const ribbon = (half, fromS, colors, order, skip = null) => {          // a strip along the centre line; colours alternate to mow stripes into it
-          const pos = [], col = [], c = new THREE.Color();
+        const ribbon = (half, fromS, colors, order, skip = null, line = hole.cl) => {          // a strip along the centre line (or a lane's); colours alternate to mow stripes into it
+          const cl = line, pos = [], col = [], c = new THREE.Color();
           const edge = (i, sgn) => {
             const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz);
             const hf = half(cl[i].s, sgn);                     // (the half-width there, on that side: layFairway)
@@ -12207,6 +12279,7 @@
           hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
           hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));                                   // tall grass
           holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));     // fairway, striped
+          for (const l of hole.lanes) { holeCourseG.add(ribbon(() => l.w + hole.cut, 0, [0x3f8232], 1, null, l.cl)); holeCourseG.add(ribbon(() => l.w, 0, [0x57a844, 0x4d9a3c], 3, null, l.cl)); }     // (a second route: lanes)
           // WATER: a muddy bank, then the pond; every bank before any water (user report 2026-12-01: where two ponds join, on
           // Blackwater's 7th, the second's bank drew across the first's water as a seam)
           hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
@@ -12257,8 +12330,9 @@
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
           if (n.d < hole.fwBase(n.s, n.side) + (onHardpan ? 5 : hole.cut + hole.treeGap)) continue;         // keep the playing corridor clear (a shaped fairway: its own edge)
+          if (hole.lanes.length && laneEdge(hole, x, z) < hole.cut + hole.treeGap) continue;     // (and a second route's: lanes)
           if (n.d > 95 && r() < 0.8) continue;                                                   // thin out far from the hole
-          if (n.d > hole.ob && r() < 0.7) continue;                                              // most trees line the hole inside the OB stakes
+          if (isOB(x, z) && r() < 0.7) continue;                                                 // most trees line the hole inside the OB stakes
           if (keepOff(x, z)) continue;                                                           // (not on the green's surrounds, in sand, in a pond or on the tee)
           plant(x, z, r);
         }
@@ -12274,7 +12348,7 @@
         holeTreeGhost.count = placed; holeTreeGhost.frustumCulled = false; holeCourseG.add(holeTreeGhost);
 
         // out of bounds: white stakes along the OB line on both sides (and round the back of the green)
-        hole.obPosts = obPostsFor(cl, hole.ob);
+        hole.obPosts = obPostsFor(cl, hole.ob, hole);
         const post = new THREE.CylinderGeometry(0.06, 0.06, 1.2, 6); post.translate(0, 0.6, 0);
         const postMesh = new THREE.InstancedMesh(post, new THREE.MeshLambertMaterial({ color: 0xf6f6f6, emissive: 0x333333 }), Math.max(1, hole.obPosts.length));
         hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, tY(s.x, s.z), s.z), q, sc.set(1, 1, 1))));
@@ -12327,10 +12401,14 @@
           else g.ellipse(X(e.x, e.z), Y(e.x, e.z), e.rz * k * kk, e.rx * k * kk, -e.rot, 0, 7);
           g.fill();
         };
+        // (lanes: a second route, its line stroked as wide as it is)
+        const lane = (l, half, color) => { g.strokeStyle = color; g.lineWidth = half * 2 * k; g.lineCap = g.lineJoin = 'round'; g.beginPath(); l.cl.forEach((p, i) => (i ? g.lineTo(X(p.x, p.z), Y(p.x, p.z)) : g.moveTo(X(p.x, p.z), Y(p.x, p.z)))); g.stroke(); };
         if (h.fwShaped) band(h.cutHalf, 0, '#3f8232'); else strip(h.halfW + h.cut, 0, '#3f8232');
+        (h.lanes || []).forEach((l) => lane(l, l.w + h.cut, '#3f8232'));
         h.hardpan.forEach((p) => blob(p, '#8d7c57'));
         (h.fescue || []).forEach((f) => blob(f, '#8a8648'));                                      // (tall grass)
         if (h.fwShaped) band(h.fw, h.from, '#5cae48', true); else strip(h.halfW, h.from, '#5cae48', true);
+        (h.lanes || []).forEach((l) => lane(l, l.w, '#5cae48'));
         (h.groves || []).forEach((gv) => blob(gv, '#1f4d22'));                                    // (a stand of trees)
         (h.specimens || []).forEach((t) => { g.fillStyle = '#1f4d22'; g.beginPath(); g.arc(X(t.x, t.z), Y(t.x, t.z), Math.max(2, t.h * 0.3 * k), 0, 7); g.fill(); });      // (a feature tree)
         (h.water || []).forEach((w) => blob(w, '#2f6f9e'));                                      // (WATER)
@@ -12344,7 +12422,7 @@
       }
       // where the white OB stakes go: about every 14 m along both OB lines, and round the far end behind the green. Only
       // points that really are OB distance from the whole centre line are kept (none inside a bend).
-      function obPostsFor(cl, ob) {
+      function obPostsFor(cl, ob, h = null) {
         const near = (x, z) => {
           let best = Infinity;
           for (let i = 0; i < cl.length - 1; i++) {
@@ -12366,9 +12444,12 @@
         const out = [];
         for (const s of cand) {
           if (Math.abs(near(s.x, s.z) - ob) > 1) continue;
+          if (h && laneEdge(h, s.x, s.z) < LANE_ROOM - 1) continue;          // (not across a second route: lanes)
           if (out.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 12)) continue;
           out.push(s);
         }
+        // (lanes: the stakes round a second route, LANE_ROOM past its fairway, where they're out of the main corridor too)
+        if (h) for (const l of h.lanes || []) for (const s of obPostsFor(l.cl, l.w + LANE_ROOM)) if (nearOn(cl, s.x, s.z).d >= ob - 1 && !out.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 12)) out.push(s);
         return out;
       }
       // a hole's map layout from its data alone (no 3D build): for the round preview
@@ -12386,10 +12467,11 @@
           water: (def.water || []).map(m),
         };
         layFairway(g, def);
-        g.obPosts = obPostsFor(cl, (def.ob || 45) * YD);
+        g.obPosts = obPostsFor(cl, (def.ob || 45) * YD, g);
         let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
         const addPt = (x, z, r = 0) => { u0 = Math.min(u0, -z - r); u1 = Math.max(u1, -z + r); v0 = Math.min(v0, x - r); v1 = Math.max(v1, x + r); };
         for (const p of cl) addPt(p.x, p.z);
+        for (const l of g.lanes) for (const p of l.cl) addPt(p.x, p.z, l.w);
         addPt(g.green.x, g.green.z, Math.max(g.green.rx, g.green.rz));
         for (const b of g.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
         for (const w of g.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }

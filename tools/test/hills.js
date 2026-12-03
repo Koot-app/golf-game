@@ -65,6 +65,30 @@
   say(allLevel, 'the tee, the greens and the greenside bunkers are level ground (under 1%)');
   say(steepest < 0.16, `no fairway steeper than 16% (steepest ${(steepest * 100).toFixed(1)}%)`);
   say(slow < 800, `a hole builds in under 0.8 s (slowest ${slow.toFixed(0)} ms)`);
+  // CEDAR HOLLOW, designed (user notes 2026-12-03, def.terrain): along each hole's centre line, the ground's height
+  // (m, from the tee) at the landing area, 150 / 100 / 50 / 20 yds short of the green and at it; the steepest fairway
+  // slope; and that what the notes say is there: elevated tees (2nd, 4th) fall away, the rises (1st, 2nd, 4th, 6th, 9th)
+  // climb into the green, and the flat holes stay within a metre or so
+  g.setCourse(2); await sleep(200);
+  out.push('', 'Cedar Hollow   tee→100y   150y short  100y  50y  20y   green   fairway max   steepest at   ground');
+  let cedarOk = true;
+  const notes = [];
+  for (let i = 0; i < 9; i++) {
+    g.selectHole(i);
+    const h = g.hole, T = h.terrT, D = g.HOLE.terrain, at = (s) => { const p = g.pathPoint(Math.max(0, s)); return h.terr(p.x, p.z); };
+    const gS = h.length, gR = (h.green.rx + h.green.rz) / 2, front = gS - gR;
+    let fmax = 0, fat = 0;
+    for (let s = h.from; s < front; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z), m = Math.hypot(gr.x, gr.z); if (m > fmax) { fmax = m; fat = s; } }
+    let lo = Infinity, hi = -Infinity; for (let s = 0; s <= gS; s += 4) { lo = Math.min(lo, at(s)); hi = Math.max(hi, at(s)); }
+    const sh = (y) => at(front - y * YD);
+    out.push(`  ${i + 1}  ${(D.tee ? 'tee ' : '    ')}  ${at(100 * YD).toFixed(1).padStart(6)}    ${[150, 100, 50, 20].map((y) => (front - y * YD > 0 ? sh(y).toFixed(1) : '-').padStart(5)).join(' ')}   ${T.green.toFixed(1).padStart(5)}   ${(fmax * 100).toFixed(1).padStart(5)}%   ${((gS - fat) / YD).toFixed(0).padStart(4)} y out   ${lo.toFixed(1)}..${hi.toFixed(1)}`);
+    if (D.tee && !(at(D.tee[1] * YD) < -0.8 * D.tee[0])) { cedarOk = false; notes.push(`${i + 1}: the tee isn't up`); }
+    if (D.rise && !(T.green - sh(D.rise[0] + 5) > 0.8 * D.rise[1] - (D.roll || 0))) { cedarOk = false; notes.push(`${i + 1}: no rise to the green`); }
+    if (!D.tee && !D.rise && hi - lo > 2 * (D.roll || 0) + 0.6) { cedarOk = false; notes.push(`${i + 1}: not flat (${(hi - lo).toFixed(1)} m)`); }
+    if (fmax > 0.10) { cedarOk = false; notes.push(`${i + 1}: ${(fmax * 100).toFixed(0)}% on the fairway`); }
+  }
+  say(cedarOk, `Cedar Hollow's ground is as the notes have it: tees up, rises into the greens, the rest flat or rolling, fairways under 10%${notes.length ? ` (${notes.join('; ')})` : ''}`);
+  g.setCourse(null); await sleep(200);
   // a career round at the muni stays flat (a trial: no course record, handicap or money match on hills)
   if (g.openMatchPicker) {
     const $ = (id) => document.getElementById(id);
