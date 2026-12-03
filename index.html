@@ -9762,10 +9762,23 @@
 
         if (f.phase === 'roll') {
           const gs = f.ground ? f.ground(p.x, p.z) : null;          // what the ball is rolling on (null = range turf)
-          const s = Math.hypot(v.x, v.z), ns = s - TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release) * dt;
-          if (ns <= 0.15) { v.x = v.z = 0; f.phase = 'stopped'; return; }
-          v.x *= ns / s; v.z *= ns / s;
-          p.x += v.x * dt; p.z += v.z * dt;
+          const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
+          if (tg) {
+            // HILLS: the grass slows it as on the flat, and the slope pulls it (5/7 g: a rolling ball); it stays where it
+            // stops only if the grass can hold it there
+            const s = Math.hypot(v.x, v.z), dec = TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release);
+            const ax = -(5 / 7) * GRAV * tg.x, az = -(5 / 7) * GRAV * tg.z;
+            if ((s <= 0.15 && Math.hypot(ax, az) <= dec) || f.t > 40) { v.x = v.z = 0; f.phase = 'stopped'; return; }
+            const ns = Math.max(0, s - dec * dt);
+            if (s > 1e-6) { v.x *= ns / s; v.z *= ns / s; }
+            v.x += ax * dt; v.z += az * dt;
+            p.x += v.x * dt; p.z += v.z * dt; p.y = f.green.terr(p.x, p.z);
+          } else {
+            const s = Math.hypot(v.x, v.z), ns = s - TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release) * dt;
+            if (ns <= 0.15) { v.x = v.z = 0; f.phase = 'stopped'; return; }
+            v.x *= ns / s; v.z *= ns / s;
+            p.x += v.x * dt; p.z += v.z * dt;
+          }
           if (f.ground) { const gw = f.ground(p.x, p.z); if (gw && gw.water) { v.x = v.z = 0; f.phase = 'stopped'; return; } }     // WATER: rolled in
           // swing audit S3.2: a ball that lands short and runs onto the hole's green rolls on by the green's own rules
           // (its Stimp and slopes, and the cup), as one that lands on it does; it used to keep the fairway's roll
@@ -9790,28 +9803,37 @@
         // Ground: steep, high-spin landings check up; shallow, low-spin ones skip forward.
         // (BUNKER: the ground is 0 but in a bunker's bowl and on its lip, f.green.h. A ball still climbing can run into a
         // lip, or into the face in front of it when it's played out of the sand, once it's clear of its own spot)
-        const gy = f.green && f.green.bowl && f.green.bowl(p.x, p.z) ? f.green.h(p.x, p.z) : 0;
+        // (HILLS: and everywhere else the terrain, f.green.terr)
+        const inB = !!(f.green && f.green.bowl && f.green.bowl(p.x, p.z));
+        const gy = inB ? f.green.h(p.x, p.z) : f.green && f.green.terr ? f.green.terr(p.x, p.z) : 0;
         if (p.y <= gy && (v.y < 0 || p.x * p.x + p.z * p.z > 0.09)) {
           p.y = gy;
           // swing audit S8.1 / S3.2: on a hole, a full shot that comes down on the green lands and rolls as a chip does,
           // on the hole's own green (its Stimp and slopes), so the same pitch plays alike either side of CHIP.maxYd
           // (BUNKER: and so does one that comes down in a bunker's bowl or on its lip, or hits its face: its slopes, its sand)
-          if (f.green && (f.green.surfAt(p.x, p.z) === 'green' || gy !== 0 || (f.green.bowl && f.green.bowl(p.x, p.z)))) {
+          if (f.green && (f.green.surfAt(p.x, p.z) === 'green' || inB)) {
             f.g = f.green; chipBounce(f, f.green.surfAt(p.x, p.z));
             if (f.phase === 'holed') f.phase = 'stopped';
             return;
           }
           if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; }
-          const vy = -v.y, vh = Math.hypot(v.x, v.z);
+          // (HILLS: the same bounce in the slope's own frame: "down" is into the ground (its normal n), "along" is across
+          // it. Level ground: n is straight up and this is the bounce as it always was.)
+          const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
+          const nl = tg ? Math.hypot(tg.x, 1, tg.z) : 1, nx = tg ? -tg.x / nl : 0, ny = 1 / nl, nz = tg ? -tg.z / nl : 0;
+          const vn = v.x * nx + v.y * ny + v.z * nz, tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz;
+          const vy = -vn, vh = Math.hypot(tx, ty, tz);
           const steep = Math.sin(Math.atan2(vy, vh)), spinN = f.rpm / 9000;
           const gs = f.ground ? f.ground(p.x, p.z) : null;          // sand kills the bounce, hardpan adds to it, rough grabs
           const e = clamp(0.52 - 0.014 * vy, 0.18, 0.5) * (gs ? gs.e : 1);
           // the draw / fade landing effect is on the FIRST bounce only (a low, shallow shot bounces several times and it compounded)
           const bk = f.bounces === 0 ? backUp(spinN * steep) : 0;     // (swing audit S3.4: real backspin pulls it back)
           const keep = clamp(0.80 - 0.25 * steep - 0.75 * spinN * steep + (f.bounces === 0 ? TUNE.shapeKeep * f.release : 0) - bk, -0.12 - bk, 0.88) * (gs ? gs.keep : 1);
-          v.x *= keep; v.z *= keep; v.y = keep < 0 ? 0 : e * vy;     // (S3.4: a ball that bites back stays down and spins back)
+          const up = keep < 0 ? 0 : e * vy;                           // (S3.4: a ball that bites back stays down and spins back)
+          if (!tg) { v.x *= keep; v.z *= keep; v.y = up; }
+          else { v.x = tx * keep + nx * up; v.y = ty * keep + ny * up; v.z = tz * keep + nz * up; }
           f.rpm *= 0.35; f.bounces++;
-          if (v.y < 0.7) { v.y = 0; f.phase = 'roll'; }
+          if (up < 0.7) { v.y = 0; f.phase = 'roll'; }
         }
         if (f.t > 30) f.phase = 'stopped';
       }
@@ -9839,7 +9861,8 @@
       // Air: gravity + quadratic drag + Magnus lift, all relative to the moving air (wind strengthens with height).
       function airStep(f, dt) {
         const p = f.p, v = f.v;
-        const shear = clamp(Math.pow(Math.max(p.y, 0.5) / 15, 0.18), 0.5, 1.25);
+        const above = f.green && f.green.terr ? p.y - f.green.terr(p.x, p.z) : p.y;     // (HILLS: the height above the ground below)
+        const shear = clamp(Math.pow(Math.max(above, 0.5) / 15, 0.18), 0.5, 1.25);
         const rx = v.x - f.wind.x * shear, ry = v.y, rz = v.z - f.wind.z * shear;
         const s = Math.hypot(rx, ry, rz);
         if (s > 1e-4) {
@@ -11605,7 +11628,7 @@
           const hidden = d < t.r + 0.5;                                                     // the ball is under this one
           if (ghost !== t.ghost || hidden !== t.hidden || treeClearAt === null) {
             t.ghost = ghost; t.hidden = hidden; changed = true;
-            ps.set(t.x, 0, t.z);
+            ps.set(t.x, t.y || 0, t.z);                                                     // (HILLS: on the ground)
             sc.set(t.r * (ghost ? 0 : 1), t.h * (ghost ? 0 : 1), t.r * (ghost ? 0 : 1)); holeTreeMesh.setMatrixAt(i, m4.compose(ps, q, sc));
             sc.set(t.r * (ghost ? 1 : 0), t.h * (ghost ? 1 : 0), t.r * (ghost ? 1 : 0)); holeTreeGhost.setMatrixAt(i, m4.compose(ps, q, sc));
             if (holeTrunkMesh) { const k = ghost ? 0 : 1; sc.set(TREE.trunkR * k, t.h * (TREE.base + 0.05) * k, TREE.trunkR * k); holeTrunkMesh.setMatrixAt(i, m4.compose(ps, q, sc)); }
@@ -11620,6 +11643,7 @@
       const TREE = { base: 0.28, trunkR: 0.25 };
       // which part of tree t a ball at (x, y, z) is inside: 'trunk', 'canopy' or null
       function treePart(t, x, y, z) {
+        y -= t.y || 0;                                     // (HILLS: from the ground it stands on)
         if (y > t.h || y < -0.5) return null;
         const dx = x - t.x, dz = z - t.z, d2 = dx * dx + dz * dz, yb = t.h * TREE.base;
         if (y < yb) return d2 < (TREE.trunkR + 0.02) ** 2 ? 'trunk' : null;          // (+ the ball's radius)
@@ -11710,6 +11734,132 @@
         const e = 0.03;
         return { x: (bunkerH(x + e, z) - bunkerH(x - e, z)) / (2 * e), z: (bunkerH(x, z + e) - bunkerH(x, z - e)) / (2 * e) };
       }
+      // ---- HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"). A TRIAL: with
+      // ?hills in the address, the holes as written (HOLES_BASE: Rolling Pines in free play and the arcade's round, not
+      // in a career) are built on rolling ground. Each hole's terrain (makeTerrain, in buildHole) is a height map on a HILLS.cell grid, read bilinearly:
+      //  - along the hole, a rise or fall from the tee to the green, and a swell or two in between;
+      //  - across it, the ground banking up into the rough on both sides and tilting a little one way;
+      //  - mounds here and there;
+      //  - level where it has to be: the tee, and the green and its surrounds (the putting surface is still the green's
+      //    own contours, and its bunkers stand level). A fairway bunker's bowl sits on the slope as it is.
+      // groundH = the terrain + the bunkers' bowls. A full shot comes down on it, bounces off its slope and rolls down it
+      // (stepFlight), the ball's lie takes its slope (hillSlopeLie: up, down, above or below the feet: SLOPES), the
+      // course is one painted mesh over it (terrainMesh) in place of the flat layers, and the trees, posts, flag and the
+      // rival's ball stand on it. Off (no ?hills, or another course), hole.terr is null and nothing changes. An arcade
+      // round with ?hills posts no Top 10 score (startRound).
+      const HILLS_ON = /[?&]hills\b/.test(location.search);
+      const HILLS = {
+        // (slopes as a fairway has them: a swell at most about 2π × 1.8 / 150 = 7.5%, a mound about 0.6 × 2 / 12 = 10%; the
+        //  first try had 22%, a 12° uphill lie off a drive)
+        cell: 4, margin: 260, edgeFade: 90,        // m: the grid, how far it runs past the hole, and where it eases to level
+        rise: 5,                                   // m: the green up to this much above or below the tee
+        swell: [0.8, 1.8], swellLen: [150, 240],   // m: the swells along the hole, and their wavelength
+        bank: 0.004, bankMax: 5,                   // the rough banking up past the first cut: bank × (m past it)², at most bankMax
+        tilt: 0.02,                                // the whole corridor's cross-slope, at most this
+        mounds: [5, 9], moundAmp: [0.8, 2], moundSigma: [12, 22],
+        teeFlat: [9, 24], greenFlat: [1.8, 3.2],   // level within, easing out to (m from the tee; × the green's size: from
+                                                   // well past its edge, so the grid's own interpolation leaves it level)
+        // (the bunkers aren't levelled: a bowl sits on the slope as it is, as a real one does, and the sand's slope takes
+        //  the ball as it does in a bowl anyway. Levelling each to its own height cut walls round them: 42% next to a
+        //  bunker on a hillside, 28% between two pot bunkers. Greenside bunkers stand on the green's level surround.)
+        slopeLie: 0.035,                           // a lie this steep or more (along or across) is played as a slope
+      };
+      // (a trial: free play and the arcade's round on Rolling Pines, never a career round: no course record, handicap or
+      //  money match is played on it)
+      // (careerOn: the first hole is built while the page is still starting, before it exists)
+      const hillsFor = () => HILLS_ON && holesFor(courseV) === HOLES_BASE/*<tour>*/ && !(() => { try { return careerOn; } catch { return false; } })()/*</tour>*/;
+      function makeTerrain(h, idx) {
+        if (!hillsFor()) return null;
+        const r = rng32(7000 + idx * 131), rand = (a, b) => a + (b - a) * r(), L = h.length;
+        const rise = rand(-1, 1) * HILLS.rise, tilt = rand(-1, 1) * HILLS.tilt;
+        const swells = [0, 1].map(() => ({ a: rand(...HILLS.swell) * (r() < 0.5 ? -1 : 1), l: rand(...HILLS.swellLen), p: r() * Math.PI * 2 }));
+        const mounds = Array.from({ length: Math.round(rand(...HILLS.mounds)) }, () => {
+          const s = rand(40, Math.max(60, L - 50)), c = pathPoint(s), q = pathPoint(Math.min(L, s + 2)), l = Math.hypot(q.x - c.x, q.z - c.z) || 1, off = rand(-50, 50);
+          return { x: c.x - (q.z - c.z) / l * off, z: c.z + (q.x - c.x) / l * off, a: rand(...HILLS.moundAmp) * (r() < 0.35 ? -1 : 1), sg: rand(...HILLS.moundSigma) };
+        });
+        const raw = (x, z) => {
+          const n = nearOn(h.cl, x, z), s = clamp(n.s, 0, L), ends = smooth01(0, 45, s) * (1 - smooth01(L - 60, L - 25, s));
+          let y = rise * smooth01(L * 0.1, L * 0.85, s) + tilt * n.side * Math.min(n.d, 60);
+          for (const w of swells) y += w.a * Math.sin(2 * Math.PI * s / w.l + w.p) * ends;
+          y += Math.min(HILLS.bankMax, HILLS.bank * Math.max(0, n.d - h.cutHalf(s, n.side)) ** 2);
+          for (const m of mounds) y += m.a * Math.exp(-((x - m.x) ** 2 + (z - m.z) ** 2) / (2 * m.sg * m.sg));
+          return y;
+        };
+        const tee = (x, z) => lerp(0, raw(x, z), smooth01(...HILLS.teeFlat, Math.hypot(x, z)));
+        const E = tee(h.green.x, h.green.z);
+        // (the green complex at one level: the green, and its greenside bunkers with it, eased out from all of them)
+        const gb = (h.dips || []).filter((d) => d.type === 'bunker');
+        const onGreen = (x, z) => {
+          let w = smooth01(...HILLS.greenFlat, Math.sqrt(inEllipse(h.green, x, z)));
+          for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) w = Math.min(w, smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)))); }
+          return lerp(E, tee(x, z), w);
+        };
+        const final = onGreen;
+        const M = HILLS.margin, c = HILLS.cell, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
+        const nx = Math.ceil((mapFullBounds.v1 - mapFullBounds.v0 + 2 * M) / c) + 1, nz = Math.ceil((mapFullBounds.u1 - mapFullBounds.u0 + 2 * M) / c) + 1;
+        const H = new Float32Array(nx * nz);
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+          const x = x0 + i * c, z = z0 + j * c, edge = Math.min(i, j, nx - 1 - i, nz - 1 - j) * c;
+          H[j * nx + i] = final(x, z) * smooth01(0, HILLS.edgeFade, edge);
+        }
+        const at = (x, z) => {
+          const fx = clamp((x - x0) / c, 0, nx - 1.001), fz = clamp((z - z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
+          return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v;
+        };
+        const e = c / 2;
+        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E, x0, z0, nx, nz, cell: c, H };
+      }
+      // the ground's height at hole point (x, z): the terrain (HILLS; 0 on a flat course) and the bunkers' bowls
+      const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
+      // the course as one mesh over the hills: its surfaces painted on a canvas (the fairway mown in stripes), cut away
+      // where the bunkers' bowls are (they're drawn as before, standing on the terrain), and shaded by its slope the way
+      // the bowls are (BOWL_SUN), so level ground has the colours the flat course had
+      function terrainMesh(T) {
+        const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, k = Math.min(3.5, 4096 / Math.max(W, D));
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(W * k); cv.height = Math.ceil(D * k);
+        const g = cv.getContext('2d'), P = (x, z) => [(x - T.x0) * k, (z - T.z0) * k];
+        const noise = document.createElement('canvas'); noise.width = noise.height = 64;
+        { const ng = noise.getContext('2d'), rr = rng32(11); ng.fillStyle = '#2f6a29'; ng.fillRect(0, 0, 64, 64); for (let i = 0; i < 700; i++) { ng.fillStyle = rr() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; ng.fillRect(rr() * 64, rr() * 64, 2, 2); } }
+        g.fillStyle = g.createPattern(noise, 'repeat'); g.fillRect(0, 0, cv.width, cv.height);
+        const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); g.fill(); };
+        const blob = (e, color, kk = 1) => poly(outlinePts(e, kk, 72), color);
+        // a strip along the centre line between halfFn's edges, in runs of 4 segments (each its own colour: the stripes)
+        const band = (halfFn, fromS, colors, gaps = false) => {
+          const cl = hole.cl, edge = (i, sg) => { const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, hf = halfFn(cl[i].s, sg); return [cl[i].x + sg * (-tz / l) * hf, cl[i].z + sg * (tx / l) * hf]; };
+          for (let i = 0; i < cl.length - 1; i += 4) {
+            const ids = []; for (let j = i; j <= Math.min(cl.length - 1, i + 4); j++) if (cl[j].s >= fromS && !(gaps && inFairwayGap(hole, cl[j].s))) ids.push(j);
+            if (ids.length < 2) continue;
+            poly([...ids.map((j) => edge(j, 1)), ...ids.slice().reverse().map((j) => edge(j, -1))], colors[(i / 4) % colors.length]);
+          }
+        };
+        const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+        band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
+        hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
+        hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
+        band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
+        hole.water.forEach((w) => blob(w, '#5a7a45', 1.05)); hole.water.forEach((w) => blob(w, hex(GROUND_COL.water)));
+        poly([[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], hex(GROUND_COL.tee));
+        blob(hole.green, hex(GROUND_COL.collar), 1.3); blob(hole.green, hex(GROUND_COL.green));
+        g.globalCompositeOperation = 'destination-out';                        // the bowls show through
+        hole.dips.forEach((d) => blob(d, '#000', d.qOut * 0.995));
+        g.globalCompositeOperation = 'source-over';
+        const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+        const pos = new Float32Array(T.nx * T.nz * 3), uv = new Float32Array(T.nx * T.nz * 2), col = new Float32Array(T.nx * T.nz * 3);
+        for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) {
+          const n = j * T.nx + i, x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, gr = T.grad(x, z), nl = Math.hypot(gr.x, 1, gr.z);
+          pos.set([x, T.H[n], z], n * 3); uv.set([i / (T.nx - 1), 1 - j / (T.nz - 1)], n * 2);
+          const lit = clamp(0.62 + 0.38 * ((-gr.x * BOWL_SUN.x + BOWL_SUN.y - gr.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
+          col.set([lit, lit, lit], n * 3);
+        }
+        const idx = new Uint32Array((T.nx - 1) * (T.nz - 1) * 6); let q = 0;
+        for (let j = 0; j < T.nz - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c2 = a + T.nx, d = c2 + 1; idx.set([a, c2, b, b, c2, d], q); q += 6; }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+        mesh.frustumCulled = false;
+        return mesh;
+      }
       // The flat course (full shots) draws each bowl as its own mesh, shaded by hand to match the unlit ground round it.
       // The ground doesn't write depth, so the bowl would show below it everywhere: a stencil lid limits it to its own
       // opening (below). The far wall faces the camera; the inside of the near wall (seen from behind, where the opening
@@ -11729,7 +11879,7 @@
         for (let j = 0; j < NS; j++) { const [x, z] = at(d.qOut + 0.02, j / NS * Math.PI * 2); rim.push(groundColAt(x, z)); }
         qs.forEach((q) => {
           for (let j = 0; j < NS; j++) {
-            const [x, z] = at(q, j / NS * Math.PI * 2), y = bunkerH(x, z), g = bunkerGrad(x, z), nl = Math.hypot(g.x, 1, g.z);
+            const [x, z] = at(q, j / NS * Math.PI * 2), y = groundH(x, z), g = bunkerGrad(x, z), nl = Math.hypot(g.x, 1, g.z);     // (HILLS: on the terrain)
             const lit = clamp(0.62 + 0.38 * ((-g.x * BOWL_SUN.x + BOWL_SUN.y - g.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
             pos.push(x, y, z);
             col.setHex(q < 0.999 ? GROUND_COL.bunker : groundColAt(x, z)).multiplyScalar(lit); fc.push(col.r, col.g, col.b);
@@ -11746,7 +11896,7 @@
         //  front is the rim's colour, and a deep bunker's wall reaches well down the screen. So a lid marks the stencil
         //  first, the bowl's own shape with everything below the ground flattened to it (the opening, and the lip where it
         //  stands proud), and the bowl draws only there: what's under the ground shows only through the hole in it.)
-        const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) lidPos[i] = Math.max(lidPos[i], 0);
+        const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) { const t0 = hole.terr ? hole.terr(lidPos[i - 1], lidPos[i + 1]) : 0; lidPos[i] = Math.max(lidPos[i], t0); }     // (HILLS: the ground's level there)
         const lidGeo = new THREE.BufferGeometry(); lidGeo.setAttribute('position', new THREE.Float32BufferAttribute(lidPos, 3)); lidGeo.setIndex(idx);
         const lid = new THREE.Mesh(lidGeo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
           stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
@@ -11890,15 +12040,22 @@
         for (const b of hole.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
         for (const w of hole.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }      // (the ponds too)
         Object.assign(mapFullBounds, { u0: u0 - 22, u1: u1 + 30, v0: v0 - 42, v1: v1 + 42 });
+        // HILLS (a trial, ?hills): the hole's terrain; the green's height field (and the bunkers' bowls) sit on it
+        const T = makeTerrain(hole, idx);
+        hole.terr = T ? T.at : null; hole.terrGrad = T ? T.grad : null; hole.terrT = T;
+        if (T) { const h1 = surface.h, g1 = surface.grad; surface.h = (x, z) => h1(x, z) + T.at(x, z); surface.grad = (x, z) => { const a = g1(x, z), b = T.grad(x, z); return { x: a.x + b.x, z: a.z + b.z }; }; }
+        const tY = (x, z) => (T ? T.at(x, z) : 0);          // (the terrain's height there: 0 on a flat course)
 
         clearHoleGroup(holeCourseG); clearHoleGroup(holeGreenG);
         holeTrees.length = 0;
 
         // ---- ground: heavy rough everywhere, with the first cut, hardpan, fairway, sand and green laid on top
         // (it doesn't write depth, so the greenside bunkers' bowls, drawn after the ground, show below it: bowlMeshes)
+        // (HILLS: one painted mesh over the terrain in place of the layers; the flat rough stays round it, out to the horizon)
         const base = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ map: holeRoughTex, depthWrite: false }));
-        base.rotation.x = -Math.PI / 2; base.position.set((mapFullBounds.v0 + mapFullBounds.v1) / 2, 0, -(mapFullBounds.u0 + mapFullBounds.u1) / 2);
+        base.rotation.x = -Math.PI / 2; base.position.set((mapFullBounds.v0 + mapFullBounds.v1) / 2, T ? -0.05 : 0, -(mapFullBounds.u0 + mapFullBounds.u1) / 2);
         holeCourseG.add(base);
+        if (T) holeCourseG.add(terrainMesh(T));
 
         const ribbon = (half, fromS, colors, order, skip = null) => {          // a strip along the centre line; colours alternate to mow stripes into it
           const pos = [], col = [], c = new THREE.Color();
@@ -11926,16 +12083,19 @@
           const mesh = flat(disc, overlayMat(color, 1, order), e.x, e.z, order);
           mesh.scale.set(e.rx * k, e.rz * k, 1); mesh.rotation.z = e.rot; parent.add(mesh); return mesh;
         };
-        holeCourseG.add(ribbon(hole.cutHalf, 0, [0x3f8232], 1));                                       // first cut
-        hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
-        hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));                                     // tall grass
-        holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));     // fairway, striped
-        // WATER: a muddy bank, then the pond; every bank before any water (user report 2026-12-01: where two ponds join, on
-        // Blackwater's 7th, the second's bank drew across the first's water as a seam)
-        hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
-        holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));     // tee box
+        if (!T) {                                                                                       // (HILLS: painted on the terrain)
+          holeCourseG.add(ribbon(hole.cutHalf, 0, [0x3f8232], 1));                                     // first cut
+          hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
+          hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));                                   // tall grass
+          holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));     // fairway, striped
+          // WATER: a muddy bank, then the pond; every bank before any water (user report 2026-12-01: where two ponds join, on
+          // Blackwater's 7th, the second's bank drew across the first's water as a seam)
+          hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
+          holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));   // tee box
+        }
         for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); mk.position.set(sx, 0.1, 0.3); holeCourseG.add(mk); }
         hole.dips.forEach((d) => holeCourseG.add(...bowlMeshes(d)));          // the bunkers, greenside and fairway: 3D bowls (BUNKER)
+        holeGreenG.position.y = T ? T.green : 0;                                                         // (HILLS: the green's level)
         oval(hole.green, 0x5cae48, 4, 1.3, holeGreenG); oval(hole.green, 0x86d96a, 5, 1, holeGreenG);  // collar, green
         const cupM = flat(new THREE.CircleGeometry(HOLE_R * 1.6, 20), overlayMat(0x0c0f12, 1, 7), hole.pin.x, hole.pin.z, 7); holeGreenG.add(cupM);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 })); pole.position.set(hole.pin.x, 1.3, hole.pin.z);
@@ -11967,12 +12127,12 @@
         const zMax = -mapFullBounds.u0 + 50, zSpan = (mapFullBounds.u1 - mapFullBounds.u0) + 120;
         let placed = 0;
         const plant = (x, z, rr, tall = 0) => {
-          const h = tall || 10 + rr() * 12; ps.set(x, 0, z); sc.set(h * 0.3, h, h * 0.3);
+          const h = tall || 10 + rr() * 12, ty = tY(x, z); ps.set(x, ty, z); sc.set(h * 0.3, h, h * 0.3);     // (HILLS: on the ground)
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
           treeGrid.get(key).push(placed);
-          holeTrees.push({ x, z, h, r: h * 0.3, hidden: false, ghost: false }); placed++;
+          holeTrees.push({ x, z, y: ty, h, r: h * 0.3, hidden: false, ghost: false }); placed++;
         };
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
@@ -11986,7 +12146,7 @@
         for (const t of hole.specimens) plant(t.x, t.z, rg, t.h);                                // (a single feature tree)
         trees.count = placed; trees.frustumCulled = false; holeCourseG.add(trees); holeTreeMesh = trees;
         holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3626 }), Math.max(1, placed));
-        holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, 0, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
+        holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, t.y, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
         holeTrunkMesh.count = placed; holeTrunkMesh.frustumCulled = false; holeCourseG.add(holeTrunkMesh);
         // the see-through copies of the trees near the ball and the camera (see updateTreeClearance)
         holeTreeGhost = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ color: 0x2c5d2e, transparent: true, opacity: 0.2, depthWrite: false }), Math.max(1, placed));
@@ -11997,7 +12157,7 @@
         hole.obPosts = obPostsFor(cl, hole.ob);
         const post = new THREE.CylinderGeometry(0.06, 0.06, 1.2, 6); post.translate(0, 0.6, 0);
         const postMesh = new THREE.InstancedMesh(post, new THREE.MeshLambertMaterial({ color: 0xf6f6f6, emissive: 0x333333 }), Math.max(1, hole.obPosts.length));
-        hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, 0, s.z), q, sc.set(1, 1, 1))));
+        hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, tY(s.x, s.z), s.z), q, sc.set(1, 1, 1))));
         postMesh.count = hole.obPosts.length; postMesh.frustumCulled = false; holeCourseG.add(postMesh);
 
         setText('tbHoleL', `${def.name} · Par ${def.par}`);
@@ -12125,6 +12285,24 @@
       const targetLine = lineOf([new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)],
         new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.85, fog: false }));
       tee.add(targetLine);
+      // HILLS: a point (lx, lz) in the tee's frame (turned to the aim) → the ground's height there, from the ball's (the tee
+      // group stands at it); 0 off a hill. The aim line is laid along the ground (dropAimLine), and the shape's track too.
+      function teeGroundY(lx, lz) {
+        if (!hp.on || !hole.terr || onGreenView()) return 0;
+        const a = tee.rotation.y, c = Math.cos(a), s = Math.sin(a), b = hp.ball;
+        return groundH(b.x + lx * c + lz * s, b.z - lx * s + lz * c) - rigY();
+      }
+      function dropAimLine() {
+        const on = hp.on && !!hole.terr && !onGreenView(), key = on ? `${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)},${tee.rotation.y.toFixed(4)},${hole.terrT && hole.terrT.green}` : '';
+        if (key === (targetLine.userData.key || '')) return;
+        targetLine.userData.key = key;
+        const pts = on ? Array.from({ length: 111 }, (_, i) => { const z = 0.6 - i * 3; return new THREE.Vector3(0, 0.06 + teeGroundY(0, z), z); })
+          : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
+        targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
+        // (on a hill the lines fade into the haze with the ground: unfogged, the far end ran up a distant bank, bright in the sky)
+        for (const l of [targetLine, shapeLine]) { l.material.fog = on; l.material.needsUpdate = true; }
+        shapeTrack = null;                                           // (the shape's track laid again, on this ground)
+      }
       // SHOT TYPES: the ground path of the set-up shot (centred, swung straight, no wind) when it curves
       const shapeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0x35e0ff, dashSize: 1.6, gapSize: 1.0, transparent: true, opacity: 0.9, fog: false }));
       shapeLine.frustumCulled = false; tee.add(shapeLine);
@@ -12138,7 +12316,7 @@
         shapeLine.visible = !!tr;
         if (tr && tr !== shapeTrack) {
           shapeTrack = tr; shapeLine.geometry.dispose();
-          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07, p.z)));
+          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07 + teeGroundY(p.x, p.z), p.z)));
           shapeLine.computeLineDistances();
         }
       }
@@ -13154,7 +13332,8 @@
           const b = hp.ball;
           if (green3d && hp.frame) {              // turn the hole so the cup is straight ahead, and drop it below the green's ground
             const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
-            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), putt ? -3.02 : drop, -(-b.x * s + b.z * c));
+            const ty = hole.terr ? hole.terr(b.x, b.z) : 0;                    // (HILLS: the green views stand at the ball's level)
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 : drop) - ty, -(-b.x * s + b.z * c));
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
           holeGreenG.visible = !green3d;
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);   // keep the camera out of the trees (those trees are not obstacles)
@@ -13247,9 +13426,11 @@
         if (surf === 'water') return openWaterDrop();          // (WATER: it's played from a drop, one penalty stroke)
         if (surf === 'green') return enterHolePutt();
         const sand = surf === 'bunker' || surf === 'fbunker';
-        state.lie = SURF[surf].lie; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; state.slope = sand ? bunkerSlopeLie() : 'flat'; $('inLie').value = state.lie; $('inSlope').value = state.slope;
-        state.slopeLaunch = sand ? bunkerSlopeLaunch() : null;
-        hp.ballY = bunkerH(hp.ball.x, hp.ball.z); faceReads.clear();     // (BUNKER: down in a bowl, or up on a lip's bank)
+        // (HILLS: off the sand, on a hill, the terrain's slope sets the lie)
+        const hill = !sand && hole.terr;
+        state.lie = SURF[surf].lie; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; state.slope = sand ? bunkerSlopeLie() : hill ? bunkerSlopeLie(hole.terrGrad, HILLS.slopeLie) : 'flat'; $('inLie').value = state.lie; $('inSlope').value = state.slope;
+        state.slopeLaunch = sand ? bunkerSlopeLaunch() : hill ? bunkerSlopeLaunch(hole.terrGrad, HILLS.slopeLie) : null;
+        hp.ballY = groundH(hp.ball.x, hp.ball.z); faceReads.clear();     // (BUNKER: down in a bowl, or up on a lip's bank; HILLS: up or down a hill)
         if (pinDist() <= CHIP.maxYd * YD) { state.club = suggestChipClub(); return enterHoleChip(); }     // close to the green: chip it
         if (state.mode !== 'range') setMode('range');          // rolled off the green, or a chip ran a long way
         state.club = suggestClub(); refreshShotType(); renderBag();
@@ -13260,18 +13441,19 @@
       // BUNKER: a ball resting on a bunker's slope plays off that slope: up or down the face toward where it's played
       // (playTarget: the pin, or down the fairway), or above or below the feet across it (a right-hander stands on the
       // left of the line, so ground rising to the right puts the ball above the feet)
-      function bunkerSlopeLie() {
-        const b = hp.ball, g = bunkerGrad(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1, ux = (t.x - b.x) / d, uz = (t.z - b.z) / d;
+      // (HILLS: the same for a lie on a hill: gradFn = the terrain's slope, thr = HILLS.slopeLie)
+      function bunkerSlopeLie(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
+        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1, ux = (t.x - b.x) / d, uz = (t.z - b.z) / d;
         const along = g.x * ux + g.z * uz, across = g.x * -uz + g.z * ux;
-        if (Math.max(Math.abs(along), Math.abs(across)) < BUNKER.slopeLie) return 'flat';
+        if (Math.max(Math.abs(along), Math.abs(across)) < thr) return 'flat';
         return Math.abs(along) >= Math.abs(across) ? (along > 0 ? 'up' : 'down') : (across > 0 ? 'above' : 'below');
       }
       // ...and up or down the face, the swing follows the slope: the launch changes by 0.8 of its angle (SLOPES' fixed
       // ±4.5° is a 5.6° slope), so a ball lying on a steep face comes out steeply. null: the lie isn't up or down a slope
-      function bunkerSlopeLaunch() {
-        const s = bunkerSlopeLie();
+      function bunkerSlopeLaunch(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
+        const s = bunkerSlopeLie(gradFn, thr);
         if (s !== 'up' && s !== 'down') return null;
-        const b = hp.ball, g = bunkerGrad(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1;
+        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1;
         const along = (g.x * (t.x - b.x) + g.z * (t.z - b.z)) / d;
         return clamp(0.8 * Math.atan(along) * R2D, -20, 30);
       }
@@ -13346,8 +13528,11 @@
         const S = hole.surface, surfAt = (x, z) => holeChipSurf(hb.x + x, hb.z + z);
         return {
           decel: rollDecel(holeStimp()), stimp: holeStimp(), hole: { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z },
-          h: (x, z) => bunkerH(hb.x + x, hb.z + z), grad: (x, z) => S.grad(hb.x + x, hb.z + z), surfAt, drag: (x, z) => (CHIP.surf[surfAt(x, z)] || CHIP.surf.fairway).drag,
+          h: (x, z) => groundH(hb.x + x, hb.z + z), grad: (x, z) => S.grad(hb.x + x, hb.z + z), surfAt, drag: (x, z) => (CHIP.surf[surfAt(x, z)] || CHIP.surf.fairway).drag,
           bowl: (x, z) => inBowl(hb.x + x, hb.z + z),
+          // (HILLS: the terrain under a full shot, and its slope; null on a flat course)
+          terr: hole.terr ? (x, z) => hole.terr(hb.x + x, hb.z + z) : null,
+          terrGrad: hole.terrGrad ? (x, z) => hole.terrGrad(hb.x + x, hb.z + z) : null,
         };
       }
       function checkHoleOut(s) {             // a chip or pitch that rolls into the cup
@@ -14190,7 +14375,7 @@
         /*</tour>*/        setCourse(arcOf().tier);                             // (the arcade course picked: its holes and conditions)
         // your own wind and stats come back after the round; in it everyone plays the arcade's stats (ARCADE_STATS, all 8)
         if (!round.on) round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
-        round.on = true; round.over = false; round.scores = []; round.lbDone = false;
+        round.on = true; round.over = false; round.scores = []; round.lbDone = HILLS_ON;     // (HILLS, a trial: no Top 10 score)
         applyCareerClubs();                                  // the arcade's own bag: the same forgiving set for everyone (ARCADE_BAG)
         setStats(ARCADE_STATS);                              // (re-renders the bag)
         refreshShotType();
@@ -19618,7 +19803,7 @@
           const p = green.fromSurface(hx, hz), onG = isPutt() || inEllipse(hole.green, hx, hz, 1.35) < 1 || (isChip() && inBowl(hx, hz));
           return out.set(p.x, onG ? green.h(p.x, p.z) : holeG.position.y, p.z);
         }
-        return out.set(hx - hp.ball.x, bunkerH(hx, hz), hz - hp.ball.z);          // (in a bunker: down in its bowl)
+        return out.set(hx - hp.ball.x, groundH(hx, hz), hz - hp.ball.z);          // (in a bunker: down in its bowl; HILLS: on the hill)
       }
       const npcClubFor = (yd, tee, par) => (tee && par > 3 && yd > 190 ? 'driver'
         : [[215, '3 wood'], [195, 'hybrid'], [180, '4 iron'], [170, '5 iron'], [160, '6 iron'], [150, '7 iron'], [140, '8 iron'], [128, '9 iron'], [112, 'pitching wedge'], [95, 'gap wedge'], [0, 'sand wedge']].find(([d]) => yd >= d)[1]);
@@ -21599,6 +21784,7 @@
         const stance = putt ? 0 : state.stance, face = putt ? 0 : state.face, ballPos = putt ? 0 : state.ballPos;      // range-only setup
         tee.rotation.y = -(flying ? shot.aim : putt && puttRun ? puttRun.aim : state.aim) * D2R;
         tee.position.y = rigY();                                    // (BUNKER: standing down in a bunker's bowl)
+        dropAimLine();                                              // (HILLS: the aim line along the ground)
         stanceG.position.set(-club.stand, 0, ballPos * 0.16);      // ball forward in the stance = feet slide back
         stanceG.rotation.y = -stance * D2R;
         stanceLine.visible = !putt && state.view === 'address';
@@ -21633,6 +21819,9 @@
       const aimCam = new THREE.PerspectiveCamera();
       let camReady = false;
       let fxAlpha = 0;           // 1 when the camera is settled in the address view, so the swing overlay lines up with the ball
+      // HILLS: the terrain's height at the ball on a hole's full shots (the cameras that stand at a fixed height go up and
+      // down with it; 0 off a hill, so the flat courses' cameras are where they were)
+      const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -21708,11 +21897,11 @@
             // ball in view, so you watch it fly the way you would on the tee
             // (it looks a little below the ball, so the ball rides in the upper part of the frame with the horizon and the
             // golfer still in view, and it zooms only so far: the game already keeps a far ball readable)
-            toWorld(goalPos.set(0.15, 2.0, 5.0)); goalLook.set(b.x, b.y * 0.55, b.z);
+            toWorld(goalPos.set(0.15, 2.0 + hillY(), 5.0)); goalLook.set(b.x, b.y * 0.55 + hillY() * 0.45, b.z);     // (HILLS: from where you stand)
             fovGoal = clamp(50 * 80 / Math.max(80, dist), 30, 50);
             kp = 2.2; kq = 8;
           } else if (state.flightCam === 'tee') {                  // broadcast tracer view: stay behind the tee, pan + zoom
-            toWorld(goalPos.set(0.5, 2.4, 5.5)); goalLook.copy(b);
+            toWorld(goalPos.set(0.5, 2.4 + hillY(), 5.5)); goalLook.copy(b);
             fovGoal = clamp(55 * 45 / Math.max(45, dist), 13, 55);
             kp = 5; kq = 9;
           } else {                                               // chase: behind and above the ball
@@ -21728,11 +21917,12 @@
             toWorld(goalLook.set(-0.1, 0.9, -70));
           } else addressPose();
         } else {
-          toWorld(goalPos.set(0, 3, 6)); toWorld(goalLook.set(0, 1, -200));
+          toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
         }
         // (BUNKER: on a hole's full shots, never inside a bunker's wall or bank: from down in one the cameras ride up)
-        if (hp.on && !onGreenView() && /*<tour>*/!npcTurn && /*</tour>*/!(state.view === 'flight' && shot && shot.age >= 0.15)) {
-          goalPos.y = Math.max(goalPos.y, bunkerH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
+        // (HILLS: nor inside a hill: groundH is the terrain too, and on a hill this holds for every camera, the flight's too)
+        if (hp.on && !onGreenView() && (hole.terr || (/*<tour>*/!npcTurn && /*</tour>*/!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
+          goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
         if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
@@ -22489,6 +22679,7 @@
         // (swing audit, SWING_AUDIT_PLAN.md: internals the audit's probes read; nothing here changes how the game plays)
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,     // (stats past 10: tools/test/stats-past10.js)
+        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,     // (hills, a trial: tools/test/hills.js)
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

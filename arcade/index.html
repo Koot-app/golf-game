@@ -6073,10 +6073,21 @@
 
         if (f.phase === 'roll') {
           const gs = f.ground ? f.ground(p.x, p.z) : null;
-          const s = Math.hypot(v.x, v.z), ns = s - TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release) * dt;
-          if (ns <= 0.15) { v.x = v.z = 0; f.phase = 'stopped'; return; }
-          v.x *= ns / s; v.z *= ns / s;
-          p.x += v.x * dt; p.z += v.z * dt;
+          const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
+          if (tg) {
+            const s = Math.hypot(v.x, v.z), dec = TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release);
+            const ax = -(5 / 7) * GRAV * tg.x, az = -(5 / 7) * GRAV * tg.z;
+            if ((s <= 0.15 && Math.hypot(ax, az) <= dec) || f.t > 40) { v.x = v.z = 0; f.phase = 'stopped'; return; }
+            const ns = Math.max(0, s - dec * dt);
+            if (s > 1e-6) { v.x *= ns / s; v.z *= ns / s; }
+            v.x += ax * dt; v.z += az * dt;
+            p.x += v.x * dt; p.z += v.z * dt; p.y = f.green.terr(p.x, p.z);
+          } else {
+            const s = Math.hypot(v.x, v.z), ns = s - TUNE.rollDecel * (gs ? gs.roll : 1) * (1 - TUNE.shapeRoll * f.release) * dt;
+            if (ns <= 0.15) { v.x = v.z = 0; f.phase = 'stopped'; return; }
+            v.x *= ns / s; v.z *= ns / s;
+            p.x += v.x * dt; p.z += v.z * dt;
+          }
           if (f.ground) { const gw = f.ground(p.x, p.z); if (gw && gw.water) { v.x = v.z = 0; f.phase = 'stopped'; return; } }
           if (f.green && (f.green.surfAt(p.x, p.z) === 'green' || (f.green.bowl && f.green.bowl(p.x, p.z)))) {
             f.g = f.green;
@@ -6094,24 +6105,30 @@
           if (id >= 0 && !(f.hitIds && f.hitIds.has(id))) { (f.hitIds || (f.hitIds = new Set())).add(id); treeDeflect(f, f.rnd || Math.random, f.obstaclePart ? f.obstaclePart(id, p.x, p.y, p.z) : 'canopy'); }
         }
 
-        const gy = f.green && f.green.bowl && f.green.bowl(p.x, p.z) ? f.green.h(p.x, p.z) : 0;
+        const inB = !!(f.green && f.green.bowl && f.green.bowl(p.x, p.z));
+        const gy = inB ? f.green.h(p.x, p.z) : f.green && f.green.terr ? f.green.terr(p.x, p.z) : 0;
         if (p.y <= gy && (v.y < 0 || p.x * p.x + p.z * p.z > 0.09)) {
           p.y = gy;
-          if (f.green && (f.green.surfAt(p.x, p.z) === 'green' || gy !== 0 || (f.green.bowl && f.green.bowl(p.x, p.z)))) {
+          if (f.green && (f.green.surfAt(p.x, p.z) === 'green' || inB)) {
             f.g = f.green; chipBounce(f, f.green.surfAt(p.x, p.z));
             if (f.phase === 'holed') f.phase = 'stopped';
             return;
           }
           if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; }
-          const vy = -v.y, vh = Math.hypot(v.x, v.z);
+          const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
+          const nl = tg ? Math.hypot(tg.x, 1, tg.z) : 1, nx = tg ? -tg.x / nl : 0, ny = 1 / nl, nz = tg ? -tg.z / nl : 0;
+          const vn = v.x * nx + v.y * ny + v.z * nz, tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz;
+          const vy = -vn, vh = Math.hypot(tx, ty, tz);
           const steep = Math.sin(Math.atan2(vy, vh)), spinN = f.rpm / 9000;
           const gs = f.ground ? f.ground(p.x, p.z) : null;
           const e = clamp(0.52 - 0.014 * vy, 0.18, 0.5) * (gs ? gs.e : 1);
           const bk = f.bounces === 0 ? backUp(spinN * steep) : 0;
           const keep = clamp(0.80 - 0.25 * steep - 0.75 * spinN * steep + (f.bounces === 0 ? TUNE.shapeKeep * f.release : 0) - bk, -0.12 - bk, 0.88) * (gs ? gs.keep : 1);
-          v.x *= keep; v.z *= keep; v.y = keep < 0 ? 0 : e * vy;
+          const up = keep < 0 ? 0 : e * vy;
+          if (!tg) { v.x *= keep; v.z *= keep; v.y = up; }
+          else { v.x = tx * keep + nx * up; v.y = ty * keep + ny * up; v.z = tz * keep + nz * up; }
           f.rpm *= 0.35; f.bounces++;
-          if (v.y < 0.7) { v.y = 0; f.phase = 'roll'; }
+          if (up < 0.7) { v.y = 0; f.phase = 'roll'; }
         }
         if (f.t > 30) f.phase = 'stopped';
       }
@@ -6130,7 +6147,8 @@
 
       function airStep(f, dt) {
         const p = f.p, v = f.v;
-        const shear = clamp(Math.pow(Math.max(p.y, 0.5) / 15, 0.18), 0.5, 1.25);
+        const above = f.green && f.green.terr ? p.y - f.green.terr(p.x, p.z) : p.y;
+        const shear = clamp(Math.pow(Math.max(above, 0.5) / 15, 0.18), 0.5, 1.25);
         const rx = v.x - f.wind.x * shear, ry = v.y, rz = v.z - f.wind.z * shear;
         const s = Math.hypot(rx, ry, rz);
         if (s > 1e-4) {
@@ -7673,7 +7691,7 @@
           const hidden = d < t.r + 0.5;
           if (ghost !== t.ghost || hidden !== t.hidden || treeClearAt === null) {
             t.ghost = ghost; t.hidden = hidden; changed = true;
-            ps.set(t.x, 0, t.z);
+            ps.set(t.x, t.y || 0, t.z);
             sc.set(t.r * (ghost ? 0 : 1), t.h * (ghost ? 0 : 1), t.r * (ghost ? 0 : 1)); holeTreeMesh.setMatrixAt(i, m4.compose(ps, q, sc));
             sc.set(t.r * (ghost ? 1 : 0), t.h * (ghost ? 1 : 0), t.r * (ghost ? 1 : 0)); holeTreeGhost.setMatrixAt(i, m4.compose(ps, q, sc));
             if (holeTrunkMesh) { const k = ghost ? 0 : 1; sc.set(TREE.trunkR * k, t.h * (TREE.base + 0.05) * k, TREE.trunkR * k); holeTrunkMesh.setMatrixAt(i, m4.compose(ps, q, sc)); }
@@ -7684,6 +7702,7 @@
       }
       const TREE = { base: 0.28, trunkR: 0.25 };
       function treePart(t, x, y, z) {
+        y -= t.y || 0;
         if (y > t.h || y < -0.5) return null;
         const dx = x - t.x, dz = z - t.z, d2 = dx * dx + dz * dz, yb = t.h * TREE.base;
         if (y < yb) return d2 < (TREE.trunkR + 0.02) ** 2 ? 'trunk' : null;
@@ -7765,6 +7784,104 @@
         const e = 0.03;
         return { x: (bunkerH(x + e, z) - bunkerH(x - e, z)) / (2 * e), z: (bunkerH(x, z + e) - bunkerH(x, z - e)) / (2 * e) };
       }
+      const HILLS_ON = /[?&]hills\b/.test(location.search);
+      const HILLS = {
+        cell: 4, margin: 260, edgeFade: 90,
+        rise: 5,
+        swell: [0.8, 1.8], swellLen: [150, 240],
+        bank: 0.004, bankMax: 5,
+        tilt: 0.02,
+        mounds: [5, 9], moundAmp: [0.8, 2], moundSigma: [12, 22],
+        teeFlat: [9, 24], greenFlat: [1.8, 3.2],
+        slopeLie: 0.035,
+      };
+      const hillsFor = () => HILLS_ON && holesFor(courseV) === HOLES_BASE;
+      function makeTerrain(h, idx) {
+        if (!hillsFor()) return null;
+        const r = rng32(7000 + idx * 131), rand = (a, b) => a + (b - a) * r(), L = h.length;
+        const rise = rand(-1, 1) * HILLS.rise, tilt = rand(-1, 1) * HILLS.tilt;
+        const swells = [0, 1].map(() => ({ a: rand(...HILLS.swell) * (r() < 0.5 ? -1 : 1), l: rand(...HILLS.swellLen), p: r() * Math.PI * 2 }));
+        const mounds = Array.from({ length: Math.round(rand(...HILLS.mounds)) }, () => {
+          const s = rand(40, Math.max(60, L - 50)), c = pathPoint(s), q = pathPoint(Math.min(L, s + 2)), l = Math.hypot(q.x - c.x, q.z - c.z) || 1, off = rand(-50, 50);
+          return { x: c.x - (q.z - c.z) / l * off, z: c.z + (q.x - c.x) / l * off, a: rand(...HILLS.moundAmp) * (r() < 0.35 ? -1 : 1), sg: rand(...HILLS.moundSigma) };
+        });
+        const raw = (x, z) => {
+          const n = nearOn(h.cl, x, z), s = clamp(n.s, 0, L), ends = smooth01(0, 45, s) * (1 - smooth01(L - 60, L - 25, s));
+          let y = rise * smooth01(L * 0.1, L * 0.85, s) + tilt * n.side * Math.min(n.d, 60);
+          for (const w of swells) y += w.a * Math.sin(2 * Math.PI * s / w.l + w.p) * ends;
+          y += Math.min(HILLS.bankMax, HILLS.bank * Math.max(0, n.d - h.cutHalf(s, n.side)) ** 2);
+          for (const m of mounds) y += m.a * Math.exp(-((x - m.x) ** 2 + (z - m.z) ** 2) / (2 * m.sg * m.sg));
+          return y;
+        };
+        const tee = (x, z) => lerp(0, raw(x, z), smooth01(...HILLS.teeFlat, Math.hypot(x, z)));
+        const E = tee(h.green.x, h.green.z);
+        const gb = (h.dips || []).filter((d) => d.type === 'bunker');
+        const onGreen = (x, z) => {
+          let w = smooth01(...HILLS.greenFlat, Math.sqrt(inEllipse(h.green, x, z)));
+          for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) w = Math.min(w, smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)))); }
+          return lerp(E, tee(x, z), w);
+        };
+        const final = onGreen;
+        const M = HILLS.margin, c = HILLS.cell, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
+        const nx = Math.ceil((mapFullBounds.v1 - mapFullBounds.v0 + 2 * M) / c) + 1, nz = Math.ceil((mapFullBounds.u1 - mapFullBounds.u0 + 2 * M) / c) + 1;
+        const H = new Float32Array(nx * nz);
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+          const x = x0 + i * c, z = z0 + j * c, edge = Math.min(i, j, nx - 1 - i, nz - 1 - j) * c;
+          H[j * nx + i] = final(x, z) * smooth01(0, HILLS.edgeFade, edge);
+        }
+        const at = (x, z) => {
+          const fx = clamp((x - x0) / c, 0, nx - 1.001), fz = clamp((z - z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
+          return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v;
+        };
+        const e = c / 2;
+        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E, x0, z0, nx, nz, cell: c, H };
+      }
+      const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
+      function terrainMesh(T) {
+        const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, k = Math.min(3.5, 4096 / Math.max(W, D));
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(W * k); cv.height = Math.ceil(D * k);
+        const g = cv.getContext('2d'), P = (x, z) => [(x - T.x0) * k, (z - T.z0) * k];
+        const noise = document.createElement('canvas'); noise.width = noise.height = 64;
+        { const ng = noise.getContext('2d'), rr = rng32(11); ng.fillStyle = '#2f6a29'; ng.fillRect(0, 0, 64, 64); for (let i = 0; i < 700; i++) { ng.fillStyle = rr() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; ng.fillRect(rr() * 64, rr() * 64, 2, 2); } }
+        g.fillStyle = g.createPattern(noise, 'repeat'); g.fillRect(0, 0, cv.width, cv.height);
+        const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); g.fill(); };
+        const blob = (e, color, kk = 1) => poly(outlinePts(e, kk, 72), color);
+        const band = (halfFn, fromS, colors, gaps = false) => {
+          const cl = hole.cl, edge = (i, sg) => { const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, hf = halfFn(cl[i].s, sg); return [cl[i].x + sg * (-tz / l) * hf, cl[i].z + sg * (tx / l) * hf]; };
+          for (let i = 0; i < cl.length - 1; i += 4) {
+            const ids = []; for (let j = i; j <= Math.min(cl.length - 1, i + 4); j++) if (cl[j].s >= fromS && !(gaps && inFairwayGap(hole, cl[j].s))) ids.push(j);
+            if (ids.length < 2) continue;
+            poly([...ids.map((j) => edge(j, 1)), ...ids.slice().reverse().map((j) => edge(j, -1))], colors[(i / 4) % colors.length]);
+          }
+        };
+        const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+        band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
+        hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
+        hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
+        band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
+        hole.water.forEach((w) => blob(w, '#5a7a45', 1.05)); hole.water.forEach((w) => blob(w, hex(GROUND_COL.water)));
+        poly([[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], hex(GROUND_COL.tee));
+        blob(hole.green, hex(GROUND_COL.collar), 1.3); blob(hole.green, hex(GROUND_COL.green));
+        g.globalCompositeOperation = 'destination-out';
+        hole.dips.forEach((d) => blob(d, '#000', d.qOut * 0.995));
+        g.globalCompositeOperation = 'source-over';
+        const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+        const pos = new Float32Array(T.nx * T.nz * 3), uv = new Float32Array(T.nx * T.nz * 2), col = new Float32Array(T.nx * T.nz * 3);
+        for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) {
+          const n = j * T.nx + i, x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, gr = T.grad(x, z), nl = Math.hypot(gr.x, 1, gr.z);
+          pos.set([x, T.H[n], z], n * 3); uv.set([i / (T.nx - 1), 1 - j / (T.nz - 1)], n * 2);
+          const lit = clamp(0.62 + 0.38 * ((-gr.x * BOWL_SUN.x + BOWL_SUN.y - gr.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
+          col.set([lit, lit, lit], n * 3);
+        }
+        const idx = new Uint32Array((T.nx - 1) * (T.nz - 1) * 6); let q = 0;
+        for (let j = 0; j < T.nz - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c2 = a + T.nx, d = c2 + 1; idx.set([a, c2, b, b, c2, d], q); q += 6; }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+        mesh.frustumCulled = false;
+        return mesh;
+      }
       const BOWL_SUN = new THREE.Vector3(0.35, 1, 0.25).normalize();
       const GROUND_COL = { green: 0x86d96a, collar: 0x5cae48, fairway: 0x57a844, tee: 0x5cae48, light: 0x3f8232, heavy: 0x2f6a29, ob: 0x2f6a29, hardpan: 0x8d7c57, bunker: 0xe9dcaa, fbunker: 0xe9dcaa, water: 0x2f6f9e, fescue: 0x8a8648 };
       function groundColAt(x, z) {
@@ -7780,7 +7897,7 @@
         for (let j = 0; j < NS; j++) { const [x, z] = at(d.qOut + 0.02, j / NS * Math.PI * 2); rim.push(groundColAt(x, z)); }
         qs.forEach((q) => {
           for (let j = 0; j < NS; j++) {
-            const [x, z] = at(q, j / NS * Math.PI * 2), y = bunkerH(x, z), g = bunkerGrad(x, z), nl = Math.hypot(g.x, 1, g.z);
+            const [x, z] = at(q, j / NS * Math.PI * 2), y = groundH(x, z), g = bunkerGrad(x, z), nl = Math.hypot(g.x, 1, g.z);
             const lit = clamp(0.62 + 0.38 * ((-g.x * BOWL_SUN.x + BOWL_SUN.y - g.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
             pos.push(x, y, z);
             col.setHex(q < 0.999 ? GROUND_COL.bunker : groundColAt(x, z)).multiplyScalar(lit); fc.push(col.r, col.g, col.b);
@@ -7792,7 +7909,7 @@
           idx.push(a, c2, b, b, c2, e);
         }
         const P = new THREE.Float32BufferAttribute(pos, 3);
-        const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) lidPos[i] = Math.max(lidPos[i], 0);
+        const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) { const t0 = hole.terr ? hole.terr(lidPos[i - 1], lidPos[i + 1]) : 0; lidPos[i] = Math.max(lidPos[i], t0); }
         const lidGeo = new THREE.BufferGeometry(); lidGeo.setAttribute('position', new THREE.Float32BufferAttribute(lidPos, 3)); lidGeo.setIndex(idx);
         const lid = new THREE.Mesh(lidGeo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
           stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
@@ -7912,13 +8029,18 @@
         for (const b of hole.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
         for (const w of hole.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }
         Object.assign(mapFullBounds, { u0: u0 - 22, u1: u1 + 30, v0: v0 - 42, v1: v1 + 42 });
+        const T = makeTerrain(hole, idx);
+        hole.terr = T ? T.at : null; hole.terrGrad = T ? T.grad : null; hole.terrT = T;
+        if (T) { const h1 = surface.h, g1 = surface.grad; surface.h = (x, z) => h1(x, z) + T.at(x, z); surface.grad = (x, z) => { const a = g1(x, z), b = T.grad(x, z); return { x: a.x + b.x, z: a.z + b.z }; }; }
+        const tY = (x, z) => (T ? T.at(x, z) : 0);
 
         clearHoleGroup(holeCourseG); clearHoleGroup(holeGreenG);
         holeTrees.length = 0;
 
         const base = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ map: holeRoughTex, depthWrite: false }));
-        base.rotation.x = -Math.PI / 2; base.position.set((mapFullBounds.v0 + mapFullBounds.v1) / 2, 0, -(mapFullBounds.u0 + mapFullBounds.u1) / 2);
+        base.rotation.x = -Math.PI / 2; base.position.set((mapFullBounds.v0 + mapFullBounds.v1) / 2, T ? -0.05 : 0, -(mapFullBounds.u0 + mapFullBounds.u1) / 2);
         holeCourseG.add(base);
+        if (T) holeCourseG.add(terrainMesh(T));
 
         const ribbon = (half, fromS, colors, order, skip = null) => {
           const pos = [], col = [], c = new THREE.Color();
@@ -7945,14 +8067,17 @@
           const mesh = flat(disc, overlayMat(color, 1, order), e.x, e.z, order);
           mesh.scale.set(e.rx * k, e.rz * k, 1); mesh.rotation.z = e.rot; parent.add(mesh); return mesh;
         };
-        holeCourseG.add(ribbon(hole.cutHalf, 0, [0x3f8232], 1));
-        hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
-        hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));
-        holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));
-        hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
-        holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));
+        if (!T) {
+          holeCourseG.add(ribbon(hole.cutHalf, 0, [0x3f8232], 1));
+          hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
+          hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));
+          holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));
+          hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
+          holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));
+        }
         for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); mk.position.set(sx, 0.1, 0.3); holeCourseG.add(mk); }
         hole.dips.forEach((d) => holeCourseG.add(...bowlMeshes(d)));
+        holeGreenG.position.y = T ? T.green : 0;
         oval(hole.green, 0x5cae48, 4, 1.3, holeGreenG); oval(hole.green, 0x86d96a, 5, 1, holeGreenG);
         const cupM = flat(new THREE.CircleGeometry(HOLE_R * 1.6, 20), overlayMat(0x0c0f12, 1, 7), hole.pin.x, hole.pin.z, 7); holeGreenG.add(cupM);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 })); pole.position.set(hole.pin.x, 1.3, hole.pin.z);
@@ -7980,12 +8105,12 @@
         const zMax = -mapFullBounds.u0 + 50, zSpan = (mapFullBounds.u1 - mapFullBounds.u0) + 120;
         let placed = 0;
         const plant = (x, z, rr, tall = 0) => {
-          const h = tall || 10 + rr() * 12; ps.set(x, 0, z); sc.set(h * 0.3, h, h * 0.3);
+          const h = tall || 10 + rr() * 12, ty = tY(x, z); ps.set(x, ty, z); sc.set(h * 0.3, h, h * 0.3);
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
           treeGrid.get(key).push(placed);
-          holeTrees.push({ x, z, h, r: h * 0.3, hidden: false, ghost: false }); placed++;
+          holeTrees.push({ x, z, y: ty, h, r: h * 0.3, hidden: false, ghost: false }); placed++;
         };
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
@@ -7999,7 +8124,7 @@
         for (const t of hole.specimens) plant(t.x, t.z, rg, t.h);
         trees.count = placed; trees.frustumCulled = false; holeCourseG.add(trees); holeTreeMesh = trees;
         holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3626 }), Math.max(1, placed));
-        holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, 0, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
+        holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, t.y, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
         holeTrunkMesh.count = placed; holeTrunkMesh.frustumCulled = false; holeCourseG.add(holeTrunkMesh);
         holeTreeGhost = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ color: 0x2c5d2e, transparent: true, opacity: 0.2, depthWrite: false }), Math.max(1, placed));
         for (let i = 0; i < placed; i++) holeTreeGhost.setMatrixAt(i, m4.compose(ps.set(0, -999, 0), q, sc.set(0, 0, 0)));
@@ -8008,7 +8133,7 @@
         hole.obPosts = obPostsFor(cl, hole.ob);
         const post = new THREE.CylinderGeometry(0.06, 0.06, 1.2, 6); post.translate(0, 0.6, 0);
         const postMesh = new THREE.InstancedMesh(post, new THREE.MeshLambertMaterial({ color: 0xf6f6f6, emissive: 0x333333 }), Math.max(1, hole.obPosts.length));
-        hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, 0, s.z), q, sc.set(1, 1, 1))));
+        hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, tY(s.x, s.z), s.z), q, sc.set(1, 1, 1))));
         postMesh.count = hole.obPosts.length; postMesh.frustumCulled = false; holeCourseG.add(postMesh);
 
         setText('tbHoleL', `${def.name} · Par ${def.par}`);
@@ -8129,6 +8254,21 @@
       const targetLine = lineOf([new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)],
         new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.85, fog: false }));
       tee.add(targetLine);
+      function teeGroundY(lx, lz) {
+        if (!hp.on || !hole.terr || onGreenView()) return 0;
+        const a = tee.rotation.y, c = Math.cos(a), s = Math.sin(a), b = hp.ball;
+        return groundH(b.x + lx * c + lz * s, b.z - lx * s + lz * c) - rigY();
+      }
+      function dropAimLine() {
+        const on = hp.on && !!hole.terr && !onGreenView(), key = on ? `${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)},${tee.rotation.y.toFixed(4)},${hole.terrT && hole.terrT.green}` : '';
+        if (key === (targetLine.userData.key || '')) return;
+        targetLine.userData.key = key;
+        const pts = on ? Array.from({ length: 111 }, (_, i) => { const z = 0.6 - i * 3; return new THREE.Vector3(0, 0.06 + teeGroundY(0, z), z); })
+          : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
+        targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
+        for (const l of [targetLine, shapeLine]) { l.material.fog = on; l.material.needsUpdate = true; }
+        shapeTrack = null;
+      }
       const shapeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0x35e0ff, dashSize: 1.6, gapSize: 1.0, transparent: true, opacity: 0.9, fog: false }));
       shapeLine.frustumCulled = false; tee.add(shapeLine);
       let shapeTrack = null;
@@ -8141,7 +8281,7 @@
         shapeLine.visible = !!tr;
         if (tr && tr !== shapeTrack) {
           shapeTrack = tr; shapeLine.geometry.dispose();
-          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07, p.z)));
+          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07 + teeGroundY(p.x, p.z), p.z)));
           shapeLine.computeLineDistances();
         }
       }
@@ -9047,7 +9187,8 @@
           const b = hp.ball;
           if (green3d && hp.frame) {
             const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
-            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), putt ? -3.02 : drop, -(-b.x * s + b.z * c));
+            const ty = hole.terr ? hole.terr(b.x, b.z) : 0;
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 : drop) - ty, -(-b.x * s + b.z * c));
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
           holeGreenG.visible = !green3d;
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);
@@ -9119,9 +9260,10 @@
         if (surf === 'water') return openWaterDrop();
         if (surf === 'green') return enterHolePutt();
         const sand = surf === 'bunker' || surf === 'fbunker';
-        state.lie = SURF[surf].lie; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; state.slope = sand ? bunkerSlopeLie() : 'flat'; $('inLie').value = state.lie; $('inSlope').value = state.slope;
-        state.slopeLaunch = sand ? bunkerSlopeLaunch() : null;
-        hp.ballY = bunkerH(hp.ball.x, hp.ball.z); faceReads.clear();
+        const hill = !sand && hole.terr;
+        state.lie = SURF[surf].lie; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; state.slope = sand ? bunkerSlopeLie() : hill ? bunkerSlopeLie(hole.terrGrad, HILLS.slopeLie) : 'flat'; $('inLie').value = state.lie; $('inSlope').value = state.slope;
+        state.slopeLaunch = sand ? bunkerSlopeLaunch() : hill ? bunkerSlopeLaunch(hole.terrGrad, HILLS.slopeLie) : null;
+        hp.ballY = groundH(hp.ball.x, hp.ball.z); faceReads.clear();
         if (pinDist() <= CHIP.maxYd * YD) { state.club = suggestChipClub(); return enterHoleChip(); }
         if (state.mode !== 'range') setMode('range');
         state.club = suggestClub(); refreshShotType(); renderBag();
@@ -9129,16 +9271,16 @@
         hp.aimPin = false; state.aim = holeAim(); state.view = 'scout'; clubPhi = clubPhiTarget = 0;
         layoutWorld(); syncPanel();
       }
-      function bunkerSlopeLie() {
-        const b = hp.ball, g = bunkerGrad(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1, ux = (t.x - b.x) / d, uz = (t.z - b.z) / d;
+      function bunkerSlopeLie(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
+        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1, ux = (t.x - b.x) / d, uz = (t.z - b.z) / d;
         const along = g.x * ux + g.z * uz, across = g.x * -uz + g.z * ux;
-        if (Math.max(Math.abs(along), Math.abs(across)) < BUNKER.slopeLie) return 'flat';
+        if (Math.max(Math.abs(along), Math.abs(across)) < thr) return 'flat';
         return Math.abs(along) >= Math.abs(across) ? (along > 0 ? 'up' : 'down') : (across > 0 ? 'above' : 'below');
       }
-      function bunkerSlopeLaunch() {
-        const s = bunkerSlopeLie();
+      function bunkerSlopeLaunch(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
+        const s = bunkerSlopeLie(gradFn, thr);
         if (s !== 'up' && s !== 'down') return null;
-        const b = hp.ball, g = bunkerGrad(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1;
+        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1;
         const along = (g.x * (t.x - b.x) + g.z * (t.z - b.z)) / d;
         return clamp(0.8 * Math.atan(along) * R2D, -20, 30);
       }
@@ -9198,8 +9340,10 @@
         const S = hole.surface, surfAt = (x, z) => holeChipSurf(hb.x + x, hb.z + z);
         return {
           decel: rollDecel(holeStimp()), stimp: holeStimp(), hole: { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z },
-          h: (x, z) => bunkerH(hb.x + x, hb.z + z), grad: (x, z) => S.grad(hb.x + x, hb.z + z), surfAt, drag: (x, z) => (CHIP.surf[surfAt(x, z)] || CHIP.surf.fairway).drag,
+          h: (x, z) => groundH(hb.x + x, hb.z + z), grad: (x, z) => S.grad(hb.x + x, hb.z + z), surfAt, drag: (x, z) => (CHIP.surf[surfAt(x, z)] || CHIP.surf.fairway).drag,
           bowl: (x, z) => inBowl(hb.x + x, hb.z + z),
+          terr: hole.terr ? (x, z) => hole.terr(hb.x + x, hb.z + z) : null,
+          terrGrad: hole.terrGrad ? (x, z) => hole.terrGrad(hb.x + x, hb.z + z) : null,
         };
       }
       function checkHoleOut(s) {
@@ -9946,7 +10090,7 @@
         if (swing.active) return;
                 setCourse(arcOf().tier);
         if (!round.on) round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
-        round.on = true; round.over = false; round.scores = []; round.lbDone = false;
+        round.on = true; round.over = false; round.scores = []; round.lbDone = HILLS_ON;
         applyCareerClubs();
         setStats(ARCADE_STATS);
         refreshShotType();
@@ -11773,6 +11917,7 @@
         const stance = putt ? 0 : state.stance, face = putt ? 0 : state.face, ballPos = putt ? 0 : state.ballPos;
         tee.rotation.y = -(flying ? shot.aim : putt && puttRun ? puttRun.aim : state.aim) * D2R;
         tee.position.y = rigY();
+        dropAimLine();
         stanceG.position.set(-club.stand, 0, ballPos * 0.16);
         stanceG.rotation.y = -stance * D2R;
         stanceLine.visible = !putt && state.view === 'address';
@@ -11807,6 +11952,7 @@
       const aimCam = new THREE.PerspectiveCamera();
       let camReady = false;
       let fxAlpha = 0;
+      const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -11865,11 +12011,11 @@
           const b = ball.position, dist = Math.hypot(b.x, b.z);
           if (shot.age < 0.15) addressPose();
           else if (state.flightCam === 'player') {
-            toWorld(goalPos.set(0.15, 2.0, 5.0)); goalLook.set(b.x, b.y * 0.55, b.z);
+            toWorld(goalPos.set(0.15, 2.0 + hillY(), 5.0)); goalLook.set(b.x, b.y * 0.55 + hillY() * 0.45, b.z);
             fovGoal = clamp(50 * 80 / Math.max(80, dist), 30, 50);
             kp = 2.2; kq = 8;
           } else if (state.flightCam === 'tee') {
-            toWorld(goalPos.set(0.5, 2.4, 5.5)); goalLook.copy(b);
+            toWorld(goalPos.set(0.5, 2.4 + hillY(), 5.5)); goalLook.copy(b);
             fovGoal = clamp(55 * 45 / Math.max(45, dist), 13, 55);
             kp = 5; kq = 9;
           } else {
@@ -11885,10 +12031,10 @@
             toWorld(goalLook.set(-0.1, 0.9, -70));
           } else addressPose();
         } else {
-          toWorld(goalPos.set(0, 3, 6)); toWorld(goalLook.set(0, 1, -200));
+          toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));
         }
-        if (hp.on && !onGreenView() && !(state.view === 'flight' && shot && shot.age >= 0.15)) {
-          goalPos.y = Math.max(goalPos.y, bunkerH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
+        if (hp.on && !onGreenView() && (hole.terr || (!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
+          goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
         if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
@@ -12585,6 +12731,7 @@
       window.__golf = {
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,
+        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

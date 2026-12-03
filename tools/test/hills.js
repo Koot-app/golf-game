@@ -1,0 +1,80 @@
+// HILLS, a trial (user request 2026-12-03: "slopes first ... test this out on the first golf course"). With ?hills the
+// holes as written (Rolling Pines) are built on rolling ground. For each of the nine holes: how long it takes to build,
+// the ground's range, how steep the fairway gets (the steepest, and nine in ten points under), that the tee, the green
+// and the bunkers are level (the putting surface and the bowls are as they were), and a drive down the middle: where it
+// lands and stops, the ground there, and the lie it leaves. Without ?hills nothing has terrain.
+//   node tools/test/probe.js "http://127.0.0.1:8090/?hills&nohome" - @tools/test/hills.js
+//   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/hills.js      (off: no terrain anywhere)
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
+  const g = window.__golf, out = [], YD = 0.9144;
+  const say = (ok, t) => out.push(`${(ok ? 'ok' : 'FAIL').padEnd(5)} ${t}`);
+  try { g.closeHome(); } catch { /* */ }
+  await sleep(300);
+  if (!g.HILLS_ON) {
+    let any = false;
+    for (let i = 0; i < 9; i++) { g.selectHole(i); if (g.hole.terr) any = true; }
+    say(!any, 'without ?hills no hole has terrain');
+    return out.join('\n');
+  }
+  const pct = (a, q) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+  const slope = (x, z) => { const gr = g.hole.terrGrad(x, z); return Math.hypot(gr.x, gr.z); };
+  let allLevel = true, steepest = 0, slow = 0;
+  out.push('hole  build   ground m        green m   fairway slope: max / 90%   level: tee green bunkers (fairway bunkers tilt)   drive: lands → stops (ground), lie');
+  for (let i = 0; i < 9; i++) {
+    const t0 = performance.now(); g.selectHole(i); const ms = performance.now() - t0; slow = Math.max(slow, ms);
+    const h = g.hole, T = h.terrT;
+    let lo = Infinity, hi = -Infinity; for (const v of T.H) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    // the fairway: along the centre line, and out to its edges
+    const fw = [];
+    for (const p of h.cl) {
+      if (p.s < h.from) continue;
+      for (const k of [-0.8, -0.4, 0, 0.4, 0.8]) {
+        const i2 = h.cl.indexOf(p), a = h.cl[Math.max(0, i2 - 1)], b = h.cl[Math.min(h.cl.length - 1, i2 + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const sg = k < 0 ? -1 : 1, hw = h.fw(p.s, sg) * Math.abs(k), x = p.x + sg * (-(b.z - a.z) / l) * hw, z = p.z + sg * ((b.x - a.x) / l) * hw;
+        fw.push(slope(x, z));
+      }
+    }
+    const fmax = Math.max(...fw), f90 = pct(fw, 0.9); steepest = Math.max(steepest, fmax);
+    // level: the tee (5 m round it), the green (inside it), the bunkers (inside their sand)
+    // (greenside bunkers stand on the green's level surround; a fairway bunker sits on the slope: its tilt is shown)
+    let tee = 0, grn = 0, bnk = 0, fbk = 0;
+    for (let a = 0; a < 6.28; a += 0.4) for (const r of [0, 2, 4]) tee = Math.max(tee, slope(Math.cos(a) * r, Math.sin(a) * r));
+    for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) {
+      const e = h.green, u = Math.cos(a) * e.rx * r, v = Math.sin(a) * e.rz * r, c = Math.cos(e.rot), s = Math.sin(e.rot);
+      grn = Math.max(grn, slope(e.x + u * c - v * s, e.z - (u * s + v * c)));
+      for (const d of h.dips) {
+        const u2 = Math.cos(a) * d.rx * r, v2 = Math.sin(a) * d.rz * r, c2 = Math.cos(d.rot), s2 = Math.sin(d.rot), sl = slope(d.x + u2 * c2 - v2 * s2, d.z - (u2 * s2 + v2 * c2));
+        if (d.type === 'fbunker') fbk = Math.max(fbk, sl); else bnk = Math.max(bnk, sl);
+      }
+    }
+    const level = tee < 0.01 && grn < 0.01 && bnk < 0.01; if (!level) allLevel = false;
+    // a drive down the middle (aimed down the fairway)
+    g.enterHole(); await sleep(200);
+    g.launch({ ballSpeed: 150, vla: 12, hla: 0, spin: 2800, axis: 0, release: 0, flags: [], cx: {}, complexity: 0, asked: 0, dexRisk: 1 });
+    const f = g.shot.flight;
+    for (let k = 0; k < 20000 && f.phase !== 'stopped' && f.phase !== 'holed'; k++) g.stepFlight(f, 1 / 240);
+    const hb = { ...g.hp.ball }, gl = f.land ? g.groundH(hb.x + f.land.x, hb.z + f.land.z) : NaN;
+    g.advanceHole(); await sleep(300);
+    const lie = `${g.state.lie}/${g.state.slope}${g.state.slopeLaunch ? ` ${g.state.slopeLaunch.toFixed(1)}°` : ''}`;
+    out.push(`${String(i + 1).padStart(3)}   ${ms.toFixed(0).padStart(4)} ms  ${lo.toFixed(1).padStart(5)}..${hi.toFixed(1).padEnd(5)}   ${T.green.toFixed(1).padStart(5)}     ${(fmax * 100).toFixed(1).padStart(5)}% / ${(f90 * 100).toFixed(1).padStart(4)}%              `
+      + `${(tee * 100).toFixed(1)}% ${(grn * 100).toFixed(1)}% ${(bnk * 100).toFixed(1)}% (${(fbk * 100).toFixed(1)}%)              ${f.land ? (Math.hypot(f.land.x, f.land.z) / YD).toFixed(0) : '-'} → ${(Math.hypot(f.p.x, f.p.z) / YD).toFixed(0)} yds (${gl.toFixed(1)} → ${f.p.y.toFixed(1)} m), ${lie}`);
+  }
+  out.push('');
+  say(allLevel, 'the tee, the greens and the greenside bunkers are level ground (under 1%)');
+  say(steepest < 0.16, `no fairway steeper than 16% (steepest ${(steepest * 100).toFixed(1)}%)`);
+  say(slow < 800, `a hole builds in under 0.8 s (slowest ${slow.toFixed(0)} ms)`);
+  // a career round at the muni stays flat (a trial: no course record, handicap or money match on hills)
+  if (g.openMatchPicker) {
+    const $ = (id) => document.getElementById(id);
+    localStorage.clear(); window.confirm = () => true;
+    g.openHome && g.openHome(); await sleep(200);
+    $('hmGuest').click(); await sleep(150); document.querySelector('[data-h=career]').click(); await sleep(200);
+    document.querySelector('#siTabs [data-si=local]').click(); await sleep(100);
+    $('chName').value = 'HILLS'; $('chCreate').click(); await sleep(500);
+    g.career.cash = 1000; g.openMatchPicker(); await sleep(400); g.teeOffMatch(); await sleep(800); $('riStart').click(); await sleep(2500);
+    say(!!g.round.match && !g.hole.terr, `a career match at the muni is played flat (${g.round.match ? 'in a match' : 'no match'}, terrain ${!!g.hole.terr})`);
+  }
+  return out.join('\n');
+})()
