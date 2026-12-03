@@ -9816,7 +9816,7 @@
             if (f.phase === 'holed') f.phase = 'stopped';
             return;
           }
-          if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; }
+          if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z, y: p.y }; }     // (y: the ground there; HILLS)
           // (HILLS: the same bounce in the slope's own frame: "down" is into the ground (its normal n), "along" is across
           // it. Level ground: n is straight up and this is the bounce as it always was.)
           const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
@@ -10619,6 +10619,55 @@
       beads.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BEAD_MAX * 3), 3));
       beads.frustumCulled = false;
       let beadBase = [];         // [{ x, z, dx, dz, speed, off }]  dx/dz = downhill direction
+      // ---- THE GREEN READ OUT THERE (user request 2026-12-03: "just like in chipping, how we could see the marbles rolling
+      // ... add that to an approach shot ... tie it to perception: low, you really can't tell the contours; higher, you
+      // start to see it"). On a hole's full shots, marbles roll downhill on the green out there, as the chipping and
+      // putting overheads' do, faster where it's steeper. How far out you see them is Perception's (APPROACH_READ.reach:
+      // 40 yds at 1, about 60 at 2, a new career's, 180 at the arcade's 8, 220 at 10, a little more past it), fading in
+      // over the last APPROACH_READ.fade yds; and as on the chipping green, more of them and brighter as it grows. A
+      // lattice over the whole green, built with the hole (buildApproachRead), each marble a few pixels across whatever
+      // the distance (a real one is nothing from 150 yds), sliding further the further away you are, so it still shows.
+      // (px: a marble's size on screen looking at the green (greenLook); pxFar: from behind the ball, where at 4 px they ran
+      //  together into a white band along the green)
+      const APPROACH_READ = { reach: [40, 220], fade: 25, cell: 1.2, max: 700, px: 4, pxFar: 2 };
+      let apBeads = null, apBase = [];
+      function buildApproachRead() {
+        apBase = [];
+        const gr = hole.green, S = hole.surface, c = APPROACH_READ.cell, R = Math.max(gr.rx, gr.rz) * 1.05;
+        for (let x = gr.x - R; x <= gr.x + R; x += c) for (let z = gr.z - R; z <= gr.z + R; z += c) {
+          if (inEllipse(gr, x, z) >= 0.9) continue;
+          const g = S.grad(x, z), m = Math.hypot(g.x, g.z);
+          if (m > 1e-4) apBase.push({ x, z, dx: -g.x / m, dz: -g.z / m, speed: clamp(m * 32, 0.06, 1.5) });
+        }
+        // (in a shuffled order, so a low Perception's few marbles are spread over the green, not bunched at one end)
+        const r = rng32(4242);
+        for (let i = apBase.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [apBase[i], apBase[j]] = [apBase[j], apBase[i]]; }
+        apBase.length = Math.min(apBase.length, APPROACH_READ.max);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(1, apBase.length) * 3), 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Math.max(1, apBase.length) * 3), 3));
+        apBeads = new THREE.Points(geo, new THREE.PointsMaterial({ size: APPROACH_READ.px, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        apBeads.frustumCulled = false; apBeads.renderOrder = 9; apBeads.visible = false;
+        holeGreenG.add(apBeads);                             // (with the green: its level on a hill, hidden in the green views)
+      }
+      function animateApproachRead(now) {
+        if (!apBeads) return;
+        const on = hp.on && !onGreenView() && !hp.done && apBase.length > 0;
+        const yds = on ? pinDist() / YD : Infinity, perF = Math.max(0, statF(state.perception));
+        const reach = lerp(APPROACH_READ.reach[0], APPROACH_READ.reach[1], perF), k = 1 - smooth01(reach - APPROACH_READ.fade, reach, yds);
+        apBeads.visible = on && k > 0.01;
+        if (!apBeads.visible) return;
+        const n = Math.floor(apBase.length * Math.min(1, lerp(0.25, 1, perF))), bright = lerp(0.35, 1, Math.min(1, perF)) * k;
+        apBeads.material.size = greenLook() ? APPROACH_READ.px : APPROACH_READ.pxFar;      // (one by one from afar, not a white band)
+        const slide = clamp(yds / 60, 0.8, 2.5), t = now / 1000, pos = apBeads.geometry.attributes.position.array, col = apBeads.geometry.attributes.color.array;
+        for (let i = 0; i < n; i++) {
+          const b = apBase[i], ph = (t * b.speed * 0.5 + i * 0.381) % 1, s = (ph - 0.5) * slide, v = Math.sin(Math.PI * ph) * bright;
+          pos[i * 3] = b.x + b.dx * s; pos[i * 3 + 1] = 0.12; pos[i * 3 + 2] = b.z + b.dz * s;
+          col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 0.75;
+        }
+        apBeads.geometry.attributes.position.needsUpdate = apBeads.geometry.attributes.color.needsUpdate = true;
+        apBeads.geometry.setDrawRange(0, n);
+      }
       const cup = new THREE.Mesh(new THREE.CircleGeometry(HOLE_R, 28), new THREE.MeshBasicMaterial({ color: 0x0c0f12 })); cup.rotation.x = -Math.PI / 2;
       const cupRim = new THREE.Mesh(new THREE.RingGeometry(HOLE_R, HOLE_R + 0.012, 28), new THREE.MeshBasicMaterial({ color: 0xf2f2f2 })); cupRim.rotation.x = -Math.PI / 2;
       const pinPole = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.1, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 }));
@@ -12121,6 +12170,7 @@
           new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
         beam.position.set(hole.pin.x, 20, hole.pin.z);
         holeGreenG.add(pole, flagM, beam);
+        buildApproachRead();                                                                           // (the marbles on the green, for the approach)
 
         // trees line the hole and fill the inside of the dogleg. A ball that flies into one hits it (see treeAt / treeDeflect).
         // (swing audit S3.5: the canopy starts TREE.base of the way up, over a trunk; treePart is the same shape)
@@ -12442,9 +12492,11 @@
           this.line.geometry.attributes.position.needsUpdate = true; this.line.geometry.setDrawRange(0, this.n);
         }
         lastDist(x, y, z) { const P = this.pts, j = P.length - 3; return j < 0 ? Infinity : Math.hypot(x - P[j], y - P[j + 1], z - P[j + 2]); }
-        mark(x, z, y = null) {     // landing ring (y = ground height there: a smaller ring for a chip on the contoured green)
-          const big = y === null, ring = flat(new THREE.RingGeometry(big ? 0.45 : 0.16, big ? 0.65 : 0.23, 24), overlayMat(0xffffff, 0.9, 5), x, z, 5);
-          ring.position.y += y || 0;
+        // landing ring (y = ground height there: a smaller ring for a chip on the contoured green; big: a full shot's, which
+        // on a hill is given its ground's height too, and a little lift so a slope doesn't cover half of it)
+        mark(x, z, y = null, big = y === null, lift = 0) {
+          const ring = flat(new THREE.RingGeometry(big ? 0.45 : 0.16, big ? 0.65 : 0.23, 24), overlayMat(0xffffff, 0.9, 5), x, z, 5);
+          ring.position.y += (y || 0) + lift;
           this.group.add(ring);
         }
         dim() { this.core.material.opacity = 0.3; this.line.material.opacity = 0.55; this.glow.visible = false; }
@@ -13291,7 +13343,8 @@
           stepFlight(f, H); shot.acc -= H; checkHoleOut(shot);
           // the trail starts a few metres out so old shots never cut across the address view
           if (Math.hypot(f.p.x, f.p.z) > 5 && tr.lastDist(f.p.x, f.p.y + BALL_R, f.p.z) > 0.5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
-          if (f.land && !shot.marked) { shot.marked = true; tr.mark(f.land.x, f.land.z); }
+          // (HILLS: on the ground where it came down; it was drawn at the tee's height and floated over a rise)
+          if (f.land && !shot.marked) { shot.marked = true; if (hp.on && hole.terr) tr.mark(f.land.x, f.land.z, f.land.y, true, 0.1); else tr.mark(f.land.x, f.land.z); }
         }
         if (f.phase === 'stopped') {
           if (Math.hypot(f.p.x, f.p.z) > 5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
@@ -21843,6 +21896,8 @@
       // HILLS: the terrain's height at the ball on a hole's full shots (the cameras that stand at a fixed height go up and
       // down with it; 0 off a hill, so the flat courses' cameras are where they were)
       const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
+      // holding Shift (or the right button) in a hole's scout view while the approach's marbles show: look at the green
+      const greenLook = () => hp.on && !onGreenView() && state.view === 'scout' && !swing.active && !!apBeads && apBeads.visible && (state.peekKey || state.peekMouse);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -21937,6 +21992,14 @@
             toWorld(goalPos.set(-club.stand + 0.26, 1.64 + rigY(), state.ballPos * 0.16));
             toWorld(goalLook.set(-0.1, 0.9, -70));
           } else addressPose();
+        } else if (greenLook()) {
+          // LOOK AT THE GREEN (user request 2026-12-03, with the approach's marbles): hold Shift (or the right button) in
+          // the scout view while you can see them: up above the ball and zoomed on the green, high enough that it isn't a
+          // sliver on the horizon (a quarter of the way out, 6 to 40 m), the green filling the view
+          const pin = hole.pin, gr = hole.green, b = hp.ball, cx = (gr.x + pin.x) / 2 - b.x, cz = (gr.z + pin.z) / 2 - b.z, d = Math.max(20, Math.hypot(cx, cz));
+          const gy = hole.terrT ? hole.terrT.green : 0, H = clamp(d * 0.25, 6, 40), R = Math.max(gr.rx, gr.rz) * 1.5;
+          goalPos.set(-cx / d * 3, rigY() + 1.7 + H, -cz / d * 3); goalLook.set(cx, gy, cz);
+          fovGoal = clamp(2 * Math.atan(R / Math.hypot(d, H)) * R2D, 4, 45); kp = 3.5; kq = 8;
         } else {
           toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
         }
@@ -22078,7 +22141,7 @@
         else if (chip && state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> chip it again · <kbd>N</kbd> new chip · <kbd>T</kbd> clear trails';
         else if (chip && !swing.active && peek) hint = 'Looking at your landing spot — swing is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move it';
         else if (chip && !swing.active) hint = 'Hold <kbd>Left-Click</kbd>: pull the ring back into the <b>LANDING</b> band, swing it back through the ball · <kbd>1</kbd>–<kbd>4</kbd> shot type · tweak: <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>W</kbd><kbd>S</kbd> height · <kbd>B</kbd> spin · <kbd>X</kbd> preset · <kbd>Shift</kbd> peek · <kbd>Space</kbd> back';
-        else if (state.view === 'scout' && hp.on) hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>G</kbd> green read · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave';
+        else if (state.view === 'scout' && hp.on) hint = `<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>G</kbd> green read${apBeads && apBeads.visible ? ' · hold <kbd>Shift</kbd> look at the green' : ''} · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave`;
         else if (state.view === 'scout') hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> next pin · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>Space</kbd> step in to the ball · <kbd>C</kbd> chipping green';
         else if (state.view === 'flight') hint = `<kbd>R</kbd> ${hp.on ? 'walk to the ball' : 'next shot'} · <kbd>V</kbd> camera: ${flightCamName()} → ${flightCamName(FLIGHT_CAMS[(FLIGHT_CAMS.findIndex(([k]) => k === state.flightCam) + 1) % FLIGHT_CAMS.length][0])} · <kbd>T</kbd> clear trails`;
         else if (swing.active) {
@@ -22632,6 +22695,7 @@
         if (isPutt()) { updatePutt(dt); animateGreen(now); }
         else if (isChip()) { if (!swing.active && state.view !== 'flight') readChipMarker(); updateChipShot(dt); animateGreen(now); }   // (the read only recomputes when an input changed)
         else updateShot(dt);
+        animateApproachRead(now);                                    // (the marbles on the green out there, by Perception)
         poseRig(); updateShapeLine();
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         /*<tour>*/updateNpc(dt);                                         // a career match: the rival's ball
@@ -22701,6 +22765,7 @@
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,     // (stats past 10: tools/test/stats-past10.js)
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,     // (hills, a trial: tools/test/hills.js)
+        get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

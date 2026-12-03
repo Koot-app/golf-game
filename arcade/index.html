@@ -6114,7 +6114,7 @@
             if (f.phase === 'holed') f.phase = 'stopped';
             return;
           }
-          if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z }; }
+          if (f.carry === null) { f.carry = Math.hypot(p.x, p.z); f.land = { x: p.x, z: p.z, y: p.y }; }
           const tg = f.green && f.green.terrGrad ? f.green.terrGrad(p.x, p.z) : null;
           const nl = tg ? Math.hypot(tg.x, 1, tg.z) : 1, nx = tg ? -tg.x / nl : 0, ny = 1 / nl, nz = tg ? -tg.z / nl : 0;
           const vn = v.x * nx + v.y * ny + v.z * nz, tx = v.x - vn * nx, ty = v.y - vn * ny, tz = v.z - vn * nz;
@@ -6778,6 +6778,44 @@
       beads.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BEAD_MAX * 3), 3));
       beads.frustumCulled = false;
       let beadBase = [];
+      const APPROACH_READ = { reach: [40, 220], fade: 25, cell: 1.2, max: 700, px: 4, pxFar: 2 };
+      let apBeads = null, apBase = [];
+      function buildApproachRead() {
+        apBase = [];
+        const gr = hole.green, S = hole.surface, c = APPROACH_READ.cell, R = Math.max(gr.rx, gr.rz) * 1.05;
+        for (let x = gr.x - R; x <= gr.x + R; x += c) for (let z = gr.z - R; z <= gr.z + R; z += c) {
+          if (inEllipse(gr, x, z) >= 0.9) continue;
+          const g = S.grad(x, z), m = Math.hypot(g.x, g.z);
+          if (m > 1e-4) apBase.push({ x, z, dx: -g.x / m, dz: -g.z / m, speed: clamp(m * 32, 0.06, 1.5) });
+        }
+        const r = rng32(4242);
+        for (let i = apBase.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [apBase[i], apBase[j]] = [apBase[j], apBase[i]]; }
+        apBase.length = Math.min(apBase.length, APPROACH_READ.max);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(1, apBase.length) * 3), 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Math.max(1, apBase.length) * 3), 3));
+        apBeads = new THREE.Points(geo, new THREE.PointsMaterial({ size: APPROACH_READ.px, sizeAttenuation: false, map: dotTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        apBeads.frustumCulled = false; apBeads.renderOrder = 9; apBeads.visible = false;
+        holeGreenG.add(apBeads);
+      }
+      function animateApproachRead(now) {
+        if (!apBeads) return;
+        const on = hp.on && !onGreenView() && !hp.done && apBase.length > 0;
+        const yds = on ? pinDist() / YD : Infinity, perF = Math.max(0, statF(state.perception));
+        const reach = lerp(APPROACH_READ.reach[0], APPROACH_READ.reach[1], perF), k = 1 - smooth01(reach - APPROACH_READ.fade, reach, yds);
+        apBeads.visible = on && k > 0.01;
+        if (!apBeads.visible) return;
+        const n = Math.floor(apBase.length * Math.min(1, lerp(0.25, 1, perF))), bright = lerp(0.35, 1, Math.min(1, perF)) * k;
+        apBeads.material.size = greenLook() ? APPROACH_READ.px : APPROACH_READ.pxFar;
+        const slide = clamp(yds / 60, 0.8, 2.5), t = now / 1000, pos = apBeads.geometry.attributes.position.array, col = apBeads.geometry.attributes.color.array;
+        for (let i = 0; i < n; i++) {
+          const b = apBase[i], ph = (t * b.speed * 0.5 + i * 0.381) % 1, s = (ph - 0.5) * slide, v = Math.sin(Math.PI * ph) * bright;
+          pos[i * 3] = b.x + b.dx * s; pos[i * 3 + 1] = 0.12; pos[i * 3 + 2] = b.z + b.dz * s;
+          col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 0.75;
+        }
+        apBeads.geometry.attributes.position.needsUpdate = apBeads.geometry.attributes.color.needsUpdate = true;
+        apBeads.geometry.setDrawRange(0, n);
+      }
       const cup = new THREE.Mesh(new THREE.CircleGeometry(HOLE_R, 28), new THREE.MeshBasicMaterial({ color: 0x0c0f12 })); cup.rotation.x = -Math.PI / 2;
       const cupRim = new THREE.Mesh(new THREE.RingGeometry(HOLE_R, HOLE_R + 0.012, 28), new THREE.MeshBasicMaterial({ color: 0xf2f2f2 })); cupRim.rotation.x = -Math.PI / 2;
       const pinPole = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.1, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 }));
@@ -8101,6 +8139,7 @@
           new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
         beam.position.set(hole.pin.x, 20, hole.pin.z);
         holeGreenG.add(pole, flagM, beam);
+        buildApproachRead();
 
         const r = rng32(2026 + idx * 101), cone = new THREE.ConeGeometry(1, 1 - TREE.base, 7); cone.translate(0, TREE.base + (1 - TREE.base) / 2, 0);
         const trunkGeo = new THREE.CylinderGeometry(0.8, 1, 1, 6); trunkGeo.translate(0, 0.5, 0);
@@ -8400,9 +8439,9 @@
           this.line.geometry.attributes.position.needsUpdate = true; this.line.geometry.setDrawRange(0, this.n);
         }
         lastDist(x, y, z) { const P = this.pts, j = P.length - 3; return j < 0 ? Infinity : Math.hypot(x - P[j], y - P[j + 1], z - P[j + 2]); }
-        mark(x, z, y = null) {
-          const big = y === null, ring = flat(new THREE.RingGeometry(big ? 0.45 : 0.16, big ? 0.65 : 0.23, 24), overlayMat(0xffffff, 0.9, 5), x, z, 5);
-          ring.position.y += y || 0;
+        mark(x, z, y = null, big = y === null, lift = 0) {
+          const ring = flat(new THREE.RingGeometry(big ? 0.45 : 0.16, big ? 0.65 : 0.23, 24), overlayMat(0xffffff, 0.9, 5), x, z, 5);
+          ring.position.y += (y || 0) + lift;
           this.group.add(ring);
         }
         dim() { this.core.material.opacity = 0.3; this.line.material.opacity = 0.55; this.glow.visible = false; }
@@ -9149,7 +9188,7 @@
         while (shot.acc >= H && f.phase !== 'stopped') {
           stepFlight(f, H); shot.acc -= H; checkHoleOut(shot);
           if (Math.hypot(f.p.x, f.p.z) > 5 && tr.lastDist(f.p.x, f.p.y + BALL_R, f.p.z) > 0.5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
-          if (f.land && !shot.marked) { shot.marked = true; tr.mark(f.land.x, f.land.z); }
+          if (f.land && !shot.marked) { shot.marked = true; if (hp.on && hole.terr) tr.mark(f.land.x, f.land.z, f.land.y, true, 0.1); else tr.mark(f.land.x, f.land.z); }
         }
         if (f.phase === 'stopped') {
           if (Math.hypot(f.p.x, f.p.z) > 5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
@@ -11969,6 +12008,7 @@
       let camReady = false;
       let fxAlpha = 0;
       const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
+      const greenLook = () => hp.on && !onGreenView() && state.view === 'scout' && !swing.active && !!apBeads && apBeads.visible && (state.peekKey || state.peekMouse);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -12046,6 +12086,11 @@
             toWorld(goalPos.set(-club.stand + 0.26, 1.64 + rigY(), state.ballPos * 0.16));
             toWorld(goalLook.set(-0.1, 0.9, -70));
           } else addressPose();
+        } else if (greenLook()) {
+          const pin = hole.pin, gr = hole.green, b = hp.ball, cx = (gr.x + pin.x) / 2 - b.x, cz = (gr.z + pin.z) / 2 - b.z, d = Math.max(20, Math.hypot(cx, cz));
+          const gy = hole.terrT ? hole.terrT.green : 0, H = clamp(d * 0.25, 6, 40), R = Math.max(gr.rx, gr.rz) * 1.5;
+          goalPos.set(-cx / d * 3, rigY() + 1.7 + H, -cz / d * 3); goalLook.set(cx, gy, cz);
+          fovGoal = clamp(2 * Math.atan(R / Math.hypot(d, H)) * R2D, 4, 45); kp = 3.5; kq = 8;
         } else {
           toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));
         }
@@ -12177,7 +12222,7 @@
         else if (chip && state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> chip it again · <kbd>N</kbd> new chip · <kbd>T</kbd> clear trails';
         else if (chip && !swing.active && peek) hint = 'Looking at your landing spot — swing is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move it';
         else if (chip && !swing.active) hint = 'Hold <kbd>Left-Click</kbd>: pull the ring back into the <b>LANDING</b> band, swing it back through the ball · <kbd>1</kbd>–<kbd>4</kbd> shot type · tweak: <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>W</kbd><kbd>S</kbd> height · <kbd>B</kbd> spin · <kbd>X</kbd> preset · <kbd>Shift</kbd> peek · <kbd>Space</kbd> back';
-        else if (state.view === 'scout' && hp.on) hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>G</kbd> green read · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave';
+        else if (state.view === 'scout' && hp.on) hint = `<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>G</kbd> green read${apBeads && apBeads.visible ? ' · hold <kbd>Shift</kbd> look at the green' : ''} · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave`;
         else if (state.view === 'scout') hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> next pin · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>Space</kbd> step in to the ball · <kbd>C</kbd> chipping green';
         else if (state.view === 'flight') hint = `<kbd>R</kbd> ${hp.on ? 'walk to the ball' : 'next shot'} · <kbd>V</kbd> camera: ${flightCamName()} → ${flightCamName(FLIGHT_CAMS[(FLIGHT_CAMS.findIndex(([k]) => k === state.flightCam) + 1) % FLIGHT_CAMS.length][0])} · <kbd>T</kbd> clear trails`;
         else if (swing.active) {
@@ -12692,6 +12737,7 @@
         if (isPutt()) { updatePutt(dt); animateGreen(now); }
         else if (isChip()) { if (!swing.active && state.view !== 'flight') readChipMarker(); updateChipShot(dt); animateGreen(now); }
         else updateShot(dt);
+        animateApproachRead(now);
         poseRig(); updateShapeLine();
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         updateCamera(dt, now);
@@ -12748,6 +12794,7 @@
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,
+        get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
