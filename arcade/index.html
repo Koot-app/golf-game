@@ -7398,7 +7398,7 @@
           path: [[0, 0], [7, -76], [3, -171], [3, -202], [4, -265], [7, -329], [15, -365]],
           halfWidth: 11.5, firstCut: 5, treeGap: 3,
           fairway: [[8, -76, 13.5, 14], [5, -123, 14.5, 15.5], [3, -171, 14.5, 15], [3, -202, 15, 14.5], [4, -234, 14, 13.5], [5, -265, 12.5, 11.5], [6, -297, 11, 10], [8, -329, 9.5, 9], [10, -347, 7.5, 8], [13, -357, 5.5, 6]],
-          terrain: { profile: [[0, 0], [1, 5]], roll: 0.2 },
+          terrain: { profile: [[0, 0], [1, 10]], roll: 0.2 },
           green: { x: 15, z: -365, rx: 12.5, rz: 12, rot: 0, shape: [[2, -0.04, 80], [3, -0.05, 120]] }, pin: [12, -363],
           greenSurface: { tilt: { x: -0.006, z: -0.015 }, bumps: [{ x: 4, z: -3, amp: 3, sigma: 4 }, { x: -4, z: 4, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -7413,7 +7413,7 @@
           path: [[0, 0], [22, -50], [35, -91], [42, -132], [47, -161], [50, -190], [52, -218], [49, -248], [40, -277], [26, -306], [15, -323], [-1, -338]],
           halfWidth: 11.5, firstCut: 5, treeGap: 2,
           fairway: [[35, -91, 11, 11], [42, -132, 11.5, 11.5], [47, -161, 12, 12], [50, -190, 12, 12], [52, -218, 12.5, 12.5], [49, -248, 12, 12], [40, -277, 11, 11], [26, -306, 9.5, 9.5], [15, -323, 7, 7], [8, -330, 4.5, 4.5]],
-          terrain: { profile: [[0, 0], [1, -5]], roll: 0.2 },
+          terrain: { profile: [[0, 0], [1, -10]], roll: 0.2 },
           green: { x: -1, z: -338, rx: 10, rz: 17.5, rot: 0.89, shape: [[2, -0.14, 0]] }, pin: [-7, -343],
           greenSurface: { tilt: { x: 0.008, z: -0.004 }, tiers: [{ x: 0, z: 0, ang: 0.68, rise: 6, width: 5 }], bumps: [{ x: 3, z: 5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -7424,10 +7424,11 @@
           hardpan: [], water: [],
         },
         {
-          name: 'Hole 3', par: 4, si: 5, desc: 'Dogleg right round the maple and the cross bunkers', ob: 42, wind: { mph: 10, from: 250 }, stimp: 12.5,
+          name: 'Hole 3', par: 4, si: 5, desc: 'Dogleg right round the big maple: follow the fairway, or cut the corner over the rough', ob: 42, wind: { mph: 10, from: 250 }, stimp: 12.5,
           path: [[0, 0], [-29, -95], [-37, -122], [-38, -171], [-39, -222], [-29, -249], [-8, -275], [13, -300], [27, -323], [32, -351]],
           halfWidth: 14, firstCut: 5, treeGap: 3,
           fairway: [[-37, -122, 14.5, 14.5], [-38, -146, 15.5, 15.5], [-38, -171, 15.5, 14.5], [-39, -201, 15.5, 13.5], [-39, -222, 15, 15.5], [-29, -249, 15.5, 15], [-8, -275, 15.5, 14.5], [13, -300, 14.5, 13.5], [26, -320, 12, 11], [29, -332, 7.5, 7.5]],
+          lanes: [{ pts: [[2, -43], [2, -122], [5, -185], [12, -232], [24, -281]], w: 32, rough: true }],
           terrain: { roll: 0.4 },
           green: { x: 32, z: -351, rx: 10.5, rz: 16, rot: 0, shape: [[1, -0.06, 270], [3, 0.06, 90]] }, pin: [34, -356],
           greenSurface: { tilt: { x: -0.004, z: -0.017 }, bumps: [{ x: -3, z: -4, amp: 3, sigma: 4 }, { x: 4, z: 5, amp: -3, sigma: 4 }] },
@@ -7438,7 +7439,7 @@
             { x: 53, z: -344, rx: 4.5, rz: 11.5, rot: -0.25, type: 'bunker', depth: 4.5 },
             { x: 61, z: -301, rx: 6, rz: 9, rot: 0.2, type: 'fbunker', depth: 3 },
           ],
-          hardpan: [], water: [], trees: [{ x: -17, z: -185, h: 24 }],
+          hardpan: [], water: [], trees: [{ x: -23, z: -185, h: 28 }],
         },
         {
           name: 'Hole 4', par: 5, si: 4, desc: 'Short par 5 bending left to a saddle green ringed with sand', ob: 42, wind: { mph: 9, from: 200 }, stimp: 12,
@@ -7763,7 +7764,7 @@
           const pts = new THREE.CatmullRomCurve3(l.pts.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal').getSpacedPoints(60);
           const cl = pts.map((p) => ({ x: p.x, z: p.z, s: 0 }));
           for (let i = 1; i < cl.length; i++) cl[i].s = cl[i - 1].s + Math.hypot(cl[i].x - cl[i - 1].x, cl[i].z - cl[i - 1].z);
-          return { cl, w: l.w * YD };
+          return { cl, w: l.w * YD, rough: !!l.rough };
         });
         h.fwShaped = !!(def.fairway && def.fairway.length);
         if (!h.fwShaped) { h.fw = () => H; h.fwBase = h.fw; h.cutHalf = () => H + cut; return; }
@@ -7832,7 +7833,7 @@
         return -1;
       }
       const LANE_ROOM = 20;
-      const laneEdge = (h, x, z) => { let e = Infinity; if (h.lanes) for (const l of h.lanes) e = Math.min(e, nearOn(l.cl, x, z).d - l.w); return e; };
+      const laneEdge = (h, x, z, rough) => { let e = Infinity; if (h.lanes) for (const l of h.lanes) if (rough === undefined || l.rough === rough) e = Math.min(e, nearOn(l.cl, x, z).d - l.w); return e; };
       const isOB = (x, z) => pathNear(x, z).d > hole.ob && laneEdge(hole, x, z) > LANE_ROOM;
       const inFairwayGap = (h, s) => !!h.gaps && h.gaps.some(([a, b]) => s >= a && s <= b);
       function surfaceAt(x, z) {
@@ -7840,12 +7841,12 @@
         for (const b of hole.bunkers) if (inEllipse(b, x, z) < 1) return b.type;
         if (hole.water) for (const w of hole.water) if (inEllipse(w, x, z) < 1) return 'water';
         if (Math.abs(x) < 4 && Math.abs(z) < 4) return 'tee';
-        const n = pathNear(x, z), le = laneEdge(hole, x, z);
-        if (n.d > hole.ob && le > LANE_ROOM) return 'ob';
+        const n = pathNear(x, z), le = laneEdge(hole, x, z, false), lr = laneEdge(hole, x, z, true);
+        if (n.d > hole.ob && Math.min(le, lr) > LANE_ROOM) return 'ob';
         if ((n.s >= hole.from && n.d <= hole.fw(n.s, n.side) && !inFairwayGap(hole, n.s)) || le <= 0 || inEllipse(hole.green, x, z, 1.3) < 1) return 'fairway';
         for (const h of hole.hardpan) if (inEllipse(h, x, z) < 1) return 'hardpan';
         for (const f of hole.fescue) if (inEllipse(f, x, z) < 1) return 'fescue';
-        return n.d <= hole.cutHalf(n.s, n.side) || le <= hole.cut ? 'light' : 'heavy';
+        return n.d <= hole.cutHalf(n.s, n.side) || le <= hole.cut || lr <= 0 ? 'light' : 'heavy';
       }
       const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
       function playTarget(x, z) {
@@ -7944,7 +7945,7 @@
             const ends = smooth01(25, 70, s) * (1 - smooth01(gS - gR - 45, gS - gR - 12, s)), [l1, l2] = HD.waveLen;
             y += D.roll * ends * (0.55 * Math.sin(2 * Math.PI * s / l1 + ph[0]) + 0.3 * Math.sin(2 * Math.PI * s / l2 + ph[1]) + 0.15 * Math.sin(n.side * n.d / HD.crossLen + ph[2]));
           }
-          return y + Math.min(HD.bankMax, HD.bank * Math.max(0, n.d - h.cutHalf(s, n.side)) ** 2);
+          return y + Math.min(HD.bankMax, HD.bank * Math.max(0, Math.min(n.d - h.cutHalf(s, n.side), laneEdge(h, x, z, true))) ** 2);
         };
         const raw = D ? designedRaw : randomRaw;
         const tee = (x, z) => lerp(0, raw(x, z), smooth01(...HILLS.teeFlat, Math.hypot(x, z)));
@@ -8039,11 +8040,11 @@
         };
         const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
         band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
-        for (const l of hole.lanes) band(() => l.w + hole.cut, 0, [hex(GROUND_COL.light)], false, l.cl);
+        for (const l of hole.lanes) band(() => l.w + (l.rough ? 0 : hole.cut), 0, [hex(GROUND_COL.light)], false, l.cl);
         hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
         hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
         band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
-        for (const l of hole.lanes) band(() => l.w, 0, ['#57a844', '#4d9a3c'], false, l.cl);
+        for (const l of hole.lanes) if (!l.rough) band(() => l.w, 0, ['#57a844', '#4d9a3c'], false, l.cl);
         hole.water.forEach((w) => blob(w, '#5a7a45', 1.05)); hole.water.forEach((w) => blob(w, hex(GROUND_COL.water)));
         poly([[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], hex(GROUND_COL.tee));
         blob(hole.green, hex(GROUND_COL.collar), 1.3); blob(hole.green, hex(GROUND_COL.green));
@@ -8268,7 +8269,7 @@
           hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
           hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));
           holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));
-          for (const l of hole.lanes) { holeCourseG.add(ribbon(() => l.w + hole.cut, 0, [0x3f8232], 1, null, l.cl)); holeCourseG.add(ribbon(() => l.w, 0, [0x57a844, 0x4d9a3c], 3, null, l.cl)); }
+          for (const l of hole.lanes) { holeCourseG.add(ribbon(() => l.w + (l.rough ? 0 : hole.cut), 0, [0x3f8232], 1, null, l.cl)); if (!l.rough) holeCourseG.add(ribbon(() => l.w, 0, [0x57a844, 0x4d9a3c], 3, null, l.cl)); }
           hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
           holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));
         }
@@ -8381,11 +8382,11 @@
         };
         const lane = (l, half, color) => { g.strokeStyle = color; g.lineWidth = half * 2 * k; g.lineCap = g.lineJoin = 'round'; g.beginPath(); l.cl.forEach((p, i) => (i ? g.lineTo(X(p.x, p.z), Y(p.x, p.z)) : g.moveTo(X(p.x, p.z), Y(p.x, p.z)))); g.stroke(); };
         if (h.fwShaped) band(h.cutHalf, 0, '#3f8232'); else strip(h.halfW + h.cut, 0, '#3f8232');
-        (h.lanes || []).forEach((l) => lane(l, l.w + h.cut, '#3f8232'));
+        (h.lanes || []).forEach((l) => lane(l, l.w + (l.rough ? 0 : h.cut), '#3f8232'));
         h.hardpan.forEach((p) => blob(p, '#8d7c57'));
         (h.fescue || []).forEach((f) => blob(f, '#8a8648'));
         if (h.fwShaped) band(h.fw, h.from, '#5cae48', true); else strip(h.halfW, h.from, '#5cae48', true);
-        (h.lanes || []).forEach((l) => lane(l, l.w, '#5cae48'));
+        (h.lanes || []).forEach((l) => { if (!l.rough) lane(l, l.w, '#5cae48'); });
         (h.groves || []).forEach((gv) => blob(gv, '#1f4d22'));
         (h.specimens || []).forEach((t) => { g.fillStyle = '#1f4d22'; g.beginPath(); g.arc(X(t.x, t.z), Y(t.x, t.z), Math.max(2, t.h * 0.3 * k), 0, 7); g.fill(); });
         (h.water || []).forEach((w) => blob(w, '#2f6f9e'));
@@ -9518,12 +9519,12 @@
         const su = ci === state.club ? setup() : { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const key = `${ci}|${CLUBS[ci].model || ''}|${aim.toFixed(1)}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}|${state.power}|${state.dex}|${state.lie}|${state.slope}|${state.slopeLaunch}`;
         if (faceReads.has(key)) return faceReads.get(key);
-        const y0 = bunkerH(b.x, b.z), hd = heading(aim);
+        const y0 = groundH(b.x, b.z), hd = heading(aim);
         let top = -Infinity, out = 0;
         for (let k = 0.25; k <= 40; k += 0.25) {
           const x = b.x + hd.x * k, z = b.z + hd.z * k;
           if (!inBowl(x, z)) { out = k; break; }
-          top = Math.max(top, bunkerH(x, z));
+          top = Math.max(top, groundH(x, z));
         }
         let read = null;
         if (top - y0 >= 0.3) {

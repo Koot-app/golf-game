@@ -25,6 +25,18 @@
     out.push(`     ${line}`);
   }
   out.push(`  total ${yds.toFixed(0)} yds`);
+  if (T === 3) {
+    // HAWTHORNE'S 3RD (user direction 2026-12-03): the inside of the dogleg is open light rough, so the straight line
+    // from the tee to the green is in bounds on first cut with no tree on it; the one big tree stands about 180 yds
+    // out on the fairway's right edge, fairway to its left and light rough to its right
+    g.selectHole(2); await sleep(20);
+    const h = g.hole, pin = h.pin, L = Math.hypot(pin.x, pin.z), seen = {};
+    for (let d = 8; d < L; d += 2) { const k = g.surfaceAt(pin.x * d / L, pin.z * d / L); seen[k] = (seen[k] || 0) + 2 / YD; }
+    const big = h.specimens[0], bad = Object.keys(seen).filter((k) => !['light', 'fairway', 'green'].includes(k));
+    const onLine = g.holeTrees.filter((t) => { const u = Math.max(0, Math.min(1, (t.x * pin.x + t.z * pin.z) / (L * L))); return Math.hypot(t.x - pin.x * u, t.z - pin.z * u) < t.r; }).length;
+    const left = g.surfaceAt(big.x - 10, big.z), right = g.surfaceAt(big.x + 10, big.z), out180 = Math.hypot(big.x, big.z) / YD;
+    out.push(`${!bad.length && !onLine && seen.light > 200 &&left === 'fairway' && right === 'light' && Math.abs(out180 - 180) < 15 ? 'ok  ' : 'FAIL'}  the 3rd: straight at the green is ${Object.entries(seen).map(([k, v]) => `${v.toFixed(0)} yds of ${k}`).join(', ')}, ${onLine} trees on the line; the big tree ${out180.toFixed(0)} yds out (${big.h} m), ${left} to its left, ${right} rough to its right`);
+  }
   g.setCourse(null);
   out.push(`back to the plain holes: pars ${g.HOLES.map((h) => h.par).join(',')} (${g.HOLES.map((h) => h.par).join(',') === plainPars ? 'as before' : 'CHANGED'}) · hole 1 ${g.HOLES[0].desc}`);
   g.setCourse(1);

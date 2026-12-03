@@ -15,7 +15,7 @@ const H = [
     path: [[410, 1532], [432, 1300], [420, 1000], [419, 900], [422, 700], [432, 500], [456, 383]],
     stations: [[[433, 1300], 55, 57], [[424, 1150], 58, 62], [[420, 1000], 58, 60], [[419, 900], 60, 58], [[421, 800], 56, 54], [[424, 700], 50, 46], [[428, 600], 44, 40], [[433, 500], 38, 37], [[442, 440], 30, 32], [[450, 410], 22, 24]],
     green: { c: [456, 383], rx: 12.5, rz: 12, rot: 0, shape: kidney(40, 0.04, 0.05) }, pinOff: [-3, 2],
-    terrain: { profile: [[0, 0], [1, 5]], roll: 0.2, note: 'uphill all the way, a steady, even climb from the tee to the green' },
+    terrain: { profile: [[0, 0], [1, 10]], roll: 0.2, note: 'uphill all the way, a steady, even climb from the tee to the green (twice as steep as first built: user direction 2026-12-03)' },
     surface: '{ tilt: { x: -0.006, z: -0.015 }, bumps: [{ x: 4, z: -3, amp: 3, sigma: 4 }, { x: -4, z: 4, amp: -3, sigma: 4 }] }',      // back to front, left to right
     bunkers: [{ c: [478, 320], rx: 11, rz: 4.5, rot: 0.1, type: 'bunker', depth: 4, note: 'the sweeping bunker: round the back' },
       { c: [525, 360], rx: 5, rz: 10, rot: -0.2, type: 'bunker', depth: 4.5, note: 'the sweeping bunker: down the right side' },
@@ -25,12 +25,12 @@ const H = [
     path: [[476, 1537], [545, 1380], [588, 1240], [612, 1100], [630, 1000], [640, 900], [647, 802], [637, 700], [605, 600], [560, 500], [520, 440], [466, 391]],
     stations: [[[588, 1240], 48, 48], [[612, 1100], 50, 51], [[630, 1000], 52, 52], [[640, 900], 53, 53], [[647, 802], 55, 55], [[637, 700], 54, 54], [[605, 600], 48, 48], [[560, 500], 42, 42], [[522, 442], 30, 30], [[497, 417], 20, 20]],
     green: { c: [466, 391], rx: 10, rz: 17.5, rot: 0.89, shape: peanut(0.14) }, pinOff: [-6, -5],                                       // long, angled away to the left
-    terrain: { profile: [[0, 0], [1, -5]], roll: 0.2, note: 'downhill all the way, steady and even, from up by the 1st green back down toward its tee' },
+    terrain: { profile: [[0, 0], [1, -10]], roll: 0.2, note: 'downhill all the way, steady and even, from up by the 1st green back down toward its tee (twice as steep as first built: user direction 2026-12-03)' },
     surface: '{ tilt: { x: 0.008, z: -0.004 }, tiers: [{ x: 0, z: 0, ang: 0.68, rise: 6, width: 5 }], bumps: [{ x: 3, z: 5, amp: -3, sigma: 4 }] }',      // two tiers: a raised, fairly flat front one falling to the lower back one (user notes 2026-12-03); right to left
     bunkers: [{ c: [462, 470], rx: 9, rz: 7, rot: 0.2, type: 'bunker', depth: 4.5, note: 'front left, the large one' },
       { c: [448, 322], rx: 9, rz: 3.5, rot: 0.15, type: 'bunker', depth: 4, note: 'along the right edge' },
       { c: [520, 362], rx: 5, rz: 6, rot: -0.6, type: 'bunker', depth: 4, note: 'back right' }] },
-  { yds: 358, back: 16, par: 4, hcp: 9, desc: 'Dogleg right round the maple and the cross bunkers', ob: 42, wind: [10, 250], stimp: 12.5, halfWidth: 18, firstCut: 5, treeGap: 3,
+  { yds: 358, back: 16, par: 4, hcp: 9, desc: 'Dogleg right round the big maple: follow the fairway, or cut the corner over the rough', ob: 42, wind: [10, 250], stimp: 12.5, halfWidth: 18, firstCut: 5, treeGap: 3,
     ref: [[341, 1510], [221, 832], [461, 410]],
     path: [[341, 1510], [262, 1250], [235, 1160], [230, 1000], [228, 832], [262, 745], [330, 660], [400, 575], [445, 500], [461, 410]],
     stations: [[[236, 1160], 60, 60], [[232, 1080], 65, 66], [[230, 1000], 66, 62], [[229, 900], 66, 56], [[228, 832], 64, 66], [[262, 745], 66, 64], [[330, 660], 66, 62], [[400, 575], 62, 56], [[440, 510], 50, 46], [[452, 470], 32, 32]],
@@ -42,7 +42,11 @@ const H = [
       { c: [400, 438], rx: 4.5, rz: 13, rot: 0.1, type: 'bunker', depth: 4.5, note: 'left of the green, long and deep' },
       { c: [530, 432], rx: 4.5, rz: 11.5, rot: -0.25, type: 'bunker', depth: 4.5, note: 'right of the green, long and deep' },
       { c: [556, 572], rx: 6, rz: 9, rot: 0.2, type: 'fbunker', depth: 3, note: 'short right of the green' }],
-    trees: [{ c: [300, 952], h: 24 }] },                         // the solo maple: play left of it, or take on the corner
+    // (user direction 2026-12-03) the inside of the dogleg is one very big patch of light rough, open from the tee to
+    // the second leg, so a drive can be aimed straight at the green over it; the out of bounds on the right stands
+    // that much wider. The two cross bunkers lie at its far end
+    lanes: [{ pts: [[362, 1420], [362, 1160], [374, 952], [397, 800], [435, 640]], w: 32, rough: true, note: 'the light rough inside the dogleg: the straight line from the tee to the green runs over it' }],
+    trees: [{ c: [280, 955], h: 28 }] },                         // the one big maple, about 180 yds out on the fairway's right edge: fairway left of it, light rough right
   { yds: 451, back: 5, par: 5, hcp: 7, desc: 'Short par 5 bending left to a saddle green ringed with sand', ob: 42, wind: [9, 200], stimp: 12, halfWidth: 16, firstCut: 5, treeGap: 3,
     ref: [[476, 1563], [622, 930], [515, 518], [456, 391]],
     path: [[476, 1563], [515, 1440], [543, 1340], [568, 1200], [588, 1100], [605, 1000], [615, 930], [615, 800], [602, 700], [575, 600], [532, 518], [495, 455], [456, 391]],
