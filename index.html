@@ -8871,6 +8871,9 @@
               has accepted, and everyone plays on their own time. The best net score takes the prize.</li>
             <li><b>Settling</b>: handicap strokes come off first, the winner gets the prize, and everyone sees the shared
               scorecard. Not played in time? Whoever didn't play forfeits; if nobody did, the entries come back.</li>
+            <!-- (user request 2026-12-03: friend rounds pay the green fee too, and it goes to the course record's holder) -->
+            <li><b>⛳ The green fee</b>: each of you pays the course's green fee when you tee off, as for a rival match
+              ($10 at the muni up to $1,500 at Blackwater). It goes to whoever holds the course record there.</li>
           </ol>
         </details>
         <div class="sh-list" id="frList"></div>
@@ -8885,7 +8888,8 @@
             <li><b>Send it.</b> Your entry is held from now (back to you if they decline or you call it off).</li>
             <li><b>They accept:</b> their entry is held too, until it's settled.</li>
             <li><b>Each of you plays the 9 holes on your own PC</b>, whenever you like, within 7 days. Same course, same wind,
-              same greens for both. Your friend's card stays hidden until yours is in.</li>
+              same greens for both. Your friend's card stays hidden until yours is in. Teeing off, each of you pays the
+              course's green fee (to whoever holds the course record).</li>
             <li><b>When both cards are in</b> the match settles by itself (handicap strokes come off the scores first): the
               winner gets the prize, and you both see the shared scorecard.</li>
             <li><b>Not played in time?</b> Whoever didn't play loses by forfeit; if neither of you played, both entries come back.</li>
@@ -8895,7 +8899,8 @@
           <ol>
             <li><b>Send it.</b> Your entry is held from now. Your friend has 5 minutes to accept (back to you if they don't).</li>
             <li><b>You both tee off on the 1st.</b> A toss decides the honour; after that, whoever won the last hole tees off
-              first, and on each hole whoever is farther from the hole plays next. Your friend's ball is the orange one.</li>
+              first, and on each hole whoever is farther from the hole plays next. Your friend's ball is the orange one.
+              Each of you pays the course's green fee as you tee off (to whoever holds the course record).</li>
             <li><b>Stay until the end.</b> Leaving the round is a forfeit, and if either of you is gone for 3 minutes the other
               can claim the match (before anyone tees off, the entries just come back).</li>
             <li><b>After the 9th</b> it settles by itself, handicap strokes included, and you both see the shared scorecard.</li>
@@ -8906,7 +8911,8 @@
             <li><b>Pick your friends and send it.</b> Your entry is held from now.</li>
             <li><b>Each friend accepts or declines.</b> A friend's entry is held when they accept.</li>
             <li><b>You start it</b> once at least one friend is in. Anyone who hasn't accepted by then is left out and pays nothing.</li>
-            <li><b>Everyone plays the 9 holes on their own PC</b> within 7 days: same course, wind and greens for all.</li>
+            <li><b>Everyone plays the 9 holes on their own PC</b> within 7 days: same course, wind and greens for all. Each
+              player pays the course's green fee as they tee off (to whoever holds the course record).</li>
             <li><b>When every card is in</b> it settles. Stroke play: the lowest net total takes the whole prize (a tie splits it).
               Skins: each hole is worth the entry from everyone, won by the one lowest score; a tie carries.</li>
           </ol>
@@ -14333,6 +14339,10 @@
             + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. ${pv.vsName} plays the same holes, wind and greens on their own PC; `
             + `the match settles when both cards are in. You can leave and resume until ${frDate(pv.deadline)}.`;
         }
+        if (pv && !pv.feePaid) {                              // (the green fee, 2026-12-03: as a rival match's, to the course record's holder)
+          const h = recHolder(pv.tier);
+          $('roundIntro').querySelector('.ri-note').textContent += ` Teeing off pays the ${money(MATCH.fee[pv.tier])} green fee${h ? `: it goes to ${h.name}, who holds the course record here (${h.gross})` : ''}.`;
+        }
         if (!tv) /*</tour>*/$('riStart').textContent = /*<tour>*/mm || pv ? (pv && pv.holes.length ? `${pv.live ? 'Rejoin' : 'Resume'} on hole ${pv.holes.length + 1} (Enter)` : pv && pv.live ? '⚡ To the 1st tee (Enter)' : 'Tee off (Enter)') : /*</tour>*/'Start round (Enter)';
         hideScorecard();
         $('roundIntro').classList.add('on'); introOpen = true;        // shown first so each map can be drawn at its real width
@@ -15682,13 +15692,14 @@
           + T(cx, y + 20, 12, L.ink, 'COURSE RECORD', 'text-anchor="middle" font-weight="700" letter-spacing="4"')
           + `<line x1="${x + 40}" y1="${y + 28}" x2="${x + w - 40}" y2="${y + 28}" stroke="${L.rim}" stroke-width="1.5" opacity=".8"/>` + body;
       }
-      // a rival match's green fee, to the record holder (once per match, sent again on a resume if it didn't get there)
+      // a rival match's green fee, or a friend round's (career.pvpCard, 2026-12-03), to the record holder (once per round,
+      // sent again on a resume if it didn't get there)
       async function payRecordFee(m) {
         if (!session || !m || m.recFee !== 'due' || payRecordFee.busy) return;
         if (!(m.recAmt > 0)) { m.recFee = 'none'; return; }
         payRecordFee.busy = true;
         try {
-          const r = await profileApi('greenfee', { tier: m.tier, amount: m.recAmt, match: `m${m.no}-${m.salt}` });
+          const r = await profileApi('greenfee', { tier: m.tier, amount: m.recAmt, match: m.recKey || `m${m.no}-${m.salt}` });     // (a friend round's: p<challenge>)
           if (r.status >= 200 && r.status < 500 && r.status !== 401) { m.recFee = r.data && r.data.paid ? 'paid' : 'none'; if (r.data && r.data.to) m.recTo = r.data.to; careerSave(true); }
           if (r.data && r.data.paid) recsAt = 0;             // (the plaque's tally: fresh next time)
         } catch { /* offline: sent when the match is next picked up */ }
@@ -16611,6 +16622,22 @@
         round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
         round.on = true; round.over = false; round.match = null; round.pvp = pc; round.lbDone = true; lbEntry.active = false;
         round.scores = pc.holes.map((h) => h && { strokes: h.strokes, putts: h.putts, par: h.par, pen: h.pen });
+        // THE GREEN FEE (user request 2026-12-03): a friend round pays it too, every player at their own first tee, as a
+        // rival match does (cash, or short of it what you have and rake for the rest), and it goes to the course record's
+        // holder (payRecordFee: once per player per round, the server's key p<challenge>). Paid once: pc.feePaid stays
+        // with the card, which isn't thrown away once paid (closeRoundIntro).
+        let feeTxt = '';
+        if (!pc.feePaid) {
+          const fee = MATCH.fee[pc.tier] || 0;
+          if (career.cash >= fee) career.cash -= fee;
+          else { pc.feePart = Math.max(0, career.cash); career.cash -= pc.feePart; pc.feeWorked = true; }
+          pc.feePaid = true; pc.recKey = `p${pc.id}`;
+          pc.recAmt = pc.feeWorked ? pc.feePart : fee; pc.recFee = session && recHolder(pc.tier) ? 'due' : 'none';
+          const h = recHolder(pc.tier);
+          feeTxt = `\n⛳ Green fee ${pc.feeWorked ? `${money(pc.feePart)} (you rake bunkers for the rest)` : money(fee)}${h ? `: it goes to ${h.name}, who holds the course record (${h.gross})` : ''}`;
+          careerSave(); updateCareerUI();
+        }
+        payRecordFee(pc);                                    // (and again on a resume, if it didn't get through)
         document.body.classList.add('round', 'match'); hideScorecard();
         if (pc.live) liveStart(pc);                          // a live 1v1: ready on the 1st tee, and the polling starts
         hp.holeIdx = Math.min(pc.holes.length, HOLES.length - 1); useCourse(courseFor(pc.tier, true) || null);
@@ -16618,7 +16645,7 @@
         $('btnRound').textContent = 'Leave the round';
         const give = holeStrokes(pc.n)[hp.holeIdx];
         toast(`${pc.inv ? `🏆 ${pc.host}'s invitational, vs ${pc.vsName}` : `vs ${pc.vsName}`} · ${FR_FMT[pc.format]}, ${money(pc.stake)}${pc.format === 'skins' ? ' a skin' : ''}\n${pc.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : pc.inv && !pc.n ? 'You get no strokes' : strokesText({ player: pc.n ? (pc.mine ? session.id : pc.vs) : null, n: pc.n }, { [pc.vs]: pc.vsName })}`
-          + `${give ? `\n${pc.mine ? 'You get' : `${pc.vsName} gets`} a stroke on this hole` : ''} · ${HOLE.name}, par ${HOLE.par}`, 3600);
+          + `${give ? `\n${pc.mine ? 'You get' : `${pc.vsName} gets`} a stroke on this hole` : ''} · ${HOLE.name}, par ${HOLE.par}${feeTxt}`, feeTxt ? 4600 : 3600);
       }
       // after each hole of a friend round: the card in progress (saved), and the stroke on this hole if there is one
       function pvpAfterHole(i) {
@@ -19813,8 +19840,8 @@
           setCourse(null); openClubhouse(); openTours();
           return;
         }
-        if (introMode === 'pvp') {                           // back to Friends; a round not started yet isn't kept
-          if (career && career.pvpCard && !career.pvpCard.holes.length) { career.pvpCard = null; careerSave(); }
+        if (introMode === 'pvp') {                           // back to Friends; a round not started yet isn't kept (once its green fee is paid, it is)
+          if (career && career.pvpCard && !career.pvpCard.holes.length && !career.pvpCard.feePaid) { career.pvpCard = null; careerSave(); }
           setCourse(null); openClubhouse(); openFriends();
           return;
         }
@@ -22470,7 +22497,7 @@
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
-        get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView,
+        get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)

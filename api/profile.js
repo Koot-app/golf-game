@@ -18,7 +18,8 @@
 //     records (no session)                -> { records: { 1: { name, gross, par, scores, date, fees, n } | null, ... 4 } }
 //     record  { tier, scores: [9] }       -> { record: true, prev } a new record (fewer strokes than the one on the
 //                                            plaque; a tie leaves it with whoever made it first) or { record: false, rec }
-//     greenfee { tier, amount, match }    -> { paid: true, to } the green fee of a rival match, to the course's record
+//     greenfee { tier, amount, match }    -> { paid: true, to } the green fee of a rival match, or of a friend round
+//                                            (each player's, 2026-12-03; match = p<challenge>), to the course's record
 //                                            holder (once per match); { paid: false } if there's none, or it's you
 //     recordclear { tier }  (ADMIN ONLY)  -> { ok }  takes a record off the plaque (a fake one)
 //   ADMIN ONLY (the admin page, user request 2026-12-01; refused with 403 for anyone else, whatever the page shows):
