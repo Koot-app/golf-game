@@ -7852,7 +7852,7 @@
           const L = Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
           let ff = fw ? Math.max(BUNKER.faceFloor, 1 - BUNKER.fairwayFaceM / Rg) : BUNKER.faceFloor;
           const faceDeg = Math.min(faceMaxDeg || 90, BUNKER.flopFaceDeg);
-          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Rg));
+          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Math.min(Rg, R)));
           return {
             ...b, gx: dx / d, gz: dz / d, D, L,
             faceFloor: ff,
@@ -9382,7 +9382,21 @@
         const d = pinDist() / YD;
         const getsOut = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !fr || (!fr.stays && !fr.just); };
         for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i) && !wetOnLine(i)) return i;
-        return usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
+        const w = usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
+        const stays = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !!fr && fr.stays; };
+        if (!stays(w)) return w;
+        const h0 = state.height, top = shotLocked('high') ? 1 : 2;
+        for (let h = Math.max(h0 + 1, 1); h <= top; h++) {
+          state.height = h;
+          if (heightCapBallPos()) break;
+          if (getsOut(w) || (h === top && !stays(w))) {
+            hp.escapeHeight = h0;
+            toast(`Under the bunker's face: ${CLUBS[w].name}, played High${h > 1 ? ` ${h}` : ''} to get it out`, 2200);
+            return w;
+          }
+        }
+        state.height = h0;
+        return w;
       }
       function holeAim(toPin = false) {
         const st = lieRead(state.club);
@@ -9433,6 +9447,7 @@
       function setupNextShot() {
         shot = null; puttRun = null; telemetry = null;
         resetShotSetup();
+        if (hp.escapeHeight != null) { state.height = hp.escapeHeight; hp.escapeHeight = null; }
         saveHoleProgress();
         if (!hp.onTee && hp.mapZoom === 0) hp.mapZoom = 1;
         const surf = surfaceAt(hp.ball.x, hp.ball.z);
@@ -11663,7 +11678,7 @@
         if (v <= -2 && shotLocked('stinger')) { v = -1; lockedToast('stinger'); }
         if (v >= 2 && shotLocked('high')) { v = 1; lockedToast('high'); }
         const was = state.height;
-        state.height = v; telemetry = null;
+        state.height = v; telemetry = null; hp.escapeHeight = null;
         if (heightCapBallPos()) { state.height = was; lockedToast(v < was ? 'stinger' : 'high'); }
         refreshShotType(); renderBag();
         const c = CLUBS[state.club], bp = (state.ballPos || 0) * 3 / TUNE.trajLoftDeg;

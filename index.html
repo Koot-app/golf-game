@@ -11833,9 +11833,11 @@
           const L = Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
           let ff = fw ? Math.max(BUNKER.faceFloor, 1 - BUNKER.fairwayFaceM / Rg) : BUNKER.faceFloor;
           // (TIERS' bunkerFaceDeg, and on every course BUNKER.flopFaceDeg: the face is widened, the floor giving way to it,
-          // until the line from its foot to the top of the lip is no steeper than this)
+          // until the line from its foot to the top of the lip is no steeper than this, measured on the bunker's narrowest
+          // radius, R: the wall toward the pin can cross the short side of the ellipse, where the same depth falls over less
+          // ground; on Blackwater's 1st and 8th it was 55° there along Rg, and a flop clipped it)
           const faceDeg = Math.min(faceMaxDeg || 90, BUNKER.flopFaceDeg);
-          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Rg));
+          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Math.min(Rg, R)));
           return {
             ...b, gx: dx / d, gz: dz / d, D, L,
             faceFloor: ff,
@@ -13604,7 +13606,23 @@
         // (BUNKER: nor one that can't clear the bunker's face in front of the ball)
         const getsOut = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !fr || (!fr.stays && !fr.just); };
         for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i) && !wetOnLine(i)) return i;      // longest club that suits the lie, does not fly the pin, and stays dry
-        return usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
+        const w = usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
+        // (user request 2026-12-02: right under a bunker's face, where no club gets out at this height, the most lofted
+        // wedge played higher, as high as it takes and the player has learned; escapeHeight puts the height back after)
+        const stays = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !!fr && fr.stays; };
+        if (!stays(w)) return w;
+        const h0 = state.height, top = shotLocked('high') ? 1 : 2;
+        for (let h = Math.max(h0 + 1, 1); h <= top; h++) {
+          state.height = h;
+          if (heightCapBallPos()) break;
+          if (getsOut(w) || (h === top && !stays(w))) {
+            hp.escapeHeight = h0;
+            toast(`Under the bunker's face: ${CLUBS[w].name}, played High${h > 1 ? ` ${h}` : ''} to get it out`, 2200);
+            return w;
+          }
+        }
+        state.height = h0;
+        return w;
       }
       // Where to point: at the pin if this club can get there, otherwise down the fairway to where this club finishes.
       function holeAim(toPin = false) {
@@ -13672,6 +13690,7 @@
       function setupNextShot() {
         shot = null; puttRun = null; telemetry = null;
         resetShotSetup();                                      // (each stroke from the stock shot)
+        if (hp.escapeHeight != null) { state.height = hp.escapeHeight; hp.escapeHeight = null; }     // (suggestClub raised it to get out of a bunker)
         saveHoleProgress();                                    // where the ball lies now, and the strokes so far (audit 1.4)
         /*<tour>*/if (round.match && !hp.onTee && !hp.done) setTimeout(() => npcTakeTurns(), 0);     // a match: is the rival away?
         if (liveOn() && !hp.done) { liveRecord(); setTimeout(() => liveTakeTurns(), 0); }    // a live 1v1: your stroke to your friend, then whose turn
@@ -21398,7 +21417,7 @@
         if (v <= -2 && shotLocked('stinger')) { v = -1; lockedToast('stinger'); }          // (career: Low 2 and High 2 are learned)
         if (v >= 2 && shotLocked('high')) { v = 1; lockedToast('high'); }
         const was = state.height;
-        state.height = v; telemetry = null;
+        state.height = v; telemetry = null; hp.escapeHeight = null;     // (the player's own height now: it stays)
         if (heightCapBallPos()) { state.height = was; lockedToast(v < was ? 'stinger' : 'high'); }     // (with the ball position: S7.1)
         refreshShotType(); renderBag();
         // swing audit S2.3: a club whose floor stops it de-lofting further says so (its risk isn't charged either)

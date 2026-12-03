@@ -17,7 +17,7 @@
   out.push('   (chip shots: % of spots where it ends up OUT of the sand; "none" = spots no shot type gets out of; launch = SW stock)');
   const combos = [['SW low', SW, 'low'], ['SW stock', SW, 'stock'], ['LW stock', LW, 'stock'], ['SW high', SW, 'high'], ['LW flop', LW, 'flop']];
   const holes = window.__holes || [...Array(g.HOLES.length).keys()];
-  let totFull = 0, totFullStays = 0, tot = 0, totStock = 0, totNone = 0, totCareerNone = 0, totReal = 0, totRealOut = 0;
+  let totHi1 = 0, totHi2 = 0, totFull = 0, totFullStays = 0, tot = 0, totStock = 0, totNone = 0, totCareerNone = 0, totReal = 0, totRealOut = 0;
   for (const h of holes) {
     g.selectHole(h); g.enterHole(); await sleep(100);
     for (const [bi, d] of g.hole.dips.entries()) {
@@ -35,6 +35,7 @@
         n.all++;
         if (st.mode !== 'chip') {                        // a full shot: the suggested club's face read
           n.full++; const fr = g.fullFaceRead(st.club, st.aim); if (fr && fr.stays) { n.fullStays++; fails.push(`${g.bunkerH(p.x, p.z) / FT > -9 ? (g.bunkerH(p.x, p.z) / FT).toFixed(1) : ''} ft full ${C[st.club].name}`); }
+          if (g.hp.escapeHeight != null) { n['hi' + st.height] = (n['hi' + st.height] || 0) + 1; st.height = g.hp.escapeHeight; g.hp.escapeHeight = null; }
           continue;
         }
         let any = false, careerAny = false;
@@ -65,15 +66,17 @@
         if (!careerAny) n.careerNone++;
       }
       tot += n.all - n.full; totStock += okBy['SW stock'] || 0; totFull += n.full; totFullStays += n.fullStays; totNone += n.none; totCareerNone += n.careerNone;
+      totHi1 += n.hi1 || 0; totHi2 += n.hi2 || 0;
+      const hiTxt = n.hi1 || n.hi2 ? ` (played higher to get out: High 1 ${n.hi1 || 0}, High 2 ${n.hi2 || 0})` : '';
       const label = `H${h + 1} #${bi} ${d.type === 'fbunker' ? 'fairway ' : 'greenside'} ${(d.D / FT).toFixed(1)} ft${window.__time ? ` (${((performance.now() - t0) / 1000).toFixed(1)} s)` : ''}`;
-      if (n.full === n.all) { out.push(`${label}: ${n.all} spots, full shots: suggested club stays in from ${n.fullStays}`); continue; }
+      if (n.full === n.all) { out.push(`${label}: ${n.all} spots, full shots: suggested club stays in from ${n.fullStays}${hiTxt}`); continue; }
       const lo = Math.min(...vla), hi = Math.max(...vla);
       out.push(`${label}: ${String(n.all).padStart(3)} spots · ${combos.map(([nm]) => `${nm} ${pct(okBy[nm] || 0, n.all - n.full)}`).join(' · ')} · none ${pct(n.none, n.all - n.full)} · career none ${pct(n.careerNone, n.all - n.full)} · launch ${lo.toFixed(0)}–${hi.toFixed(0)}°${n.real ? ` · real swings (Dex ${window.__dex || 2}) out ${pct(n.realOut || 0, n.real)}` : ''}`);
       if (n.real) { totReal += n.real; totRealOut += n.realOut || 0; }
       if (fails.length) out.push(`      SW stock stays in from: ${fails.slice(0, 8).join(' | ')}${fails.length > 8 ? ` … (${fails.length})` : ''}`);
     }
   }
-  out.push('', `FULL SHOTS (fairway bunkers) ${totFull} spots · the suggested club stays in from ${totFullStays}`);
+  out.push('', `FULL SHOTS (fairway bunkers) ${totFull} spots · the suggested club stays in from ${totFullStays} · played higher to get out: High 1 ${totHi1}, High 2 (a coach lesson) ${totHi2}`);
   out.push(`CHIPS ${tot} spots · SW stock gets out from ${pct(totStock, tot)} · no shot type gets out from ${pct(totNone, tot)} · career (low/stock only) can't get out from ${pct(totCareerNone, tot)}${totReal ? ` · real swings get out ${pct(totRealOut, totReal)}` : ''}`);
   if (window.__tier) g.setCourse(null);
   return out.join('\n');
