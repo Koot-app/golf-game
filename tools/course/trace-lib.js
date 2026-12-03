@@ -15,7 +15,8 @@
 //   water / groves / fescue   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
 //   treeGap   metres between the first cut and the tree line (default 7)
 //   lanes     [{ pts: [point, ...], w }]: a second route to the green, fairway w yards either side of its line
-//   terrain   the hole's ground with ?hills (makeTerrain's def.terrain): { tee: [m, yds], rise: [yds, m], roll: m }
+//   terrain   the hole's ground (makeTerrain's def.terrain): { tee: [m, yds], rise: [yds, m], profile: [[f, m], ...],
+//             roll: m, table: m } (makeTerrain explains them)
 const fs = require('fs'), path = require('path');
 // green outlines: radius x (1 + sum amp*cos(k*theta - phase)); theta from the green's own +x (0 right, 90 the far side)
 const kidney = (at, a2 = 0.08, a3 = 0.09) => [[2, -a2, (2 * at + 720) % 360], [3, -a3, (3 * at + 1080) % 360]];   // a bite out of the edge at `at` degrees
@@ -52,7 +53,8 @@ function build(name, H, opts = {}) {
     L.push(`${I}  fairway: [${h.stations.map(([p, l, r]) => `[${P(p).join(', ')}, ${n1(l * s * W)}, ${n1(r * s * W)}]`).join(', ')}],`);
     if (h.gaps) L.push(`${I}  fairwayGaps: [${h.gaps.map(([a, b]) => `[[${P(a).join(', ')}], [${P(b).join(', ')}]]`).join(', ')}],`);
     if (h.lanes) L.push(`${I}  lanes: [${h.lanes.map((l) => `{ pts: [${l.pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}], w: ${l.w} }`).join(', ')}],${h.lanes[0].note ? `        // ${h.lanes.map((l) => l.note).join('; ')}` : ''}`);
-    if (h.terrain) L.push(`${I}  terrain: { ${Object.entries(h.terrain).filter(([k]) => k !== 'note').map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}`).join(', ')} },${h.terrain.note ? `        // ${h.terrain.note}` : ''}`);
+    const arr = (v) => (Array.isArray(v) ? `[${v.map(arr).join(', ')}]` : v);
+    if (h.terrain) L.push(`${I}  terrain: { ${Object.entries(h.terrain).filter(([k]) => k !== 'note').map(([k, v]) => `${k}: ${arr(v)}`).join(', ')} },${h.terrain.note ? `        // ${h.terrain.note}` : ''}`);
     L.push(`${I}  green: { x: ${g[0]}, z: ${g[1]}, rx: ${h.green.rx}, rz: ${h.green.rz}, rot: ${h.green.rot}, shape: ${shapeStr(h.green.shape)} }, pin: [${g[0] + h.pinOff[0]}, ${g[1] + h.pinOff[1]}],`);
     L.push(`${I}  greenSurface: ${h.surface},`);
     L.push(`${I}  bunkers: [`);

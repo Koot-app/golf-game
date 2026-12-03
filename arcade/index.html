@@ -7398,6 +7398,7 @@
           path: [[0, 0], [7, -76], [3, -171], [3, -202], [4, -265], [7, -329], [15, -365]],
           halfWidth: 11.5, firstCut: 5, treeGap: 3,
           fairway: [[8, -76, 13.5, 14], [5, -123, 14.5, 15.5], [3, -171, 14.5, 15], [3, -202, 15, 14.5], [4, -234, 14, 13.5], [5, -265, 12.5, 11.5], [6, -297, 11, 10], [8, -329, 9.5, 9], [10, -347, 7.5, 8], [13, -357, 5.5, 6]],
+          terrain: { profile: [[0, 0], [1, 5]], roll: 0.2 },
           green: { x: 15, z: -365, rx: 12.5, rz: 12, rot: 0, shape: [[2, -0.04, 80], [3, -0.05, 120]] }, pin: [12, -363],
           greenSurface: { tilt: { x: -0.006, z: -0.015 }, bumps: [{ x: 4, z: -3, amp: 3, sigma: 4 }, { x: -4, z: 4, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -7412,8 +7413,9 @@
           path: [[0, 0], [22, -50], [35, -91], [42, -132], [47, -161], [50, -190], [52, -218], [49, -248], [40, -277], [26, -306], [15, -323], [-1, -338]],
           halfWidth: 11.5, firstCut: 5, treeGap: 2,
           fairway: [[35, -91, 11, 11], [42, -132, 11.5, 11.5], [47, -161, 12, 12], [50, -190, 12, 12], [52, -218, 12.5, 12.5], [49, -248, 12, 12], [40, -277, 11, 11], [26, -306, 9.5, 9.5], [15, -323, 7, 7], [8, -330, 4.5, 4.5]],
+          terrain: { profile: [[0, 0], [1, -5]], roll: 0.2 },
           green: { x: -1, z: -338, rx: 10, rz: 17.5, rot: 0.89, shape: [[2, -0.14, 0]] }, pin: [-7, -343],
-          greenSurface: { tilt: { x: 0.008, z: -0.004 }, tiers: [{ x: 0, z: 0, ang: -2.46, rise: 6, width: 5 }], bumps: [{ x: 3, z: 5, amp: -3, sigma: 4 }] },
+          greenSurface: { tilt: { x: 0.008, z: -0.004 }, tiers: [{ x: 0, z: 0, ang: 0.68, rise: 6, width: 5 }], bumps: [{ x: 3, z: 5, amp: -3, sigma: 4 }] },
           bunkers: [
             { x: -2, z: -315, rx: 9, rz: 7, rot: 0.2, type: 'bunker', depth: 4.5 },
             { x: -6, z: -358, rx: 9, rz: 3.5, rot: 0.15, type: 'bunker', depth: 4 },
@@ -7422,10 +7424,11 @@
           hardpan: [], water: [],
         },
         {
-          name: 'Hole 3', par: 4, si: 5, desc: 'Dogleg right round the maple and the cross bunkers', ob: 42, wind: { mph: 10, from: 250 }, stimp: 11.5,
+          name: 'Hole 3', par: 4, si: 5, desc: 'Dogleg right round the maple and the cross bunkers', ob: 42, wind: { mph: 10, from: 250 }, stimp: 12.5,
           path: [[0, 0], [-29, -95], [-37, -122], [-38, -171], [-39, -222], [-29, -249], [-8, -275], [13, -300], [27, -323], [32, -351]],
           halfWidth: 14, firstCut: 5, treeGap: 3,
           fairway: [[-37, -122, 14.5, 14.5], [-38, -146, 15.5, 15.5], [-38, -171, 15.5, 14.5], [-39, -201, 15.5, 13.5], [-39, -222, 15, 15.5], [-29, -249, 15.5, 15], [-8, -275, 15.5, 14.5], [13, -300, 14.5, 13.5], [26, -320, 12, 11], [29, -332, 7.5, 7.5]],
+          terrain: { roll: 0.4 },
           green: { x: 32, z: -351, rx: 10.5, rz: 16, rot: 0, shape: [[1, -0.06, 270], [3, 0.06, 90]] }, pin: [34, -356],
           greenSurface: { tilt: { x: -0.004, z: -0.017 }, bumps: [{ x: -3, z: -4, amp: 3, sigma: 4 }, { x: 4, z: 5, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -7442,6 +7445,7 @@
           path: [[0, 0], [16, -50], [26, -88], [36, -139], [43, -177], [49, -214], [53, -240], [53, -288], [48, -325], [38, -362], [22, -393], [9, -416], [-6, -440]],
           halfWidth: 12.5, firstCut: 5, treeGap: 3,
           fairway: [[26, -88, 11.5, 11.5], [36, -139, 12, 12], [43, -177, 12, 12], [49, -214, 12.5, 12.5], [53, -240, 14, 14], [53, -288, 14, 14], [48, -325, 14.5, 14.5], [38, -362, 14.5, 14.5], [22, -393, 13.5, 13.5], [10, -414, 10, 6], [1, -427, 6.5, 4]],
+          terrain: { profile: [[0, 0], [0.5, -4], [1, 0]], roll: 0.2 },
           green: { x: -6, z: -440, rx: 10, rz: 18.5, rot: 0.43, shape: [[2, -0.2, 0]] }, pin: [-9, -446],
           greenSurface: { tilt: { x: 0, z: -0.006 }, bumps: [{ x: -7, z: 0, amp: 5, sigma: 4.5 }, { x: 7, z: 0, amp: 5, sigma: 4.5 }, { x: 0, z: -10, amp: -4, sigma: 5 }, { x: 0, z: 10, amp: -4, sigma: 5 }] },
           bunkers: [
@@ -7457,6 +7461,7 @@
           path: [[0, 0], [15, -75], [24, -125], [30, -154], [37, -188], [46, -230], [49, -257], [47, -291], [41, -326], [35, -360], [29, -377], [17, -395]],
           halfWidth: 11, firstCut: 5, treeGap: 2,
           fairway: [[24, -125, 10.5, 11], [30, -154, 11, 11.5], [37, -188, 12, 12], [46, -230, 12, 12.5], [49, -257, 12, 12.5], [47, -291, 11.5, 11.5], [41, -326, 10.5, 10.5], [35, -360, 10, 10], [29, -376, 8, 8], [23, -385, 5.5, 5.5]],
+          terrain: { profile: [[0, 0], [0.5, -2], [1, -2]], roll: 0.2 },
           green: { x: 17, z: -395, rx: 15, rz: 13.5, rot: 0, shape: [[2, -0.05, 110], [3, -0.06, 345]] }, pin: [21, -398],
           greenSurface: { tilt: { x: 0.010, z: -0.016 }, bumps: [{ x: -5, z: 2, amp: 3, sigma: 5 }] },
           bunkers: [
@@ -7469,11 +7474,12 @@
           path: [[0, 0], [-2, -91], [-3, -118], [-4, -169], [-5, -198], [-9, -223]],
           halfWidth: 10, firstCut: 5, treeGap: 3,
           fairway: [[-3, -118, 10.5, 11], [-4, -130, 11, 11.5], [-4, -169, 11, 12], [-5, -198, 10.5, 11], [-6, -209, 8, 9], [-7, -214, 5, 5.5]],
+          terrain: { profile: [[0, 0], [1, 3]], table: 0.8, roll: 0.2 },
           green: { x: -9, z: -223, rx: 9.5, rz: 13, rot: 0.48, shape: [[1, -0.06, 270], [3, 0.06, 90]] }, pin: [-11, -226],
           greenSurface: { tilt: { x: 0.011, z: -0.019 }, bumps: [{ x: 2, z: 4, amp: -2, sigma: 4 }] },
           bunkers: [
-            { x: -26, z: -235, rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 4.5 },
-            { x: -27, z: -214, rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 4.5 },
+            { x: -26, z: -235, rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 5 },
+            { x: -27, z: -214, rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 5 },
             { x: 3, z: -237, rx: 4.5, rz: 10, rot: 0.6, type: 'bunker', depth: 5 },
             { x: 9, z: -226, rx: 6, rz: 5.5, rot: 0, type: 'bunker', depth: 4.5 },
           ],
@@ -7485,6 +7491,7 @@
           halfWidth: 12.5, firstCut: 5, treeGap: 3,
           fairway: [[-36, -139, 14.5, 14.5], [-40, -184, 14.5, 15], [-46, -237, 15.5, 15.5], [-44, -294, 14.5, 14.5], [-40, -331, 13.5, 13.5], [-34, -368, 12, 12], [-27, -411, 10.5, 10.5], [-25, -442, 10, 10], [-24, -471, 9, 9], [-21, -485, 7.5, 7], [-15, -517, 5.5, 5.5], [-11, -534, 5, 5]],
           fairwayGaps: [[[-20, -486], [-15, -516]]],
+          terrain: { profile: [[0, 0], [0.5, -6], [1, -6]], roll: 0.2 },
           green: { x: -8, z: -553, rx: 12, rz: 17, rot: 0, shape: [[1, -0.04, 270], [3, 0.04, 90]] }, pin: [-6, -559],
           greenSurface: { tilt: { x: 0.002, z: -0.003 }, tiers: [{ x: 0, z: 1, ang: -Math.PI / 2, rise: 8, width: 9 }], bumps: [{ x: -5, z: 6, amp: -2, sigma: 4 }] },
           bunkers: [
@@ -7497,6 +7504,7 @@
           path: [[0, 0], [-2, -48], [-3, -90], [-4, -112], [-6, -128], [-4, -149]],
           halfWidth: 9.5, firstCut: 5, treeGap: 3,
           fairway: [[-3, -90, 1.5, 1.5], [-4, -96, 7.5, 7], [-4, -112, 12, 12], [-5, -121, 11, 11], [-6, -127, 6, 6.5]],
+          terrain: { profile: [[0, 0], [0.8, -5.5], [1, -6]] },
           green: { x: -4, z: -149, rx: 6, rz: 17.5, rot: -0.17, shape: [[3, 0.04, 90]] }, pin: [-4, -154],
           greenSurface: { tilt: { x: 0.002, z: -0.014 }, bumps: [{ x: 0, z: -6, amp: 2, sigma: 4 }, { x: 1, z: 7, amp: -2, sigma: 4 }] },
           bunkers: [
@@ -7511,13 +7519,14 @@
           path: [[0, 0], [8, -169], [11, -243], [9, -309], [8, -386], [6, -416], [0, -442]],
           halfWidth: 11.5, firstCut: 5, treeGap: 3,
           fairway: [[9, -168, 11.5, 12], [10, -195, 13, 13], [11, -243, 15, 15.5], [9, -309, 14, 13.5], [8, -348, 13, 13], [8, -386, 12.5, 12], [6, -416, 11.5, 11.5], [4, -426, 7.5, 8.5]],
+          terrain: { profile: [[0, 0], [1, 5]], table: 0.8, roll: 0.2 },
           green: { x: 0, z: -442, rx: 12.5, rz: 15.5, rot: 0, shape: [[2, -0.05, 340], [3, -0.07, 150]] }, pin: [3, -446],
           greenSurface: { tilt: { x: 0.003, z: -0.010 }, bumps: [{ x: -5, z: -5, amp: 5, sigma: 3.5 }, { x: 5, z: -2, amp: -4, sigma: 3.5 }, { x: -3, z: 5, amp: -4, sigma: 3.5 }, { x: 5, z: 7, amp: 4, sigma: 3.5 }, { x: 0, z: 0, amp: 3, sigma: 3 }] },
           bunkers: [
-            { x: -18, z: -427, rx: 11, rz: 5, rot: 0.15, type: 'bunker', depth: 4.5 },
-            { x: -20, z: -446, rx: 3.5, rz: 6.5, rot: 0, type: 'bunker', depth: 3 },
-            { x: 22, z: -445, rx: 6.5, rz: 9, rot: 0.2, type: 'bunker', depth: 4.5 },
-            { x: 10, z: -465, rx: 6.5, rz: 5, rot: -0.3, type: 'bunker', depth: 4 },
+            { x: -18, z: -427, rx: 11, rz: 5, rot: 0.15, type: 'bunker', depth: 5 },
+            { x: -20, z: -446, rx: 3.5, rz: 6.5, rot: 0, type: 'bunker', depth: 3.5 },
+            { x: 22, z: -445, rx: 6.5, rz: 9, rot: 0.2, type: 'bunker', depth: 5 },
+            { x: 10, z: -465, rx: 6.5, rz: 5, rot: -0.3, type: 'bunker', depth: 4.5 },
           ],
           hardpan: [], water: [], fescue: [{ x: 6, z: -102, rx: 24, rz: 44 }],
         },
@@ -7888,8 +7897,8 @@
         teeFlat: [9, 24], greenFlat: [1.8, 3.2],
         slopeLie: 0.035,
       };
-      const hillsFor = () => HILLS_ON && (holesFor(courseV) === HOLES_BASE || holesFor(courseV) === HOLES_T2);
-      const HILLS_DESIGNED = { bank: 0.002, bankMax: 1.5, greenFlat: [1.15, 1.6], waveLen: [70, 115], crossLen: 25 };
+      const hillsFor = () => HILLS_ON && [HOLES_BASE, HOLES_T2, HOLES_T3].includes(holesFor(courseV));
+      const HILLS_DESIGNED = { bank: 0.002, bankMax: 1.5, greenFlat: [1.15, 1.6], waveLen: [70, 115], crossLen: 25, profileEase: 18, tableEdge: [1.7, 2.3], pondFlat: [6, 14] };
       function makeTerrain(h, idx, def = null) {
         if (!hillsFor()) return null;
         const D = def && def.terrain, HD = HILLS_DESIGNED;
@@ -7909,11 +7918,17 @@
           return y;
         };
         const gS = nearOn(h.cl, h.green.x, h.green.z).s, gR = (h.green.rx + h.green.rz) / 2, ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+        const table = (D && D.table) || 0;
+        const sF = ((h.cl.find((p) => Math.sqrt(inEllipse(h.green, p.x, p.z)) < (table ? HD.tableEdge[1] : HD.greenFlat[1]))) || { s: gS - gR }).s - HD.profileEase;
+        const P = D && D.profile && D.profile.map(([f, m]) => [f * sF, m]);
+        const prof = (s) => { if (s <= P[0][0]) return P[0][1]; for (let k = 1; k < P.length; k++) if (s <= P[k][0]) return lerp(P[k - 1][1], P[k][1], (s - P[k - 1][0]) / (P[k][0] - P[k - 1][0])); return P[P.length - 1][1]; };
+        const profEased = (s) => { const e = HD.profileEase; return (prof(s - e) + 2 * prof(s - e / 2) + 2 * prof(s) + 2 * prof(s + e / 2) + prof(s + e)) / 8; };
         const designedRaw = (x, z) => {
           const n = nearOn(h.cl, x, z), s = clamp(n.s, 0, L);
           let y = 0;
           if (D.tee) y -= D.tee[0] * smooth01(12, Math.max(20, D.tee[1] * YD), s);
           if (D.rise) y += D.rise[1] * smooth01(gS - gR - D.rise[0] * YD, gS - gR, s);
+          if (P) y += profEased(s);
           if (D.roll) {
             const ends = smooth01(25, 70, s) * (1 - smooth01(gS - gR - 45, gS - gR - 12, s)), [l1, l2] = HD.waveLen;
             y += D.roll * ends * (0.55 * Math.sin(2 * Math.PI * s / l1 + ph[0]) + 0.3 * Math.sin(2 * Math.PI * s / l2 + ph[1]) + 0.15 * Math.sin(n.side * n.d / HD.crossLen + ph[2]));
@@ -7925,14 +7940,22 @@
         const E = tee(h.green.x, h.green.z);
         const gb = (h.dips || []).filter((d) => d.type === 'bunker');
         const onGreen = (x, z) => {
-          let w = smooth01(...(D ? HD.greenFlat : HILLS.greenFlat), Math.sqrt(inEllipse(h.green, x, z)));
-          for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) w = Math.min(w, smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)))); }
-          return lerp(E, tee(x, z), w);
+          const rg = Math.sqrt(inEllipse(h.green, x, z));
+          let w = smooth01(...(D ? HD.greenFlat : HILLS.greenFlat), rg), up = table ? 1 - smooth01(...HD.tableEdge, rg) : 0;
+          for (const d of gb) {
+            const dx = x - d.x, dz = z - d.z;
+            if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) {
+              const wb = smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)));
+              w = Math.min(w, wb); up = Math.max(up, table ? 1 - wb : 0);
+            }
+          }
+          return lerp(E, tee(x, z), w) + table * up;
         };
-        const ponds = D ? (h.water || []).map((w) => ({ w, y: onGreen(w.x, w.z) })) : [];
+        const rimLow = (w) => { let y = onGreen(w.x, w.z); for (let a = 0; a < 6.28; a += 0.5) { const u = Math.cos(a) * w.rx, v = Math.sin(a) * w.rz, c = Math.cos(w.rot || 0), s = Math.sin(w.rot || 0); y = Math.min(y, onGreen(w.x + u * c - v * s, w.z - (u * s + v * c))); } return y; };
+        const ponds = D ? (h.water || []).map((w) => ({ w, y: rimLow(w) })) : [];
         const final = (x, z) => {
           let y = onGreen(x, z);
-          for (const p of ponds) y = lerp(p.y, y, smooth01(1.05, 1.5, Math.sqrt(inEllipse(p.w, x, z))));
+          for (const p of ponds) { const r = Math.sqrt(inEllipse(p.w, x, z)), past = r > 1 ? Math.hypot(x - p.w.x, z - p.w.z) * (1 - 1 / r) : 0; y = lerp(p.y, y, smooth01(...HD.pondFlat, past)); }
           return y;
         };
         const M = HILLS.margin, c = HILLS.cell, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
@@ -7947,7 +7970,7 @@
           return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v;
         };
         const e = c / 2;
-        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E, x0, z0, nx, nz, cell: c, H };
+        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E + table, x0, z0, nx, nz, cell: c, H };
       }
       const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
       function hillRiseNear(b) {

@@ -1,4 +1,5 @@
-// HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; live since, everywhere). The
+// HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; live since, on Rolling
+// Pines, Cedar Hollow and Hawthorne, the last two designed from the user's notes on the real holes). The
 // holes as written (Rolling Pines) are built on rolling ground. For each of the nine holes: how long it takes to build,
 // the ground's range, how steep the fairway gets (the steepest, and nine in ten points under), that the tee, the green
 // and the bunkers are level (the putting surface and the bowls are as they were), and a drive down the middle: where it
@@ -72,6 +73,8 @@
   g.setCourse(2); await sleep(200);
   out.push('', 'Cedar Hollow   tee→100y   150y short  100y  50y  20y   green   fairway max   steepest at   ground');
   let cedarOk = true;
+  const pt = (o, a, r) => { const u = Math.cos(a) * o.rx * r, v = Math.sin(a) * o.rz * r, c = Math.cos(o.rot || 0), s = Math.sin(o.rot || 0); return [o.x + u * c - v * s, o.z - (u * s + v * c)]; };
+  const levels = (h) => { let grn = 0, pnd = 0; for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) { grn = Math.max(grn, slope(...pt(h.green, a, r))); for (const w of h.water) pnd = Math.max(pnd, slope(...pt(w, a, r * 0.9))); } return [grn, pnd]; };
   const notes = [];
   for (let i = 0; i < 9; i++) {
     g.selectHole(i);
@@ -86,8 +89,32 @@
     if (D.rise && !(T.green - sh(D.rise[0] + 5) > 0.8 * D.rise[1] - (D.roll || 0))) { cedarOk = false; notes.push(`${i + 1}: no rise to the green`); }
     if (!D.tee && !D.rise && hi - lo > 2 * (D.roll || 0) + 0.6) { cedarOk = false; notes.push(`${i + 1}: not flat (${(hi - lo).toFixed(1)} m)`); }
     if (fmax > 0.10) { cedarOk = false; notes.push(`${i + 1}: ${(fmax * 100).toFixed(0)}% on the fairway`); }
+    const [cg, cp] = levels(h); if (cg > 0.01 || cp > 0.01) { cedarOk = false; notes.push(`${i + 1}: not level (green ${(cg * 100).toFixed(1)}%, ponds ${(cp * 100).toFixed(1)}%)`); }
   }
-  say(cedarOk, `Cedar Hollow's ground is as the notes have it: tees up, rises into the greens, the rest flat or rolling, fairways under 10%${notes.length ? ` (${notes.join('; ')})` : ''}`);
+  say(cedarOk, `Cedar Hollow's ground is as the notes have it: tees up, rises into the greens, the rest flat or rolling, greens and ponds level, fairways under 10%${notes.length ? ` (${notes.join('; ')})` : ''}`);
+  // HAWTHORNE, designed (user notes 2026-12-03: def.terrain's profile and table): the height along the line at each
+  // profile point is what the notes give (within the roll), the climbs and falls are steady (no fairway over 8%), the
+  // green, its greenside bunkers and its ponds are level, and a tabletop green stands up above the approach
+  g.setCourse(3); await sleep(200);
+  out.push('', 'Hawthorne  profile: want → got (m)                         green   fairway max   green / bunkers / ponds   table');
+  let hawOk = true; const hnotes = [];
+  for (let i = 0; i < 9; i++) {
+    g.selectHole(i);
+    const h = g.hole, T = h.terrT, D = g.HOLE.terrain, at = (s) => { const p = g.pathPoint(Math.max(0, s)); return h.terr(p.x, p.z); };
+    // (the profile's points: as makeTerrain places them, f of the way to where the line comes into the green complex)
+    const sF = h.cl.find((p) => Math.sqrt(g.inEllipse(h.green, p.x, p.z)) < (D.table ? 2.3 : 1.6)).s - 18;
+    const got = (D.profile || []).map(([f, m]) => [m, at(f * sF)]);
+    let fmax = 0; for (let s = h.from; s < sF; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z); fmax = Math.max(fmax, Math.hypot(gr.x, gr.z)); }
+    const [grn, pnd] = levels(h); let bnk = 0;
+    for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) for (const d of h.dips) if (d.type === 'bunker') bnk = Math.max(bnk, slope(...pt(d, a, r)));
+    const table = D.table ? T.green - at(sF - 10) : null;
+    out.push(`  ${i + 1}  ${got.map(([w, v]) => `${w} → ${v.toFixed(1)}`).join(', ').padEnd(52)}  ${T.green.toFixed(1).padStart(5)}   ${(fmax * 100).toFixed(1).padStart(5)}%        ${(grn * 100).toFixed(1)}% / ${(bnk * 100).toFixed(1)}% / ${(pnd * 100).toFixed(1)}%        ${table === null ? '' : `up ${table.toFixed(1)} m`}`);
+    for (const [w, v] of got) if (Math.abs(v - w) > 0.5 + 2 * (D.roll || 0)) { hawOk = false; hnotes.push(`${i + 1}: ${v.toFixed(1)} m where the notes want ${w}`); }
+    if (fmax > 0.08) { hawOk = false; hnotes.push(`${i + 1}: ${(fmax * 100).toFixed(0)}% on the fairway`); }
+    if (grn > 0.01 || bnk > 0.01 || pnd > 0.01) { hawOk = false; hnotes.push(`${i + 1}: not level (green ${(grn * 100).toFixed(1)}%, bunkers ${(bnk * 100).toFixed(1)}%, ponds ${(pnd * 100).toFixed(1)}%)`); }
+    if (D.table && !(table > 0.6 * D.table)) { hawOk = false; hnotes.push(`${i + 1}: the tabletop is only ${table.toFixed(1)} m up`); }
+  }
+  say(hawOk, `Hawthorne's ground is as the notes have it: the climbs and falls along each hole, steady, the greens, bunkers and ponds level, the 6th and 9th up on tabletops${hnotes.length ? ` (${hnotes.join('; ')})` : ''}`);
   g.setCourse(null); await sleep(200);
   // a career round at the muni is on the hills too (user decision 2026-12-03: "on everywhere, career too")
   if (g.openMatchPicker) {
