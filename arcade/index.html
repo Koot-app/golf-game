@@ -7877,7 +7877,7 @@
         const e = 0.03;
         return { x: (bunkerH(x + e, z) - bunkerH(x - e, z)) / (2 * e), z: (bunkerH(x, z + e) - bunkerH(x, z - e)) / (2 * e) };
       }
-      const HILLS_ON = /[?&]hills\b/.test(location.search);
+      const HILLS_ON = !/[?&]flat\b/.test(location.search);
       const HILLS = {
         cell: 4, margin: 260, edgeFade: 90,
         rise: 5,
@@ -10246,7 +10246,7 @@
         if (swing.active) return;
                 setCourse(arcOf().tier);
         if (!round.on) round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
-        round.on = true; round.over = false; round.scores = []; round.lbDone = HILLS_ON;
+        round.on = true; round.over = false; round.scores = []; round.lbDone = !HILLS_ON;
         applyCareerClubs();
         setStats(ARCADE_STATS);
         refreshShotType();

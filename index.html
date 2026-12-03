@@ -11859,9 +11859,8 @@
         const e = 0.03;
         return { x: (bunkerH(x + e, z) - bunkerH(x - e, z)) / (2 * e), z: (bunkerH(x, z + e) - bunkerH(x, z - e)) / (2 * e) };
       }
-      // ---- HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"). A TRIAL: with
-      // ?hills in the address, the holes as written (HOLES_BASE: Rolling Pines in free play and the arcade's round, not
-      // in a career) are built on rolling ground. Each hole's terrain (makeTerrain, in buildHole) is a height map on a HILLS.cell grid, read bilinearly:
+      // ---- HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; first a trial
+      // behind ?hills, then live everywhere, hillsFor). Rolling Pines and Cedar Hollow are built on rolling ground. Each hole's terrain (makeTerrain, in buildHole) is a height map on a HILLS.cell grid, read bilinearly:
       //  - along the hole, a rise or fall from the tee to the green, and a swell or two in between;
       //  - across it, the ground banking up into the rough on both sides and tilting a little one way;
       //  - mounds here and there;
@@ -11870,9 +11869,8 @@
       // groundH = the terrain + the bunkers' bowls. A full shot comes down on it, bounces off its slope and rolls down it
       // (stepFlight), the ball's lie takes its slope (hillSlopeLie: up, down, above or below the feet: SLOPES), the
       // course is one painted mesh over it (terrainMesh) in place of the flat layers, and the trees, posts, flag and the
-      // rival's ball stand on it. Off (no ?hills, or another course), hole.terr is null and nothing changes. An arcade
-      // round with ?hills posts no Top 10 score (startRound).
-      const HILLS_ON = /[?&]hills\b/.test(location.search);
+      // rival's ball stand on it. Off (?flat, or another course), hole.terr is null and nothing changes.
+      const HILLS_ON = !/[?&]flat\b/.test(location.search);
       const HILLS = {
         // (slopes as a fairway has them: a swell at most about 2π × 1.8 / 150 = 7.5%, a mound about 0.6 × 2 / 12 = 10%; the
         //  first try had 22%, a 12° uphill lie off a drive)
@@ -11889,11 +11887,12 @@
         //  bunker on a hillside, 28% between two pot bunkers. Greenside bunkers stand on the green's level surround.)
         slopeLie: 0.035,                           // a lie this steep or more (along or across) is played as a slope
       };
-      // (a trial: free play and the arcade's round on Rolling Pines, never a career round: no course record, handicap or
-      //  money match is played on it)
-      // (careerOn: the first hole is built while the page is still starting, before it exists)
       // (Cedar Hollow too, user notes 2026-12-03, with its holes' ground as it is: HILLS_DESIGNED)
-      const hillsFor = () => HILLS_ON && (holesFor(courseV) === HOLES_BASE || holesFor(courseV) === HOLES_T2)/*<tour>*/ && !(() => { try { return careerOn; } catch { return false; } })()/*</tour>*/;
+      // (LIVE, user decision 2026-12-03: "on everywhere, career too": Rolling Pines and Cedar Hollow are hilly in free
+      //  play, the arcade and careers, and their Top 10s, course records, matches and friends' rounds are played on it.
+      //  Hawthorne and Blackwater stay flat. ?flat in the address turns them off, for the tests that measure the flat
+      //  course.)
+      const hillsFor = () => HILLS_ON && (holesFor(courseV) === HOLES_BASE || holesFor(courseV) === HOLES_T2);
       // A DESIGNED hole's ground (def.terrain, HOLES_T2: from the user's notes on the real holes, 2026-12-03) in place of
       // the random one. Heights in metres, lengths in yards:
       //   tee: [m, yds]   an elevated tee: the ground falls m from it by yds down the hole
@@ -12216,7 +12215,7 @@
         for (const b of hole.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
         for (const w of hole.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }      // (the ponds too)
         Object.assign(mapFullBounds, { u0: u0 - 22, u1: u1 + 30, v0: v0 - 42, v1: v1 + 42 });
-        // HILLS (a trial, ?hills): the hole's terrain; the green's height field (and the bunkers' bowls) sit on it
+        // HILLS: the hole's terrain; the green's height field (and the bunkers' bowls) sit on it
         const T = makeTerrain(hole, idx, def);
         hole.terr = T ? T.at : null; hole.terrGrad = T ? T.grad : null; hole.terrT = T;
         if (T) { const h1 = surface.h, g1 = surface.grad; surface.h = (x, z) => h1(x, z) + T.at(x, z); surface.grad = (x, z) => { const a = g1(x, z), b = T.grad(x, z); return { x: a.x + b.x, z: a.z + b.z }; }; }
@@ -14594,7 +14593,7 @@
         /*</tour>*/        setCourse(arcOf().tier);                             // (the arcade course picked: its holes and conditions)
         // your own wind and stats come back after the round; in it everyone plays the arcade's stats (ARCADE_STATS, all 8)
         if (!round.on) round.saved = { mph: state.windMph, dir: state.windDir, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception };
-        round.on = true; round.over = false; round.scores = []; round.lbDone = HILLS_ON;     // (HILLS, a trial: no Top 10 score)
+        round.on = true; round.over = false; round.scores = []; round.lbDone = !HILLS_ON;     // (?flat, for the tests: no Top 10 score off the course as it's played)
         applyCareerClubs();                                  // the arcade's own bag: the same forgiving set for everyone (ARCADE_BAG)
         setStats(ARCADE_STATS);                              // (re-renders the bag)
         refreshShotType();

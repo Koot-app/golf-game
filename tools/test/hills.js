@@ -1,10 +1,10 @@
-// HILLS, a trial (user request 2026-12-03: "slopes first ... test this out on the first golf course"). With ?hills the
+// HILLS (user request 2026-12-03: "slopes first ... test this out on the first golf course"; live since, everywhere). The
 // holes as written (Rolling Pines) are built on rolling ground. For each of the nine holes: how long it takes to build,
 // the ground's range, how steep the fairway gets (the steepest, and nine in ten points under), that the tee, the green
 // and the bunkers are level (the putting surface and the bowls are as they were), and a drive down the middle: where it
-// lands and stops, the ground there, and the lie it leaves. Without ?hills nothing has terrain.
-//   node tools/test/probe.js "http://127.0.0.1:8090/?hills&nohome" - @tools/test/hills.js
-//   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/hills.js      (off: no terrain anywhere)
+// lands and stops, the ground there, and the lie it leaves. With ?flat nothing has terrain.
+//   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/hills.js
+//   node tools/test/probe.js "http://127.0.0.1:8090/?flat&nohome" - @tools/test/hills.js      (off: no terrain anywhere)
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
@@ -15,7 +15,7 @@
   if (!g.HILLS_ON) {
     let any = false;
     for (let i = 0; i < 9; i++) { g.selectHole(i); if (g.hole.terr) any = true; }
-    say(!any, 'without ?hills no hole has terrain');
+    say(!any, 'with ?flat no hole has terrain');
     return out.join('\n');
   }
   const pct = (a, q) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
@@ -89,7 +89,7 @@
   }
   say(cedarOk, `Cedar Hollow's ground is as the notes have it: tees up, rises into the greens, the rest flat or rolling, fairways under 10%${notes.length ? ` (${notes.join('; ')})` : ''}`);
   g.setCourse(null); await sleep(200);
-  // a career round at the muni stays flat (a trial: no course record, handicap or money match on hills)
+  // a career round at the muni is on the hills too (user decision 2026-12-03: "on everywhere, career too")
   if (g.openMatchPicker) {
     const $ = (id) => document.getElementById(id);
     localStorage.clear(); window.confirm = () => true;
@@ -98,7 +98,7 @@
     document.querySelector('#siTabs [data-si=local]').click(); await sleep(100);
     $('chName').value = 'HILLS'; $('chCreate').click(); await sleep(500);
     g.career.cash = 1000; g.openMatchPicker(); await sleep(400); g.teeOffMatch(); await sleep(800); $('riStart').click(); await sleep(2500);
-    say(!!g.round.match && !g.hole.terr, `a career match at the muni is played flat (${g.round.match ? 'in a match' : 'no match'}, terrain ${!!g.hole.terr})`);
+    say(!!g.round.match && !!g.hole.terr, `a career match at the muni is played on the hills (${g.round.match ? 'in a match' : 'no match'}, terrain ${!!g.hole.terr})`);
   }
   return out.join('\n');
 })()
