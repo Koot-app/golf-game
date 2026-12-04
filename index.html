@@ -8301,16 +8301,60 @@
       color: #f6dc95;
     }
 
-    #cmTours,
     #toHustle {
       width: auto;
-      margin: 0 0 0 auto;
+      margin: 0 0 0 14px;
       padding: 6px 14px;
       font-weight: 700;
     }
 
-    #toHustle {
-      margin-left: 14px;
+    /* the invitationals: a card under the rivals, as big as them (user request 2026-12-04) */
+    #clubhouse #cmTours {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+      margin: 8px 0 0;
+      padding: 14px 18px;
+      text-align: left;
+      border-radius: 8px;
+      border: 1px solid rgba(233, 196, 106, .6);
+      background: linear-gradient(90deg, rgba(233, 196, 106, .18), rgba(233, 196, 106, .05));
+    }
+
+    #clubhouse #cmTours:hover {
+      border-color: #e9c46a;
+      background: linear-gradient(90deg, rgba(233, 196, 106, .28), rgba(233, 196, 106, .1));
+    }
+
+    #cmTours .cm-tr-ic {
+      font-size: 34px;
+      line-height: 1;
+    }
+
+    #cmTours .cm-tr-tx {
+      flex: 1;
+    }
+
+    #cmTours .cm-tr-tx b {
+      display: block;
+      font-size: 19px;
+      letter-spacing: .04em;
+      color: #f6dc95;
+    }
+
+    #cmTours .cm-tr-tx i {
+      display: block;
+      margin-top: 3px;
+      font-size: 13px;
+      font-style: normal;
+      font-weight: 400;
+      color: #d9c9a4;
+    }
+
+    #cmTours .cm-tr-go {
+      font-size: 30px;
+      color: #e9c46a;
     }
 
     #clubhouse.tour .ch-panel {
@@ -8959,8 +9003,10 @@
         <div class="ch-btns"><button id="toBack">Back to the clubhouse (Esc)</button></div>
       </div>
       <div id="chMatch">
-        <div class="sh-top"><div class="ch-lead">Pick a rival</div><button id="cmTours">🏆 Invitationals</button></div>
+        <div class="sh-top"><div class="ch-lead">Pick a rival</div></div>
         <div class="cm-npcs" id="cmNpcs"></div>
+        <!-- (user request 2026-12-04: the invitationals as big as the rivals, not a small button up in the corner) -->
+        <button id="cmTours"><span class="cm-tr-ic">🏆</span><span class="cm-tr-tx"><b>Invitationals</b><i>Enter an event against a full field for a prize purse · the top three are paid</i></span><span class="cm-tr-go">›</span></button>
         <div class="cm-bet">
           <div class="cm-row"><span>Format</span><div class="cm-fmt" id="cmFmt"><button data-fmt="match">Match play</button><button data-fmt="skins">Skins</button></div><i id="cmFmtNote" class="cm-fmtnote"></i></div>
           <div class="cm-row"><span id="cmStakeL">Entry</span><input type="range" id="cmStake" min="10" max="40" step="5" value="20"><b id="cmStakeV"></b></div>
