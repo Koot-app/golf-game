@@ -107,7 +107,7 @@ match = {
 | Starter bag | 7 used clubs + a used blade putter, all from around 2015–16 (chunk 2) |
 | Club prices | by model, in the club catalogue (iron sets up to $1,600, plus luxury sets up to $125,000; one iron to replace a snapped one = set ÷ 7 × 1.25) |
 | Drivers, wedges, putters | by model, in the club catalogue |
-| Lesson (+1 to a stat) | $60 × current level² (5→6: $1,500); the first two cheaper (2→3: $80, 3→4: $360; audit 7.3) |
+| Lesson (+1 to a stat) | $60 × current level² (5→6: $1,500); the first two cheaper (2→3: $80, 3→4: $360; audit 7.3); the last three far dearer, the endgame's money sink (user, 2026-12-03): 7→8 $10,000, 8→9 $30,000, 9→10 $100,000 |
 | Shot unlocks | draw $250 · fade $250 · stinger (Low 2) $300 · high (High 2) $300 · spin control $350 · flop $400 |
 | Green fee | tier 1 $10 · tier 2 $60 · tier 3 $300 |
 | Credit (bet above bankroll) | max stake = cash + 100 + 2 × rep, and never above the NPC's own limit |
@@ -479,7 +479,7 @@ usable; the bag never holds more than 14.
 
 ### Chunk 6 — Coach: lessons and unlocks (M) — ✅ built 2026-11-18
 
-As built: `COACH` (lesson price `lessonPerLevel` 60 × level², max 10, hand-tweak limit ±2°, the six unlocks with
+As built: `COACH` (lesson price `lessonPerLevel` 60 × level², `lessonTop` for the last three points since 2026-12-03, max 10, hand-tweak limit ±2°, the six unlocks with
 prices and one-line descriptions), `shotLocked(k)` (only in a career, only for the six keys), `lockedToast()`,
 `enforceUnlocks()` (on entering a career: drops a draw / fade, Low 2 / High 2, spin and the High Soft / Flop chip if
 not learned), `updateLockUI()` (`.locked` padlocks on the telemetry pills), `openCoach()` / `renderCoach()` /
