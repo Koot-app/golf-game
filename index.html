@@ -7891,6 +7891,29 @@
       color: #cdb98a;
     }
 
+    /* the Pro Shop's club categories (Max forgiveness, Game improvement, Blade …): bigger than the other headings */
+    #clubhouse .sh-cat.model {
+      margin: 18px 0 8px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(233, 196, 106, .35);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .12em;
+    }
+
+    #clubhouse .sh-cat.model:first-child {
+      margin-top: 4px;
+    }
+
+    #clubhouse .sh-cat.model.lux {
+      padding-top: 12px;
+    }
+
+    #clubhouse .sh-cat.model.lux span {
+      font-size: 12px;
+      font-weight: 400;
+    }
+
     .br-sum div.lux {
       border-color: rgba(240, 207, 110, .7);
       background: rgba(201, 162, 83, .18);
@@ -19041,7 +19064,8 @@
         }
         $('shList').innerHTML = h;
       }
-      const LUX_CAT = (cat) => cat === 'Luxury' ? '<div class="sh-cat lux">✦ Luxury · the members\' cabinet <span>plays like the best of the rest · for showing off</span></div>' : `<div class="sh-cat">${cat}</div>`;
+      // (user request 2026-12-04: the club categories stand out more: .sh-cat.model is larger than the other screens' headings)
+      const LUX_CAT = (cat) => cat === 'Luxury' ? '<div class="sh-cat model lux">✦ Luxury · the members\' cabinet <span>plays like the best of the rest · for showing off</span></div>' : `<div class="sh-cat model">${cat}</div>`;
       function shopItemHTML(id, m) {
         const s = shopStats(id), slots = SHOP.slots[m.kind];
         const ownedAt = slots.filter((i) => career.bag[i] === id), owned = ownedAt.length > 0;
@@ -19349,6 +19373,7 @@
         const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind];
         demo = { idx: i, model: id, on: true };
         applyCareerClubs(); careerToRange();
+        if (state.practice) togglePractice();          // (user request 2026-12-04: a demo is never a practice swing; P left it on)
         state.club = i; refreshShotType(); renderBag();
         const key = CLUB_KEYS[bagOrder().indexOf(i)];
         toast(`Trying the ${modelName(id)} ${CLUBS[i].name}\nFree on the range${demoCanSwap() ? ` · ${key ? `${key} again` : 'Click the bag'} swaps to your own` : ''} · Esc back to the shop`, 3200);
@@ -19389,6 +19414,7 @@
       function startPutterDemo(id) {
         demo = { putter: id };
         careerToRange(); setMode('putt');
+        if (state.practice) togglePractice();          // (the same for a putter)
         state.putter = id; syncPanel();
         toast(`Trying the ${PUTTERS[id].name}\nOn the putting green · Esc back to the shop`, 2600);
       }
