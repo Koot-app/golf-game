@@ -35,12 +35,14 @@
     st.view = 'address';
     out.push('', `S8.2 THE LOW RUNNER (chip table, flat green Stimp ${f(g.green ? g.green.stimp : NaN, 1)}): carry · roll · roll ÷ carry at a 25% backswing, and yds of total per 1% of backswing (20 → 35%)`,
       '   (before: the 7 iron 1:6 at 25% (S8.1); rule of thumb 1:4 for a 7 iron, 1:3 for a 9 iron, 1:2 for a PW)');
-    const at = (rows, bs) => { let a = rows[0]; for (const r of rows) if (r.bs <= bs + 1e-9) a = r; return a; };
+    // (CHIP.swing / CHIP.scaleSteps, 2026-12-03: a chip's backswing is a share of its scale; these are shares of the club's
+    //  FULL swing, as S8.2 measured them, read off the longest chip scale and interpolated)
+    const K = g.CHIP.swing || 1, at = (rows, full) => { const bs = full / K; let i = rows.findIndex((r) => r.bs >= bs); if (i < 1) i = 1; const p = rows[i - 1], q = rows[i], u = (bs - p.bs) / (q.bs - p.bs); return { bs: full, carry: p.carry + (q.carry - p.carry) * u, total: p.total + (q.total - p.total) * u }; };
     for (const ci of [7, 8, 9, 10]) {
       st.club = ci; g.applyChipType('low', true);
       const cells = [];
       for (const [lbl, h] of [['before (Low 2)', -2], ['now', st.height]]) {
-        st.height = h; const rows = g.chipTable(), a = at(rows, 0.26), b20 = at(rows, 0.2), b35 = at(rows, 0.36);
+        st.height = h; const rows = g.chipTable(K), a = at(rows, 0.25), b20 = at(rows, 0.2), b35 = at(rows, 0.35);
         cells.push(`${lbl}: ${f(a.carry / YD)} · ${f((a.total - a.carry) / YD)} · 1:${f((a.total - a.carry) / Math.max(0.01, a.carry))} · ${f((b35.total - b20.total) / YD / ((b35.bs - b20.bs) * 100), 2)} yd/1%`);
       }
       g.applyChipType('low', true);

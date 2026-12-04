@@ -14,8 +14,9 @@ and `PUTTING_AUDIT_FINDINGS.md`.
   finishes further, and the rolls sit in the middle of where they used to jump between.
 - The rest measured sound: launch angles, spin, the carry-to-roll ladder from 7 iron to lob wedge, the lies, the wind
   (C4, nothing to fix).
-- Afterwards, by request: the chipping swing has its own scale. A full backswing in chip mode is 60% of the club's
-  full swing, about half its full carry, instead of all of it (C5).
+- Afterwards, by request: the chipping swing has its own scale. A full backswing in chip mode is at most 60% of the
+  club's full swing, about half its full carry, instead of all of it, and the swing guide fits the landing spot, so the
+  LANDING band sits well back and is up to four times as wide (C5, C6).
 
 **How it was tested.** `tools/test/chip-audit.js` calls `computeImpact`, `createChip` and `stepChip` directly: a stock
 strike (no scatter) from flat ground to a flat Stimp 11.5 green, no wind, Power 5 unless it says otherwise
@@ -234,3 +235,32 @@ of every chip at a given landing spot are unchanged, only the length of swing th
 - **Shown in the game**: the swing guide's marks (25 / 50 / 75 / 100% and what each carries), the landing read's
   backswing and the tips. The how-to-play chipping slides that show the guide or the read were re-shot
   (`tutorial/chip-01`, `02`, `05`, `08a`, `09`).
+
+## C6. The swing guide fits the landing spot — 2026-12-03, by request
+
+**The request** (with a screenshot of a short chip: the LANDING band a sliver at about 40%, 100% off the screen): "I
+don't want it to be so long. We can use the landing zone the user has decided on, and make a scale appropriate for
+that distance. This will give us a larger landing indicator zone on the power bar."
+
+**Now** (`CHIP.scaleSteps`, `CHIP.scaleFill`, `state.chipScale`, picked in `readChipMarker`). Like putting's Short /
+Medium / Lag scales, but picked for every landing spot: the guide's 100% is the smallest of five steps (a quarter,
+0.35, a half, 0.7 and all of C5's longest chip; for a flop, of its whole swing) whose 85% still covers the far end of
+the landing read. So the band sits between about 55% and 85% of the way back, and is as wide as the steps allow. Each
+step is a share of the swing's speed, so the same landing spot is the same shot on every scale: only the length of
+the backswing (and so how fine it is) changes.
+
+| Sand Wedge stock, landing at | 2 yds | 6 | 10 | 16 | 20 | 30 | 38 |
+|---|---|---|---|---|---|---|---|
+| the guide's 100% (share of a full swing) | 0.15 | 0.30 | 0.30 | 0.42 | 0.42 | 0.60 | 0.60 |
+| the band (Perception 5) | 68–73% | 59–63% | 76–82% | 69–75% | 78–84% | 68–74% | 78–85% |
+| how much wider than on C5's fixed scale | ×4.0 | ×2.0 | ×2.0 | ×1.4 | ×1.4 | ×1.0 | ×1.0 |
+
+- On the course (745 spots round six greens, `tools/test/chip-swing.js`) the swing asked for went from a median 43%
+  to 65% from the fairway; from rough and sand, where the chips are longer, it is about where it was (70–72%).
+- **It makes short chips more precise.** A backswing that is 1% off now misses by a quarter to a half as many yards on
+  a short chip. That is what a bigger band is; it also means chipping scores (the skills challenge's chipping
+  shots and its board) come easier than before.
+- Out of reach, the club suggestion and the bunkers are as C5 left them: the longest scale is unchanged, and the
+  bunker audit on Hawthorne's 8th (the deepest bunkers) reads exactly as it did, the flop out from 100%.
+- The how-to-play chipping slides were all re-shot (the shots in 07 and 08 had also moved with C3), and the marks on
+  05, 07 and 08 moved to match.

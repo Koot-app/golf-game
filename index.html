@@ -9230,6 +9230,13 @@
         //  swing (about half its full carry), so the whole scale is chipping distances and a chip is no longer played in
         //  its first quarter. The flop is not scaled: it IS a long swing, and its speed is flopSpeed. Out of reach: more club.
         swing: 0.6,
+        // (user request, 2026-12-03: "I don't want it to be so long. We can use the landing zone the user has decided on, and
+        //  make a scale appropriate for that distance. This will give us a larger landing indicator zone") the swing guide
+        //  fits the chip lined up, as putting's Short / Medium / Lag scales fit the putt: its 100% is the smallest of these
+        //  steps (shares of the longest chip, CHIP.swing, or of a flop's whole swing) whose scaleFill still covers the far
+        //  end of the landing read. The landing band sits about two-thirds to most of the way back, and is as wide as it can
+        //  be. A step is a share of the swing's speed: the same landing spot is the same shot on every scale.
+        scaleSteps: [0.25, 0.35, 0.5, 0.7, 1], scaleFill: 0.85,
         // (CHIPPING AUDIT C1, user report 2026-12-03: "the flop shot carries too much distance ... very open club face, high
         //  trajectory, and pretty much stop". At flopLoft 10 / flopSpeed 0.68 with every launch capped at 55° a lob wedge's
         //  flop carried 46 yds and a sand wedge's 55, only a little higher than a High Soft chip. The blade laid wide open
@@ -9459,8 +9466,10 @@
         const faceDir = setup.face - (align ? align.face : 0), stanceDir = setup.stance - (align ? align.stance : 0);
         const flop = !!setup.flop && club.loft >= CHIP.flopMinLoft;
         if (flop) flags.push('FLOP');
-        // the backswing's worth: a chip preset's swing is the short one (CHIP.swing), a flop's and a full swing's the whole
-        const chipK = align && !flop ? CHIP.swing : 1, bsPower = powerFromBackswing(sw.bs) * chipK;
+        // the backswing's worth: a chip preset's swing is the short one (CHIP.swing), a flop's and a full swing's the whole;
+        // and a chip's own scale (setup.chipScale, fitted to the landing spot: CHIP.scaleSteps) is a share of that
+        const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
+        const bsPower = powerFromBackswing(sw.bs) * chipK;
 
         // 1. World swing path
         let thM = sw.thetaMouse;
@@ -10467,6 +10476,7 @@
       const state = {
         mode: 'range',                 // range | putt (G toggles) | chip (C toggles; automatic near the green on a hole)
         chipType: 'stock',             // CHIP_TYPES key: the shot-type preset applied at address in chip mode
+        chipScale: 0.6,                // a chip's 100% backswing as a share of the club's full swing (CHIP.scaleSteps; readChipMarker picks it)
         shotShape: 'straight',         // SHOT_SHAPES key: full-swing shape preset (range and hole)
         spinCtl: 0,                    // spin at address: -1 less (held off, shallow) / 0 normal / +1 more (crisp, low on the face) — B cycles
         shotSet: null,                 // the setup that preset last applied, so a club change can re-solve it if it was not tweaked
@@ -10562,7 +10572,7 @@
       // In chip mode the preset's face and stance are aligned to the target (see CHIPPING in PHYSICS), and the flop opens the blade.
       const setup = () => {
         const s = { face: state.face, ballPos: state.ballPos, stance: state.stance, traj: state.height, spinCtl: state.spinCtl };
-        if (isChip()) { const t = CHIP_TYPES[state.chipType]; s.align = { face: t.face, stance: t.stance, ballPos: t.ballPos }; s.flop = !!t.flop; }
+        if (isChip()) { const t = CHIP_TYPES[state.chipType]; s.align = { face: t.face, stance: t.stance, ballPos: t.ballPos }; s.flop = !!t.flop; s.chipScale = state.chipScale; }
         return s;
       };
       const ballLift = () => {
@@ -13210,17 +13220,27 @@
       //      type, setup and lie; the marker's carry is looked up in it. Perception (and a bad lie) fuzz what the player sees.
       const chipCache = new Map();
       const stockSwing = (bs) => ({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 });
-      const chipKeyOf = () => { const s = setup(); return [state.club, CLUBS[state.club].model || '', CLUBS[state.club].loft, state.power, state.lie, state.slope, state.slopeLaunch, s.face, s.ballPos, s.stance, s.traj, s.spinCtl, state.chipType, green.stimp].join('|'); };
-      function chipLaunch(bs) {
-        const r = computeImpact(stockSwing(bs), setup(), CLUBS[state.club], { ...env(), stock: true }, () => 0.5);
+      const chipKeyOf = (scale = state.chipScale) => { const s = setup(); return [state.club, CLUBS[state.club].model || '', CLUBS[state.club].loft, state.power, state.lie, state.slope, state.slopeLaunch, s.face, s.ballPos, s.stance, s.traj, s.spinCtl, state.chipType, green.stimp, scale].join('|'); };
+      function chipLaunch(bs, scale = state.chipScale) {
+        const r = computeImpact(stockSwing(bs), { ...setup(), chipScale: scale }, CLUBS[state.club], { ...env(), stock: true }, () => 0.5);
         return { ballSpeed: r.ballSpeed, vla: r.vla, dir: 0, spin: r.spin, axis: 0, release: 0 };
       }
-      function chipTable() {
-        const key = chipKeyOf();
+      // the longest a chip's scale goes: CHIP.swing of the club's full swing, or a flop's whole swing (as computeImpact has it)
+      const chipScaleMax = () => (CHIP_TYPES[state.chipType].flop && CLUBS[state.club].loft >= CHIP.flopMinLoft ? 1 : CHIP.swing);
+      // the scale for a landing read whose far end is hiM metres of carry: the smallest step whose scaleFill covers it
+      function pickChipScale(hiM) {
+        const max = chipScaleMax(), t = bsForCarry(chipTable(max), hiM);
+        if (!t.reach || t.bs > 1) return max;
+        const need = t.bs * max;                     // (the swing's speed for it, as a share of the club's full swing)
+        for (const st of CHIP.scaleSteps) if (need <= st * max * CHIP.scaleFill + 1e-9) return st * max;
+        return max;
+      }
+      function chipTable(scale = state.chipScale) {
+        const key = chipKeyOf(scale);
         if (chipCache.has(key)) return chipCache.get(key);
         const rows = [], flatG = flatChipView(green.stimp, 'green');
         for (let bs = 0.06; bs <= 1.1001; bs += 0.02) {
-          const f = runChip(flatG, chipLaunch(bs));
+          const f = runChip(flatG, chipLaunch(bs, scale));
           rows.push({ bs, carry: f.carry || 0, total: Math.hypot(f.p.x, f.p.z) });
         }
         if (chipCache.size > 80) chipCache.clear();
@@ -13243,12 +13263,14 @@
       let chipSig = '';
       function readChipMarker(force = false) {
         if (!isChip() || !green || !green.chip) return;
+        const perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;     // (past 10: statF)
+        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;    // |bias| < half: the truth is always inside
+        const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
+        state.chipScale = pickChipScale(hi);          // (the swing guide fits the landing read: CHIP.scaleSteps)
         const sig = `${chipKeyOf()}#${state.markDist.toFixed(3)}#${state.aim.toFixed(2)}#${state.perception}#${chipReadU}#${green.ball.x.toFixed(2)},${green.ball.z.toFixed(2)}`;
         if (!force && sig === chipSig && chipRead) return;
         chipSig = sig;
-        const rows = chipTable(), perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;     // (past 10: statF)
-        const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;    // |bias| < half: the truth is always inside
-        const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
+        const rows = chipTable();
         const t = bsForCarry(rows, c), a = bsForCarry(rows, lo), b = bsForCarry(rows, hi), mid = bsForCarry(rows, c * (1 + bias));
         // flat rollout, from the middle of the band (not the true number), on whatever the marker sits on
         const hd = heading(state.aim), surf = green.surfAt(hd.x * c, hd.z * c);
@@ -13292,7 +13314,7 @@
       // (BUNKER AUDIT, user direction 2026-11-20: and on until a stock chip gets out even struck a little low and short,
       // as a beginner's sand shot often is (BUNKER.chipSafeDeg / chipSafeSpeed): the suggestion is always a way out)
       function chipSuggestM() {
-        const rows = chipTable(), d = green.distFt * FT, lip = bunkerLip(0);
+        const K = chipScaleMax(), rows = chipTable(K), d = green.distFt * FT, lip = bunkerLip(0);     // (on the longest scale: the read picks its own after)
         let m = rows[rows.length - 1].carry;
         for (let i = 1; i < rows.length; i++) if (rows[i].total >= d) {
           const a = rows[i - 1], b = rows[i], u = (d - a.total) / Math.max(1e-6, b.total - a.total);
@@ -13308,7 +13330,7 @@
         for (m = Math.max(m, lip.k + BUNKER.landPastLip); m < max; m += 0.25) {
           const t = bsForCarry(rows, m);
           if (!t.reach) break;
-          const L = chipLaunch(t.bs), f = runChip(green, { ...L, vla: L.vla - BUNKER.chipSafeDeg, ballSpeed: L.ballSpeed * BUNKER.chipSafeSpeed });
+          const L = chipLaunch(t.bs, K), f = runChip(green, { ...L, vla: L.vla - BUNKER.chipSafeDeg, ballSpeed: L.ballSpeed * BUNKER.chipSafeSpeed });
           const weakOut = green.surfAt(f.p.x, f.p.z) !== 'bunker';
           if (!weakOut && stockOut !== null) continue;
           const s = runChip(green, L), out = green.surfAt(s.p.x, s.p.z) !== 'bunker';
@@ -14403,7 +14425,7 @@
             `${mark('high', '3 · High Soft')} flies higher, lands softer, checks up — when there's less green to work with</span>`,
             `${mark('flop', '4 · Flop')} pops straight up and stops dead — needs a 50°+ wedge, the hardest strike, risky off bare ground</span>`,
             '<b>Club ([ ]):</b> less loft runs more · more loft carries more and stops — the landing read updates',
-            '<b>The chipping swing is a short one:</b> a full backswing here is about half the club\'s full distance (a flop\'s is its whole swing) · out of reach? take more club',
+            '<b>The swing guide fits the chip you\'ve lined up:</b> its 100% is set for the landing spot, so the LANDING band sits well back and is as wide as it can be · the most it goes to is about half the club\'s full distance (a flop: its whole swing) · out of reach? take more club',
             '<b>B</b> more spin checks it faster — wedges, and not from rough or sand',
             '<b>Side spin by hand:</b> swing <b style="color:#ffc24a">up-right</b> (out-to-in) for a cut: it checks and kicks right when it lands · <b style="color:#35e0ff">down-right</b> (in-to-out) for hook spin: it releases and runs left · up to a yard or two with a spinning wedge, next to nothing with a low runner · the read assumes a straight swing',
             '<span class="pro">Wind</span> barely touches a low chip · high and flop shots feel it more',
@@ -14571,10 +14593,10 @@
             { img: 'chip-02', marks: [[33.4, 89.6, 1], [52.5, 48, 2], [40.3, 89.6, 3]], t: 'Aim at the landing spot, not the pin', pts: [`${tutK('W')} ${tutK('A')} ${tutK('S')} ${tutK('D')} move the ring.`, 'The dashed amber line is how far it rolls on a <b>flat</b> green.', 'The read at the bottom: how far to carry it, how far back to swing, and the roll.'] },
             { img: 'chip-03', t: 'Read the slope from above', pts: [`${tutK('V')} looks straight down.`, 'The white marbles roll downhill: faster where it\'s steeper.', 'Click or drag to place the ring.'] },
             { img: 'chip-04', t: 'Let the slope do its part', pts: ['Uphill it stops sooner, downhill it runs on.', 'A side slope carries it toward the low side: land it on the high side.'] },
-            { img: 'chip-05', marks: [[42.6, 55.5, 1], [38.9, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
+            { img: 'chip-05', marks: [[29.6, 63.5, 1], [28, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
             { svg: () => tipsChipSvg('stock'), t: 'Four ways to chip it', pts: [`${tutK('1')} <b>Low runner</b>: lands early, runs like a putt.`, `${tutK('2')} <b>Stock</b> and ${tutK('3')} <b>High soft</b>: higher, and less roll each time.`, `${tutK('4')} <b>Flop</b>: straight up, stops dead. A 50°+ wedge, and the hardest to hit.`] },
-            { img: ['chip-07a', 'chip-07b'], marks: [[55.6, 64.3, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
-            { img: ['chip-08a', 'chip-08b'], marks: [[42.2, 5.2, 1, 1], [54.9, 41.7, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
+            { img: ['chip-07a', 'chip-07b'], marks: [[53.6, 58.4, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
+            { img: ['chip-08a', 'chip-08b'], marks: [[39.9, 3.3, 1, 1], [55.9, 40.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
             { img: 'chip-09', t: 'From rough and sand', pts: ['It comes out with less spin and runs further: land it shorter.', 'In a greenside bunker, under the face, go <b>High</b> or <b>Flop</b>.'] },
           ],
         },

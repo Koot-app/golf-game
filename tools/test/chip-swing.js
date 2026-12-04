@@ -34,6 +34,28 @@
   { const a = chip(PW + 3, 'flop', 1); g.CHIP.swing = 1; const b = chip(PW + 3, 'flop', 1); g.CHIP.swing = K;
     say(Math.abs(a.carry - b.carry) < 0.01, `the flop is not scaled: a Lob Wedge flop's 100% carries ${f1(a.carry)} yds either way`); }
 
+  // 4. THE SCALE FITS THE LANDING (user request, 2026-12-03: "make a scale appropriate for that distance ... a larger
+  // landing indicator zone"): on the practice chipping green, the read for a landing at each distance: the scale picked,
+  // where the band sits on the guide, how much wider it is than on the longest scale, and that it is the same shot
+  out.push('4. THE SCALE FITS THE LANDING (practice green, Stimp 11.5, the read at Perception 5): scale = 100% as a share of the full swing');
+  g.setMode('chip'); st.perception = 5; st.chipCfg.pinYd = 45; g.applyChipGreen(true); await sleep(200);
+  let fits = true, sameShot = true;
+  for (const [ci, type] of [[PW + 2, 'stock'], [PW, 'low'], [PW + 3, 'high'], [PW + 3, 'flop']]) {
+    st.club = ci; g.applyChipType(type, true); st.club = ci;
+    const max = type === 'flop' ? 1 : K, cells = [];
+    for (const yd of [2, 4, 6, 8, 10, 13, 16, 20, 25, 30, 38]) {
+      g.clampChipMarker(0, yd * YD); const cr = g.chipRead; if (!cr || !cr.reach) { cells.push(`${yd}: out of reach`); continue; }
+      const sc = st.chipScale, a = g.computeImpact(sw(cr.bsTrue), g.setup(), C[ci], { ...g.env(), stock: true }, () => 0.5);
+      const b = g.computeImpact(sw(cr.bsTrue * sc / max), { ...g.setup(), chipScale: max }, C[ci], { ...g.env(), stock: true }, () => 0.5);
+      sameShot = sameShot && Math.abs(a.ballSpeed - b.ballSpeed) < 0.01 && Math.abs(a.spin - b.spin) < 1;
+      if (cr.bsHi > g.CHIP.scaleFill + 0.005 && sc < max - 1e-9) fits = false;
+      cells.push(`${yd}: ${sc.toFixed(2)} band ${Math.round(cr.bsLo * 100)}–${Math.round(cr.bsHi * 100)}% (×${(max / sc).toFixed(1)})`);
+    }
+    out.push(`   ${(C[ci].name + ' ' + type).padEnd(22)} ${cells.join(' · ')}`);
+  }
+  say(fits, `the band's far end never past ${Math.round(g.CHIP.scaleFill * 100)}% of the guide unless the scale is already its longest`);
+  say(sameShot, 'the same landing spot is the same shot on every scale (ball speed and spin)');
+  g.setMode('range');
   // 3. on a hole: every spot on rings round the green, the club and the swing the game sets up
   if (window.__tier) g.setCourse(window.__tier);
   const by = {}, far = [], over = [];
@@ -49,15 +71,16 @@
       if (st.mode !== 'chip') continue;
       const cr = g.chipRead; if (!cr) continue;
       // (reaches: the table has a swing whose carry + roll gets to the pin; cr.reach is only about the marker's carry)
-      const rows = cr.rows, top = rows[rows.length - 1].total, need = g.green.distFt * 0.3048, gets = top >= need - 0.5;
+      // (the longest scale the chip has: its own scale only fits the landing the game suggests)
+      const rows = g.chipTable(st.chipType === 'flop' ? 1 : K), top = rows[rows.length - 1].total, need = g.green.distFt * 0.3048, gets = top >= need - 0.5;
       if (cr.bsTrue > 1 && over.length < 10) over.push(`H${hi + 1} ${st.lie} ${rYd} yds: ${C[st.club].name} landing ${f1(st.markDist / YD)} yds at ${Math.round(cr.bsTrue * 100)}%${cr.face ? `, face ${f1(cr.face.ft)} ft${cr.face.stays ? ' (stays in)' : ''}` : ''}`);
       spots++; if (!gets) { short++; if (far.length < 8) far.push(`H${hi + 1} ${st.lie} ${rYd} yds: ${C[st.club].name} tops out ${f1(top / YD)} yds`); }
-      const k = st.lie; by[k] = by[k] || { n: 0, short: 0, bs: [], clubs: {} };
-      by[k].n++; if (!gets) by[k].short++; by[k].bs.push(cr.bsTrue); by[k].clubs[C[st.club].name] = (by[k].clubs[C[st.club].name] || 0) + 1;
+      const k = st.lie; by[k] = by[k] || { n: 0, short: 0, bs: [], clubs: {}, sc: {} };
+      by[k].n++; if (!gets) by[k].short++; by[k].bs.push(cr.bsTrue); by[k].sc[st.chipScale.toFixed(2)] = (by[k].sc[st.chipScale.toFixed(2)] || 0) + 1; by[k].clubs[C[st.club].name] = (by[k].clubs[C[st.club].name] || 0) + 1;
     }
   }
   out.push(`3. ON THE COURSE (${window.__tier || 'the default course'}): ${spots} spots within 45 yds of a pin, the club and landing the game sets up`);
-  for (const [k, v] of Object.entries(by)) { v.bs.sort((a, b) => a - b); out.push(`   ${k.padEnd(8)} ${String(v.n).padStart(4)} spots · swing asked for: median ${Math.round(v.bs[v.bs.length >> 1] * 100)}%, longest ${Math.round(v.bs[v.bs.length - 1] * 100)}% · can't get to the pin: ${v.short} · ${Object.entries(v.clubs).map(([n, c]) => `${n} ${c}`).join(', ')}`); }
+  for (const [k, v] of Object.entries(by)) { v.bs.sort((a, b) => a - b); out.push(`   ${k.padEnd(8)} ${String(v.n).padStart(4)} spots · swing asked for: median ${Math.round(v.bs[v.bs.length >> 1] * 100)}%, longest ${Math.round(v.bs[v.bs.length - 1] * 100)}% · can't get to the pin: ${v.short} · scales ${Object.entries(v.sc).sort().map(([n, c]) => `${n} ×${c}`).join(' ')} · ${Object.entries(v.clubs).map(([n, c]) => `${n} ${c}`).join(', ')}`); }
   out.push(`   asked for more than a full chipping backswing: ${over.length ? over.join(' | ') : 'nowhere'}`);
   say(short === 0, `the suggested club can get the ball to the pin from every spot${short ? ` (not from ${short}: ${far.join(' | ')})` : ''}`);
   return out.join('\n');
