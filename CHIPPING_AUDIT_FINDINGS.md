@@ -14,6 +14,8 @@ and `PUTTING_AUDIT_FINDINGS.md`.
   finishes further, and the rolls sit in the middle of where they used to jump between.
 - The rest measured sound: launch angles, spin, the carry-to-roll ladder from 7 iron to lob wedge, the lies, the wind
   (C4, nothing to fix).
+- Afterwards, by request: the chipping swing has its own scale. A full backswing in chip mode is 60% of the club's
+  full swing, about half its full carry, instead of all of it (C5).
 
 **How it was tested.** `tools/test/chip-audit.js` calls `computeImpact`, `createChip` and `stepChip` directly: a stock
 strike (no scatter) from flat ground to a flat Stimp 11.5 green, no wind, Power 5 unless it says otherwise
@@ -25,6 +27,10 @@ node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - "@tools/test/chip-aud
 
 Sections: A by backswing, B by carry (the same landing spot played each way), C out of sand, D the flop off every lie,
 E the runners, F a 1% backswing sweep (does more swing always finish further), G wind, H spin control.
+
+**Backswing percentages in C1 to C4** are as they were measured, when a chip's 100% was the club's full swing. Since
+C5 a stock, low or High Soft chip's percentage is that number divided by 0.6 (a "25% swing" is now 42%); the shot
+itself, and every yardage here, is the same. The flop's percentages are unchanged.
 
 ---
 
@@ -186,6 +192,45 @@ the 2026-12-01 report "even a flop couldn't get out"): the flop stays in from 0 
 other, measured after C1 and C2 and again after C3. The higher launch helps here: out of sand a lob wedge's flop now
 leaves at 68°, and no bunker face is steeper than 40° (`BUNKER.flopFaceDeg`).
 
-The full `bunker-audit.js` runs over Hawthorne and Blackwater (a lob wedge flop from every square metre of every
-bunker) had not finished when this was written, so the whole-course figure is not recorded here; their "LW flop"
-column has to read 100% everywhere.
+The full `bunker-audit.js` runs over Hawthorne and Blackwater, after C3 (a lob wedge flop from every square metre of
+every bunker, the landing the game suggests, a stock strike): the "LW flop" column reads 100% in all 23 greenside
+bunkers on Hawthorne (2,170 spots) and all 24 on Blackwater (1,638 spots), and there is no spot on either course that
+no shot type gets out of.
+
+---
+
+## C5. The chipping swing's own scale — 2026-12-03, by request
+
+**The request.** "If you're set up for chipping you shouldn't have the full yardage available to you for that club."
+
+**Was.** A chip was the full swing played close to the green: a full backswing in chip mode was the club's whole
+shot (a sand wedge's swing guide read 100% = 107 yds of carry, 116 with the arcade bag), so every chip was played in
+the first quarter of the scale. A 10 yd sand wedge chip was a 25% backswing, and a yard of carry was about 1% of it.
+
+**Now** (`CHIP.swing` 0.6, in `computeImpact`). In chip mode a full backswing is 60% of the club's full swing, which
+is about half its full carry. A backswing of p% is exactly the shot that 0.6 × p% was: the launch, spin, carry and roll
+of every chip at a given landing spot are unchanged, only the length of swing that gets it there.
+
+| Stock chip, Power 5 | full swing | chipping 100% | chipping 50% | a 10 yd carry was | is now |
+|---|---|---|---|---|---|
+| Pitching Wedge | 86 mph | 52 mph, carry 62.8 + roll 9.8 yds | 16.9 + 16.4 | 23% | 38% |
+| Gap (Approach) Wedge | 83 mph | 50 mph, 55.5 + 6.3 | 15.5 + 12.3 | 24% | 40% |
+| Sand Wedge | 81 mph | 48 mph, 49.2 + 4.0 | 14.1 + 8.5 | 25% | 42% |
+| Lob Wedge | 77 mph | 46 mph, 44.0 + 2.6 | 12.8 + 5.8 | 26% | 44% |
+
+- **The flop is not scaled.** It is a long swing by nature and already loses its speed to the open face
+  (`flopSpeed`): a lob wedge's flop still carries 28 yds at 100% and needs 51% for 10 yds, so C1, C2 and the bunker
+  rule are untouched.
+- **Reach.** Chipping takes over inside 45 yds of the pin, and 60% keeps all of that in reach with a sensible club. The
+  club the game sets up now steps to more club (as far as the 9 iron) when its own would need more than 90% of a
+  backswing to get to the pin: from heavy rough at the long end of the range it hands you the gap wedge instead of
+  the sand wedge. `tools/test/chip-swing.js` walks 745 spots round Rolling Pines' first six greens: the suggested club gets to
+  the pin from every one, asking for a median 43% from the fairway, 72% from heavy rough, 70% from sand.
+- **Bunkers.** `bunker-audit.js` on Hawthorne's 4th, 8th and 12th (790 spots in eight greenside bunkers, the deepest in
+  the game among them) with the scale on: the flop gets out from 100% of every bunker, no spot is left that no shot
+  type gets out of, and the other columns are within a spot or two of the run before it (a sand wedge stock chip gets
+  out from 90%, a career with only Low and Stock can't from 5%).
+- **Past 100%** is still an overswing, with its risk, as on a full swing: it adds 3% of speed at 110%.
+- **Shown in the game**: the swing guide's marks (25 / 50 / 75 / 100% and what each carries), the landing read's
+  backswing and the tips. The how-to-play chipping slides that show the guide or the read were re-shot
+  (`tutorial/chip-01`, `02`, `05`, `08a`, `09`).

@@ -41,7 +41,7 @@
   const WEDGES = ['Pitching Wedge', 'Gap Wedge', 'Sand Wedge', 'Lob Wedge'].map(ci), TYPES = ['low', 'stock', 'high', 'flop'];
   const P = g.CHIP;
   out.push(`CHIPPING AUDIT · flat ground to a flat Stimp 11.5 green, stock strike, Power ${POWER}, no wind`);
-  out.push(`   CHIP: flopSpeed ${P.flopSpeed} · flopLoft ${P.flopLoft} · flopSpin ${P.flopSpin} · flopMinLoft ${P.flopMinLoft}${P.flopVla !== undefined ? ` · flopVla ${P.flopVla}` : ''}`);
+  out.push(`   CHIP: flopSpeed ${P.flopSpeed} · flopLoft ${P.flopLoft} · flopSpin ${P.flopSpin} · flopMinLoft ${P.flopMinLoft}${P.flopVla !== undefined ? ` · flopVla ${P.flopVla}` : ''}${P.swing !== undefined ? ` · swing ${P.swing} (a chip's 100% is that share of the club's full swing; the flop's is all of it)` : ''}`);
 
   out.push('', 'A. BY BACKSWING: what each type does at 25 / 50 / 75 / 100 / 110% (the top of the range is how far it CAN go)');
   for (const c of WEDGES) for (const ty of TYPES) {
@@ -76,10 +76,12 @@
     out.push(`   ${''.padEnd(8)} 10y ${bs === null ? '—' : `${n(bs * 100, 0, 3)}%  ${row(chip(ci('Lob Wedge'), 'flop', bs, lie))}`}`);
   }
 
-  out.push('', 'E. THE RUNNERS (a 25% swing): carry to roll with less loft');
+  // (CHIP.swing, 2026-12-03: a chip's backswing is a share of the club's full swing; the same shot as before it)
+  const QUARTER = 0.25 / (P.swing || 1);
+  out.push('', `E. THE RUNNERS (a quarter of the club's full swing: ${Math.round(QUARTER * 100)}% on the chipping scale): carry to roll with less loft`);
   for (const [nm, ty] of [['7 Iron', 'low'], ['9 Iron', 'low'], ['Pitching Wedge', 'low'], ['Pitching Wedge', 'stock'], ['Gap Wedge', 'stock'], ['Sand Wedge', 'stock'], ['Lob Wedge', 'stock']]) {
     const c = ci(nm); if (c < 0) continue;
-    out.push(`   ${(nm + ' ' + ty).padEnd(22)} ${row(chip(c, ty, 0.25))}`);
+    out.push(`   ${(nm + ' ' + ty).padEnd(22)} ${row(chip(c, ty, QUARTER))}`);
   }
   out.push('', 'F. MORE SWING, MORE DISTANCE? the finish (carry + roll) over a 1% backswing sweep, 6% to 110%: any stretch where a longer swing finishes shorter');
   for (const [nm, ty] of [['7 Iron', 'low'], ['9 Iron', 'low'], ['Pitching Wedge', 'low'], ['Pitching Wedge', 'stock'], ['Gap Wedge', 'stock'], ['Sand Wedge', 'stock'], ['Sand Wedge', 'high'], ['Lob Wedge', 'stock'], ['Lob Wedge', 'high'], ['Sand Wedge', 'flop'], ['Lob Wedge', 'flop']]) {

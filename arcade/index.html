@@ -5731,6 +5731,7 @@
 
       const CHIP = {
         maxYd: 45,
+        swing: 0.6,
         flopMinLoft: 50, flopLoft: 20, flopSpeed: 0.58, flopVlaMax: 70, flopCx: 0.55,
         flopSpin: 0.5,
         flopHardpanMm: 1.5, flopBladeChance: 0.30,
@@ -5889,6 +5890,7 @@
         const faceDir = setup.face - (align ? align.face : 0), stanceDir = setup.stance - (align ? align.stance : 0);
         const flop = !!setup.flop && club.loft >= CHIP.flopMinLoft;
         if (flop) flags.push('FLOP');
+        const chipK = align && !flop ? CHIP.swing : 1, bsPower = powerFromBackswing(sw.bs) * chipK;
 
         let thM = sw.thetaMouse;
         if (comp === 'tilted') thM *= 1 + Math.min(0.6, tilt * 0.8);
@@ -5914,14 +5916,14 @@
         const setupSpin = clamp(1 + faceLoft * (0.2 / 3.0) + (levelLoft > 0 ? levelLoft / spinLoft * raiseSpin : levelLoft * (0.2 / 3.0)), club.floor, 1.5);
         const spinCtl = spinCtlOn(club) ? clamp(Math.round(setup.spinCtl || 0), -1, 1) : 0;
         const spinAuth = clamp((club.loft - TUNE.spinAuthLoLoft) / (TUNE.spinAuthHiLoft - TUNE.spinAuthLoLoft), TUNE.spinAuthMin, 1);
-        const swingFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
+        const swingFrac = bsPower * powerFromTempo(sw.ds);
         const spinFullK = align ? 0 : clamp((swingFrac - TUNE.spinFullFrom) / (TUNE.spinFullAt - TUNE.spinFullFrom), 0, 1);
         const moreHigh = levels > 0 ? lerp(1, TUNE.spinMoreHigh, clamp(levels / 2, 0, 1)) : 1;
         const moreAmt = lerp(TUNE.spinMore, TUNE.spinMoreFull, spinFullK) * moreHigh, lessAmt = lerp(TUNE.spinLess, TUNE.spinLessFull, spinFullK);
         const spinGain = spinCtl > 0 ? 1 + moreAmt * spinAuth * (lie.spinCap ?? 1) : spinCtl < 0 ? 1 - lessAmt * spinAuth : 1;
         if (spinCtl) flags.push(spinCtl > 0 ? 'MORE SPIN' : 'LESS SPIN');
         const spinCapAsk = (a, own) => (a > 1 ? Math.max(1, Math.min(a, TUNE.spinAskMax, TUNE.spinMaxRpm / Math.max(1, own))) : a);
-        const spinRef = club.spin * setupBase * lie.spin * powerFromBackswing(sw.bs) * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1);
+        const spinRef = club.spin * setupBase * lie.spin * bsPower * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1);
         const hAsk = setupSpin / setupBase;
         const moreKept = spinGain > 1 ? clamp((spinCapAsk(hAsk * spinGain, spinRef) - spinCapAsk(hAsk, spinRef)) / (hAsk * (spinGain - 1)), 0, 1) : 1;
         const clubLieSpin = club.spin * lie.spin;
@@ -5931,7 +5933,7 @@
 
         const overB = clamp((Math.min(sw.bsRaw ?? sw.bs, TUNE.overBMax) - 1) / 0.10, 0, (TUNE.overBMax - 1) / 0.10), overT = clamp((sw.ds - 1) / 0.15, 0, 1);
         const overswing = sw.bs > 1.005 || sw.ds > 1.05;
-        const partial = sw.bs < 0.8;
+        const partial = sw.bs * chipK < 0.8;
         const decelThr = TUNE.decelRatio - (partial ? 0.15 * dexF : 0);
         const decelSev = sw.vPeak > 0 ? clamp((decelThr - sw.vImpact / sw.vPeak) / TUNE.decelSpan, 0, 1) : 0;
         const decelCost = decelSev * (partial ? 1 - 0.5 * dexF : 1);
@@ -6020,7 +6022,7 @@
         const spinLaunch = (spinCtl > 0 ? TUNE.spinMoreLaunch : spinCtl < 0 ? TUNE.spinLessLaunch : 0) * spinAuth;
         const vla = flubVla !== null ? flubVla : clamp((0.85 * dynLoft + 0.15 * club.aoa + TUNE.shapeLaunchDeg * shapeAir + spinLaunch) * vlaMult, 1.5, flop ? CHIP.flopVlaMax : 55);
 
-        const speedFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
+        const speedFrac = bsPower * powerFromTempo(sw.ds);
         const strikeLoss = Math.max(0, mm - club.sweet) * 0.018;
         const smashC = Math.max(1.10, 1.49 - 0.00012 * club.loft * club.loft);
         const smash = smashC - Math.min(strikeLoss, Math.max(smashC - 1.10, 0.18 * smashC));
@@ -9116,11 +9118,23 @@
         applyChipGreen();
       }
       function chipDistYd() { return hp.on ? pinDist() / YD : state.chipCfg.pinYd; }
+      function chipReachM(ci) {
+        const t = CHIP_TYPES[state.chipType], club = CLUBS[ci];
+        const su = { face: t.face, ballPos: t.ballPos, stance: t.stance, traj: t.heightFor ? t.heightFor(club) : t.height, spinCtl: 0, align: { face: t.face, stance: t.stance, ballPos: t.ballPos }, flop: !!t.flop };
+        const r = computeImpact(stockSwing(0.9), su, club, { ...env(), teed: false, stock: true }, () => 0.5);
+        const f = runChip(flatChipView((green && green.stimp) || 11, 'green'), { ballSpeed: r.ballSpeed, vla: r.vla, dir: 0, spin: r.spin, axis: 0, release: 0 });
+        return Math.hypot(f.p.x, f.p.z);
+      }
       function suggestChipClub() {
-        if (state.lie === 'bunker' || state.lie === 'fbunker' || state.lie === 'heavy') return usableClub(CI_SW, CI_LW, CI_GW);
-        if (state.chipType === 'flop') return usableClub(CI_LW, CI_SW);
-        if (state.chipType === 'low') return usableClub(CI_PW, CI_PW - 1, CI_GW);
-        return chipDistYd() >= 30 ? usableClub(CI_GW, CI_SW, CI_PW) : usableClub(CI_SW, CI_GW, CI_LW);
+        if (state.chipType === 'flop' && state.lie !== 'bunker' && state.lie !== 'fbunker' && state.lie !== 'heavy') return usableClub(CI_LW, CI_SW);
+        let c = state.lie === 'bunker' || state.lie === 'fbunker' || state.lie === 'heavy' ? usableClub(CI_SW, CI_LW, CI_GW)
+          : state.chipType === 'low' ? usableClub(CI_PW, CI_PW - 1, CI_GW)
+            : chipDistYd() >= 30 ? usableClub(CI_GW, CI_SW, CI_PW) : usableClub(CI_SW, CI_GW, CI_LW);
+        if (state.chipType !== 'flop') {
+          const need = chipDistYd() * YD;
+          for (let i = c - 1; i >= CI_PW - 1 && chipReachM(c) < need; i--) if (canUseClub(i)) c = i;
+        }
+        return c;
       }
       function applyChipType(k, quiet = false) {
         const t = CHIP_TYPES[k];
@@ -10018,6 +10032,7 @@
             `${mark('high', '3 · High Soft')} flies higher, lands softer, checks up — when there's less green to work with</span>`,
             `${mark('flop', '4 · Flop')} pops straight up and stops dead — needs a 50°+ wedge, the hardest strike, risky off bare ground</span>`,
             '<b>Club ([ ]):</b> less loft runs more · more loft carries more and stops — the landing read updates',
+            '<b>The chipping swing is a short one:</b> a full backswing here is about half the club\'s full distance (a flop\'s is its whole swing) · out of reach? take more club',
             '<b>B</b> more spin checks it faster — wedges, and not from rough or sand',
             '<b>Side spin by hand:</b> swing <b style="color:#ffc24a">up-right</b> (out-to-in) for a cut: it checks and kicks right when it lands · <b style="color:#35e0ff">down-right</b> (in-to-out) for hook spin: it releases and runs left · up to a yard or two with a spinning wedge, next to nothing with a low runner · the read assumes a straight swing',
             '<span class="pro">Wind</span> barely touches a low chip · high and flop shots feel it more',
@@ -10168,7 +10183,7 @@
             { img: 'chip-02', marks: [[33.4, 89.6, 1], [52.5, 48, 2], [40.3, 89.6, 3]], t: 'Aim at the landing spot, not the pin', pts: [`${tutK('W')} ${tutK('A')} ${tutK('S')} ${tutK('D')} move the ring.`, 'The dashed amber line is how far it rolls on a <b>flat</b> green.', 'The read at the bottom: how far to carry it, how far back to swing, and the roll.'] },
             { img: 'chip-03', t: 'Read the slope from above', pts: [`${tutK('V')} looks straight down.`, 'The white marbles roll downhill: faster where it\'s steeper.', 'Click or drag to place the ring.'] },
             { img: 'chip-04', t: 'Let the slope do its part', pts: ['Uphill it stops sooner, downhill it runs on.', 'A side slope carries it toward the low side: land it on the high side.'] },
-            { img: 'chip-05', marks: [[54.3, 55.5, 1], [48.3, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
+            { img: 'chip-05', marks: [[42.6, 55.5, 1], [38.9, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
             { svg: () => tipsChipSvg('stock'), t: 'Four ways to chip it', pts: [`${tutK('1')} <b>Low runner</b>: lands early, runs like a putt.`, `${tutK('2')} <b>Stock</b> and ${tutK('3')} <b>High soft</b>: higher, and less roll each time.`, `${tutK('4')} <b>Flop</b>: straight up, stops dead. A 50°+ wedge, and the hardest to hit.`] },
             { img: ['chip-07a', 'chip-07b'], marks: [[55.6, 64.3, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
             { img: ['chip-08a', 'chip-08b'], marks: [[42.2, 5.2, 1, 1], [54.9, 41.7, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },

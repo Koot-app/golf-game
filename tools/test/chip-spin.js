@@ -10,8 +10,11 @@
   const f = (v, n = 1) => (v >= 0 ? '+' : '') + v.toFixed(n);
   const view = { decel: g.rollDecel(11.5), stimp: 11.5, hole: { x: 0, z: -1e5 }, h: () => 0, grad: () => ({ x: 0, z: 0 }), surfAt: () => 'green', drag: () => 1 };
   const su = (k, ci) => { const t = T[k]; return { face: t.face, ballPos: t.ballPos, stance: t.stance, traj: t.heightFor ? t.heightFor(C[ci]) : t.height, spinCtl: 0, align: { face: t.face, stance: t.stance, ballPos: t.ballPos }, flop: !!t.flop }; };
+  // (CHIP.swing, 2026-12-03: a chip's backswing is a share of the club's full swing; bs here is the share of the FULL
+  //  swing, as these were measured, so a chip's is divided by it; a flop's backswing is its whole swing)
+  const K = g.CHIP.swing || 1;
   const chip = (ci, type, bs, th, lie = 'fairway') => {
-    const r = g.computeImpact({ bs, ds: 1, thetaMouse: th, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, su(type, ci), C[ci], { lie, slope: 'flat', power: 5, dex: 5, composure: 5, badStreak: 0, teed: false, stock: true }, () => 0.5);
+    const r = g.computeImpact({ bs: type === 'flop' ? bs : bs / K, ds: 1, thetaMouse: th, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, su(type, ci), C[ci], { lie, slope: 'flat', power: 5, dex: 5, composure: 5, badStreak: 0, teed: false, stock: true }, () => 0.5);
     const fl = g.runChip(view, { ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release });
     return { r, total: -fl.p.z / YD, side: fl.p.x / YD, kick: (fl.p.x - (fl.land ? fl.land.x : 0)) / YD };
   };

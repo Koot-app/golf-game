@@ -93,13 +93,15 @@ window.__tutStages = (() => {
     return [Math.round(r.right + 12 - w), Math.round(r.top - 12), w, h];
   }
 
+  // (CHIP.swing, 2026-12-03: a chip's backswing is a share of the club's full swing; this is the 40% of it they were shot at)
+  const CHIP_BACK = 0.4 / (g.CHIP.swing || 1);
   // three chips from one spot, cut (-10), straight, hook (+10), then the green from above; where each landed and stopped
   async function threeChips(zoom) {
     await open('chip'); chipGreen({ seed: 23, pinYd: 30, angleDeg: 30, tiltPct: 0.2 }); S.view = 'address'; await settle(2400);
     const out = [], ends = [], landsW = [];
     for (const angle of [-10, 0, 10]) {
       S.view = 'address'; await settle(1800);
-      const r = await hit({ back: 0.4, angle }); out.push(`${angle}: side ${yd(r.side)} kick ${yd(r.kick)} total ${yd(r.total)}`);
+      const r = await hit({ back: CHIP_BACK, angle }); out.push(`${angle}: side ${yd(r.side)} kick ${yd(r.kick)} total ${yd(r.total)}`);
       ends.push(r.endW); landsW.push(r.landW); g.resetShot(); await sleep(300);
     }
     S.view = 'overhead'; S.puttZoom = zoom; await settle(2200);
@@ -236,7 +238,7 @@ window.__tutStages = (() => {
     'chip-08a': async () => {
       await open('chip'); chipGreen({ seed: 23, pinYd: 30, angleDeg: 30, tiltPct: 0.2 }); S.view = 'address'; await settle(2400);
       const b = ballScreen();
-      g.debugSwing({ back: 0.4, angle: 10 }); await sleep(380);
+      g.debugSwing({ back: CHIP_BACK, angle: 10 }); await sleep(380);
       return { note: 'the replay: in-to-out 10 deg', wait: 20, clip: aroundClip(b.x - 70, b.y - 25, 700) };
     },
     'chip-08b': async () => {
