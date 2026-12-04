@@ -53,6 +53,9 @@
   say(/Dexterity 12\*/.test(stats) && /Power 10(,|$)/.test(stats), `the clubhouse: ${stats} (* past 10)`);
   g.openCaddies(); await sleep(300);
   const perks = ($('cdList').textContent.match(/\+2 Dexterity[^+]*/) || [''])[0].trim();
-  say(/to 12: past 10 counts half/.test(perks), `the caddie shack: "${perks}"`);
+  // (user request 2026-12-04: the shack no longer spells out "past 10 counts half"; the loop fees are dearer, the top two $1,000)
+  const prices = [...document.querySelectorAll('#cdList .cd-price')].map((p) => p.textContent.replace(/\s+/g, ' ').trim());
+  say(!/counts half/.test($('cdList').textContent) && /^\+2 Dexterity/.test(perks), `the caddie shack, no note past 10: "${perks}"`);
+  say(prices.length === 6 && /\$1,000 a match/.test(prices[4]) && /\$1,000 a match/.test(prices[5]), `the shack's prices: ${prices.join(' · ')}`);
   return out.join('\n');
 })()

@@ -7778,12 +7778,6 @@
       color: #f6dc95;
     }
 
-    .cd-perks s {
-      text-decoration: none;
-      color: #ffd98a;
-      font-weight: 400;
-    }
-
     .cd-buy {
       display: grid;
       gap: 6px;
@@ -18494,21 +18488,24 @@
       //  round (calm 1 = one level, 2 = all of it), which still matters once your stats are maxed. Hire = a one-time fee;
       //  loop = paid each rival match with the green fee (can't pay it: the caddie sits that match out). One at a time;
       //  hiring another replaces yours, no refunds. career.caddie = the id.
+      //  (user request, 2026-12-04: "an end game mechanic, so it needs to be expensive. Especially the last two ... the
+      //  match cost to be around $1,000") loop fees raised: 15 / 40 / 90 / 150 / 400 / 400 → 25 / 60 / 150 / 400 / 1,000 /
+      //  1,000. A country club rival match's stakes are $1,500–5,000 and its green fee $300; the Tour's $4,000–12,000.
       // =====================================================================================================
       const CADDIES = [
-        { id: 'scooter', short: 'Scooter', name: 'Scooter Briggs', tier: 1, rep: 0, hire: 750, loop: 15, comp: 0, per: 1, calm: 0,
+        { id: 'scooter', short: 'Scooter', name: 'Scooter Briggs', tier: 1, rep: 0, hire: 750, loop: 25, comp: 0, per: 1, calm: 0,
           bio: 'The muni\'s summer kid. Knows where every sprinkler head is, and how far to the front edge.', say: 'Shake it off, boss.' },
-        { id: 'lefty', short: 'Lefty', name: '“Lefty” Doyle', tier: 1, rep: 40, hire: 3000, loop: 40, comp: 1, per: 1, calm: 0,
+        { id: 'lefty', short: 'Lefty', name: '“Lefty” Doyle', tier: 1, rep: 40, hire: 3000, loop: 60, comp: 1, per: 1, calm: 0,
           bio: 'Forty years of loops. Says almost nothing, then points at the right club.', say: 'Next one.' },
-        { id: 'marisol', short: 'Marisol', name: 'Marisol Vega', tier: 2, rep: 80, hire: 8000, loop: 90, comp: 1, per: 2, calm: 1,
+        { id: 'marisol', short: 'Marisol', name: 'Marisol Vega', tier: 2, rep: 80, hire: 8000, loop: 150, comp: 1, per: 2, calm: 1,
           bio: 'Reads the Cedar Hollow greens like a book, and walks off a bad hole with you.', say: 'That hole\'s gone. This one\'s ours.' },
-        { id: 'walt', short: 'Big Walt', name: '“Big Walt” Okafor', tier: 3, rep: 120, hire: 15000, loop: 150, comp: 3, per: 1, calm: 2,
+        { id: 'walt', short: 'Big Walt', name: '“Big Walt” Okafor', tier: 3, rep: 120, hire: 15000, loop: 400, comp: 3, per: 1, calm: 2,
           bio: 'Nothing rattles him, so nothing rattles you. Every hole starts fresh.', say: 'Breathe. New hole, new day.' },
         // the top of the shack (user request): two caddies at the same price, the same help with your head, and one extra:
         // Finch steadies your hands (+2 Dexterity), Dutch gets you swinging out of your shoes (+2 Power). Pick one.
-        { id: 'finch', short: 'Finch', name: 'Eleanor Finch', tier: 3, rep: 200, hire: 40000, loop: 400, comp: 3, per: 3, dex: 2, calm: 2,
+        { id: 'finch', short: 'Finch', name: 'Eleanor Finch', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, dex: 2, calm: 2,
           bio: 'Twenty years on tour bags. Her yardages are gospel and her voice is a sedative. Your hands stop shaking.', say: 'Forget it. Commit to this one.' },
-        { id: 'dutch', short: 'Dutch', name: '“Dutch” Van Rijn', tier: 3, rep: 200, hire: 40000, loop: 400, comp: 3, per: 3, pow: 2, calm: 2,
+        { id: 'dutch', short: 'Dutch', name: '“Dutch” Van Rijn', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, pow: 2, calm: 2,
           bio: 'A two-time long-drive champion who caddies now. He\'ll have you swinging out of your shoes.', say: 'Let it rip. I\'ll find it.' },
       ];
       // a caddie's help, stat by stat (the career's stat keys)
@@ -18540,14 +18537,11 @@
       }
       function renderCaddies() {
         setText('cdCash', money(career.cash));
-        const cur = career.caddie, st = career.stats;
+        const cur = career.caddie;
         $('cdList').innerHTML = CADDIES.map((c) => {
           const open = (career.tierMax || 1) >= c.tier && (career.rep || 0) >= c.rep, mine = cur === c.id;
-          const b = caddieBonus(c), perk = (k, label) => {
-            if (!b[k]) return '';
-            const past = Math.max(0, st[k] + b[k] - COACH.maxStat);           // (past 10 it still helps, at half a point a point)
-            return `<em class="${k === 'power' || k === 'dex' ? 'big' : ''}">+${b[k]} ${label}${past ? ` <s>(to ${st[k] + b[k]}: past 10 counts half)</s>` : ''}</em>`;
-          };
+          // (past 10 it still helps, at half a point a point: statEff. User request 2026-12-04: not spelled out here)
+          const b = caddieBonus(c), perk = (k, label) => (b[k] ? `<em class="${k === 'power' || k === 'dex' ? 'big' : ''}">+${b[k]} ${label}</em>` : '');
           const perks = [perk('power', 'Power'), perk('dex', 'Dexterity'), perk('composure', 'Composure'), perk('perception', 'Perception'),
             c.calm === 1 ? '<em>walks off one level of tilt each hole</em>' : c.calm === 2 ? '<em>every hole starts with no tilt</em>' : ''].filter(Boolean).join('');
           const reqs = [(career.tierMax || 1) < c.tier ? `${CAREER.tiers[c.tier]} circuit` : '', (career.rep || 0) < c.rep ? `reputation ${c.rep}` : ''].filter(Boolean).join(' · ');
