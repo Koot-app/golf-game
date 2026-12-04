@@ -8527,7 +8527,7 @@
             title="Stat points assigned to Composure (1–10). Consecutive bad shots stack a Tilt difficulty penalty behind the scenes; higher Composure offsets that penalty."><span>Composure</span><input
               type="range" id="inComp" min="1" max="10" step="1" value="5"><b id="outComp"></b></label>
           <label class="row dev-only"
-            title="How accurately you read club distances from rough/sand lies, pace/slope on the green, and the wind's strength."><span>Perception</span><input
+            title="How accurately you read club distances from rough/sand lies (and how tight your shots from them are), pace/slope on the green, and the wind's strength."><span>Perception</span><input
               type="range" id="inPer" min="1" max="10" step="1" value="5"><b id="outPer"></b></label>
 
           <details class="pn-more"><summary>⚙ Settings · swing calibration</summary>
@@ -9122,6 +9122,9 @@
         // --- CLUB FIT: every lie needs a minimum loft to get the ball out cleanly (LIES.need). A club with less loft than
         //     that is a misfit, 0..1, reaching 1 when it is LIES.span degrees short. A misfit cannot be swung out of:
         lieVarMin: 0.5,                 // Dexterity can narrow a bad lie's random spread to half, no further
+        // (user request 2026-12-04: Perception tightens the shots from a bad lie too, not only the read of them) the lie's
+        // random spread and twist × lerp(perLie[0], perLie[1]) over Perception 1 → 10 (5 ≈ 1, past 10 on down to perLieMin)
+        perLie: [1.2, 0.7], perLieMin: 0.55,
         cxClub: 2.5,                    // dispersion factor at a total misfit (compounds; Dexterity does NOT excuse it)
         // raw difficulty penalty by bad shots in a row (user request, 2026-11-19: the first one forgiving, then compounding).
         // Was 0.45 × n × (1 + 0.15(n − 1)): 0.45, 1.04, 1.76, 2.61. Past the ladder each extra bad shot adds tiltLadderMore.
@@ -9663,9 +9666,11 @@
 
         // 6. Lie
         // Every shot from a bad lie is different: how much grass gets between club and ball varies, so speed, spin and
-        // launch each get a random draw around the lie's average. Dexterity narrows the spread (never below half);
-        // only the Power stat reduces the average speed loss.
-        const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * (1 - 0.6 * bounceK);
+        // launch each get a random draw around the lie's average. Dexterity narrows the spread (never below half), and
+        // Perception narrows it further (TUNE.perLie); only the Power stat reduces the average speed loss.
+        // Perception reads the lie and plays it: it narrows the spread and the twist too (TUNE.perLie)
+        const perLie = Math.max(TUNE.perLieMin, lerp(TUNE.perLie[0], TUNE.perLie[1], statF(env.perception ?? state.perception)));
+        const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * perLie * (1 - 0.6 * bounceK);
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;
         if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (statEff(env.power) - 1));   // power stat muscles it out (past 10: statEff)
@@ -9684,7 +9689,7 @@
         }
         if (env.lie === 'bunker') lieSpin = lie.spin * clamp(1 - 0.04 * mm, 0.5, 1);   // clean contact = more spin
         lieSpin *= dirtyLie ? groove * groove : 1 - (1 - groove) * 0.4;     // worn grooves: a little less spin off a clean lie, much less with grass or sand in the way
-        const twist = lie.twist ? lie.twist * dexRisk * (rnd() * 2 - 1) : 0;      // grass grabbing the hosel; a dexterous player fights it
+        const twist = lie.twist ? lie.twist * dexRisk * perLie * (rnd() * 2 - 1) : 0;      // grass grabbing the hosel; a dexterous player fights it (one who reads it, too)
         // 6b. Club fit: too little loft for the lie comes out weak and low, and may not come out at all.
         liePower *= fit.power; vlaMult *= 1 - TUNE.fitLaunch * fit.s;
         let flubSpeed = 1, flubSpin = 1, flubVla = null;
@@ -10583,7 +10588,7 @@
       const isPeeking = () => state.view === 'address' && !swing.active && (state.peekKey || state.peekMouse);
       // A club is teed up only if it is a tee club on a fairway lie — and, on the hole, only on the tee box.
       const isTeed = (club) => !!club.tee && state.lie === 'fairway' && !isChip() && (!hp.on || hp.onTee);
-      const env = () => ({ lie: state.lie, slope: state.slope, slopeLaunch: state.slopeLaunch, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
+      const env = () => ({ lie: state.lie, slope: state.slope, slopeLaunch: state.slopeLaunch, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
       const heightName = (h) => h === 0 ? 'Mid' : `${h < 0 ? 'Low' : 'High'} ${Math.abs(h)}`;
       const SPIN_CTL = { '-1': 'Less spin', 0: 'Normal spin', 1: 'More spin' };
       // In chip mode the preset's face and stance are aligned to the target (see CHIPPING in PHYSICS), and the flop opens the blade.
@@ -15403,7 +15408,7 @@
       };
       /*</tour>*/
       const CAREER_STATS = [['power', 'Power', 'longer shots'], ['dex', 'Dexterity', 'steadier when the shot is hard'],
-        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind']];
+        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind · tighter from bad lies']];
       /*<tour>*/
       let career = null, careerOn = false, clubOpen = false, careerOwnStats = null;
       /*</tour>*/
@@ -21402,7 +21407,7 @@
       // driver), so their mean is good to a yard or so; a 100-swing driver mean wandered ±2 yds. The bag's rows keep n.
       function landSpread(ci, fine = false, suIn = null) {         // (suIn: another setup, e.g. the stock shot's for S9.2)
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
-        const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed };
+        const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
         const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');     // (the model: a demo shares its slot)
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
@@ -21621,13 +21626,13 @@
       // fairway, so the fairway's own number (a perfect strike) stays the reference.
       const lieFactorCache = new Map();
       function lieFactor(ci) {
-        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer].join('|');
+        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception].join('|');
         if (lieFactorCache.has(key)) return lieFactorCache.get(key);
         const su = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const batch = (lie, stock) => {
           const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock].join('|')}` : null;
           if (fkey && lieFactorCache.has(fkey)) return lieFactorCache.get(fkey);       // the fairway half is the same for every lie
-          const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed: false, stock };
+          const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: false, stock };
           let c = 0; const n = stock ? 1 : 100;          // (carry only: each flight stops where it lands)
           for (let i = 0; i < n; i++) {
             const sw = stock ? { bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 } : spreadSwing(rnd);

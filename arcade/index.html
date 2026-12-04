@@ -5359,7 +5359,7 @@
             title="Stat points assigned to Composure (1–10). Consecutive bad shots stack a Tilt difficulty penalty behind the scenes; higher Composure offsets that penalty."><span>Composure</span><input
               type="range" id="inComp" min="1" max="10" step="1" value="5"><b id="outComp"></b></label>
           <label class="row dev-only"
-            title="How accurately you read club distances from rough/sand lies, pace/slope on the green, and the wind's strength."><span>Perception</span><input
+            title="How accurately you read club distances from rough/sand lies (and how tight your shots from them are), pace/slope on the green, and the wind's strength."><span>Perception</span><input
               type="range" id="inPer" min="1" max="10" step="1" value="5"><b id="outPer"></b></label>
 
           <details class="pn-more"><summary>⚙ Settings · swing calibration</summary>
@@ -5669,6 +5669,7 @@
         cxSpinMore: 0.35, cxSpinLess: 0.15,
         cxGrain: 0.18, cxGrainDeg: 4,
         lieVarMin: 0.5,
+        perLie: [1.2, 0.7], perLieMin: 0.55,
         cxClub: 2.5,
         tiltLadder: [0.10, 0.55, 1.35, 2.30],
         tiltLadderMore: 1.0,
@@ -5989,7 +5990,8 @@
         strike = clamp(strike, -TUNE.strikeMaxMm, TUNE.strikeMaxMm);
         const mm = Math.abs(strike);
 
-        const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * (1 - 0.6 * bounceK);
+        const perLie = Math.max(TUNE.perLieMin, lerp(TUNE.perLie[0], TUNE.perLie[1], statF(env.perception ?? state.perception)));
+        const varK = env.stock ? 0 : clamp(dexRisk, TUNE.lieVarMin, 1.3) * perLie * (1 - 0.6 * bounceK);
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;
         if (lie.grabs) liePower = 1 - (1 - liePower) * (1 - 0.04 * (statEff(env.power) - 1));
@@ -6008,7 +6010,7 @@
         }
         if (env.lie === 'bunker') lieSpin = lie.spin * clamp(1 - 0.04 * mm, 0.5, 1);
         lieSpin *= dirtyLie ? groove * groove : 1 - (1 - groove) * 0.4;
-        const twist = lie.twist ? lie.twist * dexRisk * (rnd() * 2 - 1) : 0;
+        const twist = lie.twist ? lie.twist * dexRisk * perLie * (rnd() * 2 - 1) : 0;
         liePower *= fit.power; vlaMult *= 1 - TUNE.fitLaunch * fit.s;
         let flubSpeed = 1, flubSpin = 1, flubVla = null;
         if (fit.s >= 0.3) flags.push('RISKY CLUB');
@@ -6693,7 +6695,7 @@
 
       const isPeeking = () => state.view === 'address' && !swing.active && (state.peekKey || state.peekMouse);
       const isTeed = (club) => !!club.tee && state.lie === 'fairway' && !isChip() && (!hp.on || hp.onTee);
-      const env = () => ({ lie: state.lie, slope: state.slope, slopeLaunch: state.slopeLaunch, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
+      const env = () => ({ lie: state.lie, slope: state.slope, slopeLaunch: state.slopeLaunch, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
       const heightName = (h) => h === 0 ? 'Mid' : `${h < 0 ? 'Low' : 'High'} ${Math.abs(h)}`;
       const SPIN_CTL = { '-1': 'Less spin', 0: 'Normal spin', 1: 'More spin' };
       const setup = () => {
@@ -10750,7 +10752,7 @@
         telemetry = null; syncPanel(); renderBag();
       }
       const CAREER_STATS = [['power', 'Power', 'longer shots'], ['dex', 'Dexterity', 'steadier when the shot is hard'],
-        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind']];
+        ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind · tighter from bad lies']];
       let arcadePractice = false;
       
       const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -11620,7 +11622,7 @@
       const spreadCache = new Map();
       function landSpread(ci, fine = false, suIn = null) {
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
-        const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed };
+        const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
         const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
@@ -11790,13 +11792,13 @@
       }
       const lieFactorCache = new Map();
       function lieFactor(ci) {
-        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer].join('|');
+        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception].join('|');
         if (lieFactorCache.has(key)) return lieFactorCache.get(key);
         const su = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const batch = (lie, stock) => {
           const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock].join('|')}` : null;
           if (fkey && lieFactorCache.has(fkey)) return lieFactorCache.get(fkey);
-          const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, badStreak: state.badStreak, teed: false, stock };
+          const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: false, stock };
           let c = 0; const n = stock ? 1 : 100;
           for (let i = 0; i < n; i++) {
             const sw = stock ? { bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 } : spreadSwing(rnd);
