@@ -5429,7 +5429,7 @@
             title="High Soft (3): ball forward (0.5), face open 2.5°, stance open 2.5°, backspin 1. Higher, steeper, checks up quickly.">
             <b>3 · High</b><i>Soft pitch</i></div>
           <div class="chip-pill" data-ct="flop"
-            title="Flop Shot (4): needs a 50°+ wedge (switches to the Lob Wedge). Ball forward (0.8), face and stance wide open 7°, backspin 2. +10° loft, 68% ball speed: pops straight up and stops dead. +55% difficulty on top of the spin, and risky off hardpan.">
+            title="Flop Shot (4): needs a 50°+ wedge (switches to the Lob Wedge). Ball forward (0.8), face and stance wide open 7°, backspin 2. +20° loft, 58% ball speed: a big swing for a short shot that pops straight up and stops dead (about 30 yds at most). +55% difficulty on top of the spin, and risky off hardpan.">
             <b>4 · Flop</b><i>50°+ wedge</i></div>
         </div>
         <div class="shot-type-row only-range" id="shotTypeRow"
@@ -5731,11 +5731,12 @@
 
       const CHIP = {
         maxYd: 45,
-        flopMinLoft: 50, flopLoft: 10, flopSpeed: 0.68, flopCx: 0.55,
+        flopMinLoft: 50, flopLoft: 20, flopSpeed: 0.58, flopVlaMax: 70, flopCx: 0.55,
         flopSpin: 0.5,
         flopHardpanMm: 1.5, flopBladeChance: 0.30,
         bounceDiv: 30,
         checkDecel: 5.0, checkTau: 0.30,
+        gripFrom: 0.766, gripFull: 0.866,
         fastV: 1.2, fastSpan: 3, fastDrag: 3, fastLandLo: 10, fastLandHi: 24,
         dunkSpeed: 5,
         surf: {
@@ -6016,7 +6017,7 @@
         const shape = clamp(axis / Math.max(TUNE.shapeFullDeg, dynLoft * TUNE.shapeFullPerLoft), -1, 1);
         const shapeAir = shape * clamp((dynLoft - TUNE.shapeLoftLo) / (TUNE.shapeLoftHi - TUNE.shapeLoftLo), TUNE.shapeAirMin, 1);
         const spinLaunch = (spinCtl > 0 ? TUNE.spinMoreLaunch : spinCtl < 0 ? TUNE.spinLessLaunch : 0) * spinAuth;
-        const vla = flubVla !== null ? flubVla : clamp((0.85 * dynLoft + 0.15 * club.aoa + TUNE.shapeLaunchDeg * shapeAir + spinLaunch) * vlaMult, 1.5, 55);
+        const vla = flubVla !== null ? flubVla : clamp((0.85 * dynLoft + 0.15 * club.aoa + TUNE.shapeLaunchDeg * shapeAir + spinLaunch) * vlaMult, 1.5, flop ? CHIP.flopVlaMax : 55);
 
         const speedFrac = powerFromBackswing(sw.bs) * powerFromTempo(sw.ds);
         const strikeLoss = Math.max(0, mm - club.sweet) * 0.018;
@@ -6235,7 +6236,11 @@
         const steep = Math.sin(Math.atan2(vy, vh)), spinN = f.rpm / 9000;
         const e = clamp(0.52 - 0.014 * vy, 0.18, 0.5) * S.e;
         const bk = f.bounces === 0 ? backUp(spinN * steep * S.check) : 0;
-        const keep = clamp(0.80 - 0.25 * steep - 0.75 * spinN * steep * S.check + TUNE.shapeKeep * f.release - bk, -0.12 - bk, 0.88) * S.keep;
+        let keep = clamp(0.80 - 0.25 * steep - 0.75 * spinN * steep * S.check + TUNE.shapeKeep * f.release - bk, -0.12 - bk, 0.88) * S.keep;
+        if (f.bounces === 0 && steep > CHIP.gripFrom && vh > 1e-3) {
+          const grip = clamp(5 / 7 - 2 / 7 * BALL_R * f.rpm * (Math.PI / 30) * S.check / vh, -0.12 - bk, 0.88) * S.keep;
+          keep = lerp(keep, Math.min(keep, grip), smooth01(CHIP.gripFrom, CHIP.gripFull, steep));
+        }
         const backing = keep < 0;
         const vh0 = Math.hypot(v.x, v.z), kx = vh0 > 1e-3 ? -v.z / vh0 : 0, kz = vh0 > 1e-3 ? v.x / vh0 : 0;
         const vOut = backing ? 0 : e * vy;
@@ -12342,7 +12347,7 @@
         $('windArrow').style.opacity = state.windMph ? 1 : 0.25;
         setText('tbLie', `${LIES[state.lie].name.replace(/ \(.*/, '')} · ${SLOPES[state.slope].name}`);
         if (chip) {
-          setText('tbSetup', !cr ? '—' : !cr.reach ? `Land ${fmtBandYd(cr.lo, cr.hi)} yd · out of reach for this club and shot · take more club`
+          setText('tbSetup', !cr ? '—' : !cr.reach ? `Land ${fmtBandYd(cr.lo, cr.hi)} yd · ${CHIP_TYPES[state.chipType].flop ? 'out of reach for a flop, which only goes a short way · play a High Soft or a stock chip' : 'out of reach for this club and shot · take more club'}`
             : `Land ${fmtBandYd(cr.lo, cr.hi)} yd · backswing ${fmtBandBs(cr.bsLo, cr.bsHi)} · flat roll ~${fmtYd(cr.rollM)} yd · read the slope${state.lie !== 'fairway' ? ` · ${LIES[state.lie].name.toLowerCase()} blurs it` : ''}`
               + (cr.face ? ` · face ${cr.face.ft.toFixed(1)} ft${!cr.face.stays ? ', this one clears it'
                 : cr.face.short ? `: this one won't clear it, land it past the lip (${fmtYd(cr.face.lipM)} yd or more)`
