@@ -8166,7 +8166,7 @@
       const TIERS = {
         1: { course: 'Rolling Pines Muni', stimpAdd: -1, windMult: 0.7, mirror: false, obMult: 1, treeMult: 1, bunkerDepth: 0.75, bunkerFaceDeg: 22 },
         2: { course: 'Cedar Hollow Golf Club', holes: HOLES_T2, stimpAdd: 1, windMult: 1.0, mirror: false, obMult: 1, treeMult: 1.5, bunkerDepth: 1 },
-        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, bunkerDepth: 1.3 },
+        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, treeTall: 1.15, bunkerDepth: 1.3 },
         4: { course: 'Blackwater National', holes: HOLES_T4, stimpAdd: 3, windMult: 1.4, mirror: false, obMult: 0.8, treeMult: 1.5, bunkerDepth: 1.3 },
       };
       let courseV = null;
@@ -8207,7 +8207,7 @@
             bumps: (gs.bumps || []).map((b) => ({ ...b, x: b.x * mx })),
             tiers: (gs.tiers || []).map((t) => ({ ...t, x: t.x * mx, ang: v.mirror ? Math.PI - (t.ang || 0) : t.ang })),
           },
-          treeMult: v.treeMult, bunkerDepth: v.bunkerDepth, bunkerFaceDeg: v.bunkerFaceDeg,
+          treeMult: v.treeMult, treeTall: v.treeTall, bunkerDepth: v.bunkerDepth, bunkerFaceDeg: v.bunkerFaceDeg,
         };
       }
       const courseFor = (t, inCareer) => (inCareer && TIERS[t].career ? (TIERS[t].careerV ??= { ...TIERS[t], ...TIERS[t].career }) : TIERS[t]);
@@ -8335,12 +8335,12 @@
         const zMax = -mapFullBounds.u0 + 50, zSpan = (mapFullBounds.u1 - mapFullBounds.u0) + 120;
         let placed = 0;
         const plant = (x, z, rr, tall = 0) => {
-          const h = tall || 10 + rr() * 12, ty = tY(x, z); ps.set(x, ty, z); sc.set(h * 0.3, h, h * 0.3);
+          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1), ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
           treeGrid.get(key).push(placed);
-          holeTrees.push({ x, z, y: ty, h, r: h * 0.3, hidden: false, ghost: false }); placed++;
+          holeTrees.push({ x, z, y: ty, h, r: h0 * 0.3, hidden: false, ghost: false }); placed++;
         };
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
