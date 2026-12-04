@@ -82,8 +82,9 @@
     out.push(`   ${(nm + ' ' + ty).padEnd(22)} ${row(chip(c, ty, 0.25))}`);
   }
   out.push('', 'F. MORE SWING, MORE DISTANCE? the finish (carry + roll) over a 1% backswing sweep, 6% to 110%: any stretch where a longer swing finishes shorter');
-  for (const [nm, ty] of [['Pitching Wedge', 'low'], ['Pitching Wedge', 'stock'], ['Gap Wedge', 'stock'], ['Sand Wedge', 'stock'], ['Sand Wedge', 'high'], ['Lob Wedge', 'stock'], ['Lob Wedge', 'high'], ['Sand Wedge', 'flop'], ['Lob Wedge', 'flop']]) {
-    const c = ci(nm), pts = []; for (let b = 6; b <= 110; b++) pts.push({ b, ...chip(c, ty, b / 100) });
+  for (const [nm, ty] of [['7 Iron', 'low'], ['9 Iron', 'low'], ['Pitching Wedge', 'low'], ['Pitching Wedge', 'stock'], ['Gap Wedge', 'stock'], ['Sand Wedge', 'stock'], ['Sand Wedge', 'high'], ['Lob Wedge', 'stock'], ['Lob Wedge', 'high'], ['Sand Wedge', 'flop'], ['Lob Wedge', 'flop']]) {
+    const c = ci(nm), pts = []; if (c < 0) continue;
+    for (let b = 6; b <= 110; b++) pts.push({ b, ...chip(c, ty, b / 100) });
     // a dip: from a local high in the finish to the swing that first beats it again
     const dips = []; let hi = pts[0];
     for (let i = 1; i < pts.length; i++) {

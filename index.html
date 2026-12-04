@@ -9236,6 +9236,10 @@
         bounceDiv: 30,                  // a wedge's bounce / this = share of the bunker / heavy-rough lie difficulty it skims past
         checkDecel: 5.0, checkTau: 0.30,   // backspin left at the first roll grips the green: extra m/s^2 per 9000 rpm, fading fast
         gripFrom: 0.766, gripFull: 0.866,  // sin of a 50° and a 60° descent: a steep landing's first bounce grips (chipBounce, C2)
+        // (CHIPPING AUDIT C3) a ball leaving a bounce slower than hopFrom m/s rolls; faster, it bounces again. What that next
+        // bounce takes is spread either side of the line: a ball that only just rolls pays up to hopShare of it, and the
+        // bounce itself costs from hopShare (a hop of hopFrom) to all of it (a hop big enough to bounce once more)
+        hopFrom: 0.7, hopShare: 0.65,
         // a ball that has LANDED hard (a pitch, a full shot onto the green) skids while it is still rolling fast: friction ×
         // up to (1 + fastDrag), reached fastSpan m/s above fastV. How much of that it gets grows with its landing speed, from
         // none at fastLandLo m/s (a chip or a bump-and-run, which is meant to run) to all of it at fastLandHi. Putts never
@@ -9992,6 +9996,20 @@
           const grip = clamp(5 / 7 - 2 / 7 * BALL_R * f.rpm * (Math.PI / 30) * S.check / vh, -0.12 - bk, 0.88) * S.keep;
           keep = lerp(keep, Math.min(keep, grip), smooth01(CHIP.gripFrom, CHIP.gripFull, steep));
         }
+        // (CHIPPING AUDIT C3: "a 1% longer backswing finishes up to 6 yds shorter") a ball leaving a bounce at CHIP.hopFrom
+        // m/s or more bounces again, and every bounce after the first took its whole share of the ball's speed and spin
+        // however small it was: the swing just long enough to earn one more tiny hop lost a quarter to a third of its
+        // rolling speed at once. A later bounce now costs by its size: CHIP.hopShare of its share at hopFrom m/s into the
+        // ground, all of it once it is big enough to send the ball up again that fast itself (hopTop: e × vy = hopFrom).
+        // The rest is paid on the other side of the line, by the ball that only just starts rolling (below). A bounce
+        // as big as hopTop or bigger, and every first bounce, is as it was.
+        const laterKeep = (st) => clamp(0.80 - 0.25 * st - 0.75 * (f.rpm / 9000) * st * S.check + TUNE.shapeKeep * f.release, -0.12, 0.88) * S.keep;
+        let hop = 1;
+        if (f.bounces > 0) {
+          const disc = 0.52 * 0.52 - 4 * 0.014 * CHIP.hopFrom / Math.max(1e-6, S.e), hopTop = disc > 0 ? Math.max((0.52 - Math.sqrt(disc)) / (2 * 0.014), CHIP.hopFrom / (0.5 * S.e)) : Infinity;
+          if (hopTop < Infinity) hop = lerp(CHIP.hopShare, 1, clamp((vy - CHIP.hopFrom) / Math.max(1e-6, hopTop - CHIP.hopFrom), 0, 1));
+          keep = lerp(1, keep, hop);
+        }
         // (swing audit S3.4: a ball that bites back stays down and spins back; the backspin that reversed it doesn't then
         // brake it as it rolls back, the check decel below being for a ball still going forward)
         const backing = keep < 0;
@@ -10010,8 +10028,16 @@
           const lim = TUNE.chipKickShare * Math.hypot(v.x, v.z), dv = clamp(want, -lim, lim);
           v.x += kx * dv; v.z += kz * dv;
         }
-        f.rpm *= 0.35; f.bounces++;
-        if (vOut < 0.7 || key === 'bunker') {
+        f.rpm *= lerp(1, 0.35, hop); f.bounces++;
+        if (vOut < CHIP.hopFrom || key === 'bunker') {
+          // (C3) a ball that only just starts rolling settles into its roll: it pays up to hopShare of what the bounce
+          // it just missed would have taken, from nothing at the rebound of the smallest bounce there is (hopFrom into
+          // the ground) to hopShare of it at hopFrom, where that bounce takes over at the same price
+          const low = 0.5 * S.e * CHIP.hopFrom, toll = key === 'bunker' || backing ? 0 : CHIP.hopShare * clamp((vOut - low) / Math.max(1e-6, CHIP.hopFrom - low), 0, 1);
+          if (toll > 0) {
+            const k = lerp(1, laterKeep(Math.sin(Math.atan2(vOut, Math.hypot(v.x, v.z)))), toll);
+            v.x *= k; v.z *= k; f.rpm *= lerp(1, 0.35, toll);
+          }
           v.y = 0; f.phase = 'roll';
           f.q = {
             green: g, p: { x: p.x, z: p.z }, v: { x: v.x, z: v.z }, dir: Math.atan2(v.x, -v.z), skid: 0, t: 0, rolled: 0,
@@ -15035,7 +15061,9 @@
         // 1.4–3 m onto it and run out to the hole. The holes near the edge are for the high soft chip and the flops)
         chip: { area: 'chip', name: 'Chip it close', goal: 'Stock chip (2) from 12 yds, plenty of green to work with: finish within 3 ft of the hole', setup: () => skChip('stock', 12, { ...SK_CHIP, angleDeg: 40, seed: 12, e2p: 8.5 }), check: (r) => skType('stock', r, skClose(3)) },
         bump: { area: 'chip', name: 'Bump and run', goal: 'Low runner (1) from 20 yds, just off the green: finish within 3 ft of the hole', setup: () => skChip('low', 20, { ...SK_CHIP, angleDeg: 0, seed: 11, e2p: 15 }), check: (r) => skType('low', r, skClose(3)) },
-        soft: { area: 'chip', name: 'High and soft', goal: 'High soft chip (3) from 14 yds to a hole near the edge: finish within 3 ft', setup: () => skChip('high', 14, { ...SK_CHIP, angleDeg: 150, seed: 15, e2p: 5 }), check: (r) => skType('high', r, skClose(3)) },
+        // (CHIPPING AUDIT C3, 2026-12-03: with the roll's cliffs gone this chip runs half a metre further, and with the hole
+        //  5 m on its landing was 0.5 m onto the green. The hole is 6 m on: the landing is back a good metre onto it)
+        soft: { area: 'chip', name: 'High and soft', goal: 'High soft chip (3) from 14 yds to a hole near the edge: finish within 3 ft', setup: () => skChip('high', 14, { ...SK_CHIP, angleDeg: 150, seed: 15, e2p: 6 }), check: (r) => skType('high', r, skClose(3)) },
         flop: { area: 'chip', name: 'Flop it close', goal: 'Flop shot (4) from 10 yds: finish within 3 ft of the hole', setup: () => skChip('flop', 10, { ...SK_CHIP, angleDeg: 320, seed: 13 }), check: (r) => skType('flop', r, skClose(3)) },
         // (the same: with the hole 4.9 m on, the stock chip it set up was suggested a landing 1.3 m short of the green, and
         // hitting the read left it 8 ft short. The hole is 8 m on now: the landing is 1.7 m onto the green)

@@ -9,9 +9,9 @@ and `PUTTING_AUDIT_FINDINGS.md`.
 
 - The flop flew like a slightly higher High Soft chip that happened to go 46–55 yds (C1), and ran on 1–2 yds after
   landing (C2). Both fixed 2026-12-03.
-- Every other chip has a cliff in its roll: at certain lengths a 1% longer backswing finishes up to 6 yds SHORTER, and
-  More spin can roll further than Normal (C3). **Open**: the fix changes how far every chip and every approach rolls on
-  a green, so it is waiting for a decision.
+- Every other chip had a cliff in its roll: at certain lengths a 1% longer backswing finished up to 6 yds SHORTER, and
+  More spin could roll further than Normal (C3). Fixed 2026-12-03 on the user's go-ahead: more swing now always
+  finishes further, and the rolls sit in the middle of where they used to jump between.
 - The rest measured sound: launch angles, spin, the carry-to-roll ladder from 7 iron to lob wedge, the lies, the wind
   (C4, nothing to fix).
 
@@ -72,7 +72,7 @@ the flop. Stock, High Soft and Low chips and full shots onto a green measure the
 | Sand Wedge flop | 61° (was 52°) | 2.3 yds | 1.0 yds |
 | Lob Wedge flop out of sand | 70° (was 57°) | 1.7 yds | 0.1 yds |
 | Lob Wedge flop, More spin (B) | 64° | — | 0.2 yds |
-| Lob Wedge High Soft (unchanged) | 42° | 3.3 yds | 3.3 yds |
+| Lob Wedge High Soft (unchanged by this; 3.7 after C3) | 42° | 3.3 yds | 3.3 yds |
 
 Into a 10 mph wind a 15 yd flop now finishes a few inches behind where it landed.
 
@@ -85,41 +85,79 @@ so with less speed left it kicks less at the same backswing (a 60% lob wedge flo
 0.33 now, though that flop is also 9 yds shorter). At the same carry it is about the same for hook spin and half for
 cut spin. The skills challenge's cut and hook-spin flops still pass (`tools/test/skills.js`).
 
-## C3. More backswing can finish shorter: a cliff in every chip's roll — OPEN
+## C3. More backswing could finish shorter: a cliff in every chip's roll — fixed 2026-12-03
 
-A 1% backswing sweep (section F). Each line is one cliff: the swing that finishes furthest before it, the next 1%, and
-the swing that first beats it again.
+**Was.** A 1% backswing sweep (section F). Each line is one cliff: the swing that finished furthest before it, the
+next 1%, and the swing that first beat it again. The last column is the same three swings now.
 
-| Chip | Just before | 1% more | Not beaten until |
-|---|---|---|---|
-| Pitching Wedge low | 29% finishes 38.5 yds | 30%: 32.7 yds | 35% |
-| Pitching Wedge stock | 27%: 34.1 yds | 28%: 29.0 | 33% |
-| Gap Wedge stock | 25%: 26.0 yds | 26%: 21.9 | 30% |
-| Sand Wedge stock | 24%: 19.1 yds | 25%: 16.7 | 28% |
-| Sand Wedge high | 21%: 13.6 yds | 22%: 12.5 | 24% |
-| Lob Wedge stock | 23%: 14.1 yds | 24%: 12.9 | 26% |
-| Lob Wedge high | 20%: 10.0 yds | 21%: 9.5 | 22% |
+| Chip | Just before | 1% more | Not beaten until | Now, the same three swings |
+|---|---|---|---|---|
+| Pitching Wedge low | 29% finished 38.5 yds | 30%: 32.7 yds | 35% | 33.5, 35.1, 40.6 yds |
+| Pitching Wedge stock | 27%: 34.1 yds | 28%: 29.0 | 33% | 29.5, 31.2, 36.5 |
+| Gap Wedge stock | 25%: 26.0 yds | 26%: 21.9 | 30% | 22.5, 23.7, 27.8 |
+| Sand Wedge stock | 24%: 19.1 yds | 25%: 16.7 | 28% | 16.6, 17.9, 20.9 |
+| Sand Wedge high | 21%: 13.6 yds | 22%: 12.5 | 24% | 12.1, 13.2, 14.9 |
+| Lob Wedge stock | 23%: 14.1 yds | 24%: 12.9 | 26% | 12.6, 13.7, 15.4 |
+| Lob Wedge high | 20%: 10.0 yds | 21%: 9.5 | 22% | 9.1, 10.0, 10.7 |
 
-There is a second, smaller one at 8–11% backswing on the stock and low chips (a 1.5–2 yd carry). The flops have none.
+There was a second, smaller one at 8–11% backswing on the stock and low chips (a 1.5–2 yd carry), and bigger ones on
+the low runners with an iron (a 7 iron lost 10 yds). The flops had none.
 
 **Why.** After each bounce the ball either bounces again (if it leaves the ground faster than 0.7 m/s) or starts to
-roll. Every bounce takes its full share of the ball's speed along the ground however small the bounce is. So the swing
-that is just long enough to earn one more tiny hop loses a quarter to a third of its rolling speed all at once.
+roll. Every bounce took its full share of the ball's speed along the ground however small the bounce was. So the swing
+that was just long enough to earn one more tiny hop lost a quarter to a third of its rolling speed all at once.
 
-**What it does in play.** The cliffs sit right where chips are played: a sand wedge chip that carries 9–10 yds, a
-pitching wedge runner that carries 15. Either side of one, the same landing spot rolls out very differently (the sand
+**What it did in play.** The cliffs sat right where chips are played: a sand wedge chip that carries 9–10 yds, a
+pitching wedge runner that carries 15. Either side of one, the same landing spot rolled out very differently (the sand
 wedge: 10.0 yds of roll at 24%, 6.8 at 25%). The landing read's "flat roll" is computed from the same physics so it
-shows the right number for the swing it expects, but a swing 1% off that can finish 2–6 yds from where the read says.
-It is also why More spin can roll further than Normal: a sand wedge stock chip carrying 10 yds rolls 6.8 yds on Normal
-and 8.9 on More (section H), because More needs a 1% longer swing that sits on the other side of the cliff.
+showed the right number for the swing it expected, but a swing 1% off that could finish 2–6 yds from where the read
+said. It was also why More spin could roll further than Normal: a sand wedge stock chip carrying 10 yds rolled 6.8 yds
+on Normal and 8.9 on More, because More needs a 1% longer swing that sat on the other side of the cliff.
 
-**Proposed fix (not applied).** Make a bounce's cost grow with the bounce: nothing at 0.7 m/s (where it would have
-started rolling anyway), all of it by about 2 m/s. That removes the cliff exactly. It also changes distances: chips
-just past a cliff would roll further than they do now, up to the level just before it (the sand wedge's 10 yd chip
-about 10 yds of roll instead of 6.8, which is nearer the 1:1 its notes describe), and full shots onto a green, which
-land by the same rule, would run a little further (their last bounce costs less). So the roll-out numbers tuned in the
-swing audit (S8.1) would need checking and probably `CHIP.fastDrag` re-tuning. The same cliff exists where a full shot
-lands on a fairway (`stepFlight`'s own bounce), outside this audit.
+**Now** (`chipBounce`, `CHIP.hopFrom`, `CHIP.hopShare`). What the "one more bounce" takes is spread either side of the
+line instead of landing all at once on the far side of it:
+
+- a ball that only just starts rolling (it left its last bounce at nearly 0.7 m/s) pays up to 65% (`hopShare`) of
+  what the bounce it just missed would have taken, growing from nothing for a ball that left the ground slowly;
+- a bounce after the first costs by its size: 65% of its share when it is the smallest bounce there is, all of it
+  once it is big enough to send the ball up for another one.
+
+The two meet at the same price, so there is nothing left to fall off. A first bounce, and any later bounce big enough
+to be followed by another, is exactly as it was. The first try made the small bounce free and nothing else: that
+removed the cliffs too, but every chip then rolled as far as it used to just BEFORE its cliff (the sand wedge's 10 yd
+chip 10.6 yds instead of 6.8, a 20 yd pitch a third further, full shots onto a green 8–10% further). The share is set
+so the rolls sit in the middle of the old jumps instead.
+
+- **More swing always finishes further**: all nine chips of section F, and the 7 and 9 iron runners.
+- **Spin control is in order**: a sand wedge stock chip carrying 10 yds rolls 8.9 yds on Less, 8.0 on Normal, 6.6 on
+  More (it was 7.5 / 6.8 / 8.9: More's 1% longer swing sat on the other side of the cliff).
+- **The rolls, before and after** (yds of roll, Stimp 11.5; "before" jumps about because each number is on one side or
+  the other of a cliff):
+
+| Roll at a carry of | 5 yds | 10 | 15 | 20 | 30 | 40 |
+|---|---|---|---|---|---|---|
+| Pitching Wedge low, before | 15.0 | 23.1 | 22.0 | 17.3 | 17.1 | 16.2 |
+| now | 15.5 | 19.9 | 18.9 | 19.2 | 18.2 | 16.9 |
+| Pitching Wedge stock, before | 12.4 | 19.7 | 14.2 | 14.7 | 14.2 | 13.1 |
+| now | 12.5 | 16.4 | 16.4 | 16.2 | 15.2 | 13.6 |
+| Sand Wedge stock, before | 7.0 | 6.8 | 7.6 | 7.6 | 6.7 | 5.3 |
+| now | 6.4 | 8.0 | 8.6 | 8.2 | 7.0 | 5.4 |
+| Lob Wedge stock, before | 5.1 | 4.8 | 5.2 | 5.1 | 4.1 | 3.0 |
+| now | 4.5 | 5.6 | 5.8 | 5.4 | 4.2 | 3.0 |
+| Lob Wedge high, before | 3.6 | 3.3 | 3.4 | 3.1 | 2.3 | 1.5 |
+| now | 2.9 | 3.7 | 3.6 | 3.2 | 2.3 | 1.5 |
+| Lob Wedge flop (unchanged) | 0.4 | 0.5 | 0.5 | 0.6 | | |
+
+- **Full shots onto a green** land by the same rule and came out within 3% of what they were, so the swing audit's
+  roll-out (S8.1) needed no re-tuning: driver 18.2 → 17.7 yds, 3 wood 15.9 → 15.5, 5 iron 14.0 → 13.8, 7 iron 7.8 →
+  7.6, pitching wedge 2.8, sand wedge 0.9 (Stimp 11, `tools/test/swing-fix3.js`).
+- **The flop** is as C1 and C2 left it (0.5 yds of roll on a 10 yd carry, 0.1 out of sand).
+- **The skills challenge**: the High and soft chip runs half a metre further than it did, which left its suggested
+  landing only 0.5 m onto the green. Its hole is 6 m on instead of 5 (the landing is 1.5 m on); nothing else moved
+  (`tools/test/skills.js`).
+
+**Left alone.** The same cliff exists where a full shot lands on a fairway (`stepFlight`'s own bounce), outside this
+audit.
 
 ## C4. Measured and sound
 
@@ -128,11 +166,12 @@ lands on a fairway (`stepFlight`'s own bounce), outside this audit.
 - **Spin.** A 10 yd sand wedge chip leaves at 3,000 rpm, a 30 yd pitch at 5,700, a full swing at 9,700. The flop spins
   half as much for its swing (`flopSpin`, the 2026-11-20 fix), which at the longer swing it now needs is about what the
   same carry's stock chip has (4,350 against 3,270 rpm at 10 yds).
-- **Carry to roll** (a 25% swing): 7 iron low 1 : 3.7, 9 iron low 2.8, pitching wedge low 2.1, stock 1.7, gap wedge
-  1.4, sand wedge 0.7, lob wedge 0.5, flop 0.05. In order all the way down (the step from gap wedge to sand wedge is a
-  C3 cliff).
-- **The same landing spot** (10 yds): pitching wedge low peaks at 3 ft and rolls 23 yds; sand wedge stock 5 ft and 6.8;
-  lob wedge High Soft 7 ft and 3.3; lob wedge flop 16 ft and 0.5. Each step is higher, steeper and shorter.
+- **Carry to roll** (a 25% swing, after C3): 7 iron low 1 : 3.8, 9 iron low 2.6, pitching wedge low 1.8, stock 1.4, gap
+  wedge 1.1, sand wedge 0.8, lob wedge 0.6, flop 0.05. In even steps all the way down (before C3 it was 3.7, 2.8, 2.1,
+  1.7, 1.4, 0.7, 0.5: the gap from gap wedge to sand wedge was a cliff).
+- **The same landing spot** (10 yds, after C3): pitching wedge low peaks at 3 ft and rolls 20 yds; sand wedge stock
+  5 ft and 8.0; lob wedge High Soft 7 ft and 3.7; lob wedge flop 16 ft and 0.5. Each step is higher, steeper and
+  shorter.
 - **Lies.** From light rough a 10 yd flop needs 57% and rolls 0.9 yds; from heavy rough 66% and 1.5; from sand 76% and
   0.1. Rough takes spin, so it runs more: as it should.
 - **Wind** (10 mph, a 15 yd carry): into it a sand wedge chip loses 0.3 yds of carry and a flop 1.7; across, the flop
@@ -140,12 +179,13 @@ lands on a fairway (`stepFlight`'s own bounce), outside this audit.
 
 ---
 
-## Bunker check for C1 and C2
+## Bunker check for C1, C2 and C3
 
 `tools/test/bunker-flop.js` on the deepest bunkers in the game, the two 6.5 ft ones on Hawthorne's 8th (the hole of
 the 2026-12-01 report "even a flop couldn't get out"): the flop stays in from 0 of 182 spots in one and 0 of 130 in the
-other. The higher launch helps here: out of sand a lob wedge's flop now leaves at 68°, and no bunker face is steeper
-than 40° (`BUNKER.flopFaceDeg`).
+other, measured after C1 and C2 and again after C3. The higher launch helps here: out of sand a lob wedge's flop now
+leaves at 68°, and no bunker face is steeper than 40° (`BUNKER.flopFaceDeg`).
 
 The full `bunker-audit.js` runs over Hawthorne and Blackwater (a lob wedge flop from every square metre of every
-bunker) were still running when this was written; their "LW flop" column has to read 100% everywhere.
+bunker) had not finished when this was written, so the whole-course figure is not recorded here; their "LW flop"
+column has to read 100% everywhere.
