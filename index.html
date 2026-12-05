@@ -9139,7 +9139,7 @@
           <div class="sec">Session</div>
           <div class="btn2"><button id="btnPractice">Practice: Off</button><button id="btnClear"
               class="only-range">Clear trails</button></div>
-          <div class="btn2"><button id="btnSound" class="wide" title="The sound of the club on the ball (the driver so far)">🔊 Sound: On</button></div>
+          <div class="btn2"><button id="btnSound" class="wide" title="The club on the ball, and the ball dropping in the hole">🔊 Sound: On</button></div>
           </details>
         </div>
       </div>
@@ -13668,7 +13668,7 @@
         telemetry = { sw, res, practice: state.practice };
         clubPhiTarget = 3.3;
         if (state.practice) { clubReturnAt = performance.now() + 900; return; }
-        sfxStrike(CLUBS[state.club], res);      // SOUND: the club meets the ball now
+        sfxStrike(CLUBS[state.club], res, isChip());      // SOUND: the club meets the ball now
         launch(res);           // Tilt is decided by where the ball finishes (tiltFromLie), not by the swing itself
       }
       // TILT: only the lie the ball finishes in counts. Rough or sand adds a level; the fairway or a tee clears it; anything
@@ -13717,6 +13717,7 @@
         rollTrail.geometry.attributes.position.needsUpdate = true; rollTrail.geometry.setDrawRange(0, rollTrailN);
         if (q.phase === 'roll') return;
         puttRun.done = true;
+        if (q.holed) sfxHoled();
         // where it finished relative to the hole: along and across the ball-to-hole line
         const long = -(q.p.z - green.hole.z), side = q.p.x - green.hole.x, left = Math.hypot(long, side);
         puttRun.summary = { holed: q.holed, lip: q.lip, long, side, left, holeSpeed: q.holeSpeed };
@@ -14305,10 +14306,16 @@
       //  SOUND (user request, 2026-12-05): the strike of the club on the ball, from the player's own recordings.
       //  sounds/<name>.wav is cut from a phone recording by tools/sounds/cut.js so that it starts at the strike itself:
       //  played at the instant of impact (onImpact: the stroke crossing the ball), the two land together.
-      //  So far there is the driver's only: the other clubs make no sound until theirs are recorded.
+      //  The recordings: the driver, a long iron, a short iron, a chip, and the ball dropping into the cup (sfxClub says
+      //  which club plays which). The putter has none yet: a putt's strike is silent.
       //  A browser starts no sound before a key or a click, so the first one of either sets it up (sfxInit).
       // =====================================================================================================
-      const SFX = { files: { driver: 'sounds/driver.wav' }, ctx: null, buf: {}, on: true, played: 0, last: null };
+      const SFX = {
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', hole: 'sounds/hole.wav' },
+        // how loud each plays at a full swing (every file is cut to the same level: a wedge is not as loud as a driver)
+        vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
+        ctx: null, buf: {}, on: true, played: 0, last: null,
+      };
       try { SFX.on = localStorage.getItem('golfSound') !== '0'; } catch { /* ignore */ }
       function sfxInit() {
         if (SFX.ctx) { if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { }); return; }
@@ -14327,13 +14334,25 @@
         src.connect(g); g.connect(SFX.ctx.destination); src.start();
         SFX.played++; SFX.last.heard = true; return true;
       }
-      // the strike: the club's recording (none yet but the driver's), quieter for a shorter or slower swing (the club's
-      // speed against its full swing's), and a touch higher or lower each time so no two drives sound the same
-      function sfxStrike(club, res) {
-        const name = club.name === 'Driver' ? 'driver' : null; if (!name) return false;
-        const k = clamp(res.clubSpeed / club.speed, 0, 1.1);
-        return sfxPlay(name, clamp(0.25 + 0.75 * k * k, 0.2, 1), 0.985 + Math.random() * 0.03);
+      // which recording a club plays: the chipping swing has its own, whatever the club; the driver and the fairway woods
+      // the driver's; the hybrids and the 2 to 6 irons the long iron's; the 7 iron to the wedges the short iron's. (By
+      // the iron's number, not its loft: a strong-lofted set's 7 iron has a 6 iron's loft and is still a 7 iron.)
+      function sfxClub(club, chip) {
+        if (chip) return 'chip';
+        if (club.head === 'wood') return club.rescue ? 'long-iron' : 'driver';
+        if (club.head !== 'iron') return null;
+        const n = parseInt(club.name, 10);          // "7 Iron" is 7; a wedge has no number
+        return n >= 2 && n <= 6 ? 'long-iron' : 'short-iron';
       }
+      // the strike: quieter for a shorter or slower swing (the club's speed against its full swing's), and a touch higher
+      // or lower each time so no two sound the same. A chip runs from soft to firm over the chipping swing's own length.
+      function sfxStrike(club, res, chip = false) {
+        const name = sfxClub(club, chip); if (!name) return false;
+        const k = clamp(res.clubSpeed / club.speed, 0, 1);          // (1 at most: a strong golfer's iron stays under the driver)
+        const vol = chip ? lerp(SFX.chipVol[0], SFX.chipVol[1], clamp(k / CHIP.swing, 0, 1)) : SFX.vol[name] * (0.25 + 0.75 * k * k);
+        return sfxPlay(name, clamp(vol, 0.15, 1), 0.985 + Math.random() * 0.03);
+      }
+      const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);      // the ball drops into the cup: a putt, a chip-in or a hole-out
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch { /* ignore */ }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
@@ -14393,6 +14412,7 @@
         if (f.phase !== 'stopped' && f.phase !== 'holed') return;
         tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
         shot.done = true; shot.holed = f.phase === 'holed'; shot.summary = shotNumbers(shot);
+        if (shot.holed) sfxHoled();
         const n = shot.summary, left = Math.hypot(f.p.x - green.hole.x, f.p.z - green.hole.z), surfKey = green.surfAt(f.p.x, f.p.z);
         const onIt = surfKey === 'green' || surfKey === 'fringe';
         tiltFromLie(shot.holed ? 'green' : surfKey);
@@ -14431,6 +14451,7 @@
         if (f.phase === 'stopped') {
           if (Math.hypot(f.p.x, f.p.z) > 5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
           shot.done = true; shot.summary = shotNumbers(shot);
+          if (shot.holed) sfxHoled();
           const n = shot.summary;
           if (hp.on) {
             const surfKey = surfaceAt(hp.ball.x + f.p.x, hp.ball.z + f.p.z), surf = SURF[surfKey];
@@ -24626,7 +24647,7 @@
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,     // (hills, a trial: tools/test/hills.js)
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
-        SFX, sfxInit, sfxPlay, sfxStrike, setSound,     // (the sound of the strike: tools/test/sfx.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,     // (the sound of the strike: tools/test/sfx.js)
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

@@ -1,16 +1,27 @@
 // THE GAME'S SOUNDS, cut from the player's own recordings (user request, 2026-12-05).
 //
-//   node tools/sounds/cut.js <name> [--take N] [--url http://127.0.0.1:8090]
+//   node tools/sounds/cut.js <name> [--file Recording.m4a] [--at ms --len ms [--fade ms]] [--take N] [--url http://127.0.0.1:8090]
 //
-// Reads sounds/raw/<name>.* (a phone recording: .m4a, .wav, .mp3 ...; sounds/raw/ is git-ignored, the recordings have
-// voices on them) and finds each strike in it. Each is cut to start half a millisecond before the strike (the game plays
-// it at the instant of impact), ended once it has rung out, faded at both ends, set to the same loudness (-1 dB) and
-// saved as a small mono WAV.
-//   - one strike in the recording: it becomes sounds/<name>.wav, the file the game plays
-//   - several: each goes to sounds/raw/takes/<name>-<N>.wav to listen to; --take N then makes that one sounds/<name>.wav
-// The table says which takes to leave out: "clipped" is a strike that was too loud for the phone (it will sound
-// crunchy: record from further away), "before" is how loud the 50 ms ahead of the strike were against it (the club's
-// swish, or a noisy background).
+// Reads a phone recording in sounds/raw/ (<name>.*, or --file; .m4a, .wav, .mp3 ...; sounds/raw/ is git-ignored, the
+// recordings have voices on them) and writes sounds/<name>.wav, the small mono WAV the game plays: faded in over half a
+// millisecond and out at its end, and set to the same loudness as the others (-1 dB).
+//   --at, --len    the cut, by hand: from exactly --at (ms into the recording) for --len ms, faded out over --fade (40).
+//                  The game plays a sound at the instant of its event (the club meeting the ball), so --at is where the
+//                  strike itself starts: the swish before it is left out.
+//   neither        the tool finds each strike itself. One in the recording becomes sounds/<name>.wav; several each go
+//                  to sounds/raw/takes/<name>-<N>.wav to listen to, and --take N then makes that one sounds/<name>.wav.
+// The table says how good a cut is: "clipped" was too loud for the phone (it will sound crunchy: record from further
+// away); "before" is how loud the 50 ms ahead of the cut were against its loudest (the club's swish, or the background);
+// "floor" is the recording's background against it (a high one hisses once it is made louder).
+//
+// THE CUTS AS MADE (found by looking at each recording's level in half-millisecond steps):
+//   node tools/sounds/cut.js driver     --file driver.m4a    --at 424   --len 273      (as first cut; not re-cut since)
+//   node tools/sounds/cut.js long-iron  --file LongIron.m4a  --at 559.5 --len 190
+//   node tools/sounds/cut.js short-iron --file shortIron.m4a --at 625   --len 130 --fade 60
+//   node tools/sounds/cut.js chip       --file Chip.m4a      --at 328   --len 110 --fade 50
+//   node tools/sounds/cut.js hole       --file Hole.m4a      --at 1445  --len 1075 --fade 120
+// (the short iron's first sound is the ball, 12 ms before its loudest, the turf; the hole's cut starts with the ball
+// tipping over the lip, 60 ms before it lands in the cup)
 //
 // There is no ffmpeg here, so the decoding is done by Chrome: the dev server (node tools/test/devserver.js 8090) must
 // be running, and the probe (tools/test/probe.js) loads the game's page and runs tools/sounds/cut-page.js in it.
@@ -18,23 +29,25 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const ROOT = path.resolve(__dirname, '..', '..'), RAW = path.join(ROOT, 'sounds', 'raw'), args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
 const name = args.find((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--')));
-if (!name || !/^[a-z0-9-]+$/.test(name)) { console.log('usage: node tools/sounds/cut.js <name> [--take N] [--url http://127.0.0.1:8090]   (name: lower case, e.g. driver)'); process.exit(1); }
-const file = fs.existsSync(RAW) && fs.readdirSync(RAW).find((f) => f.toLowerCase().startsWith(name + '.'));
-if (!file) { console.log(`no recording: put ${name}.m4a (or .wav) in sounds/raw/`); process.exit(1); }
+if (!name || !/^[a-z0-9-]+$/.test(name)) { console.log('usage: node tools/sounds/cut.js <name> [--file Recording.m4a] [--at ms --len ms [--fade ms]] [--take N] [--url http://127.0.0.1:8090]   (name: lower case, e.g. driver)'); process.exit(1); }
+const all = fs.existsSync(RAW) ? fs.readdirSync(RAW).filter((f) => fs.statSync(path.join(RAW, f)).isFile()) : [];
+const file = opt('--file') ? all.find((f) => f.toLowerCase() === opt('--file').toLowerCase()) : all.find((f) => f.toLowerCase().startsWith(name + '.'));
+if (!file) { console.log(opt('--file') ? `no such recording in sounds/raw/: ${opt('--file')}` : `no recording: put ${name}.m4a (or .wav) in sounds/raw/, or name it with --file`); process.exit(1); }
 const url = (opt('--url') || 'http://127.0.0.1:8090').replace(/\/$/, '');
+const cut = opt('--at') !== null ? { at: +opt('--at'), len: +opt('--len') || 250, fade: +opt('--fade') || 40 } : null;
 let out;
 try {
-  out = execFileSync(process.execPath, [path.join(ROOT, 'tools', 'test', 'probe.js'), `${url}/?nohome`, '-', '@' + path.join(__dirname, 'cut-page.js'), `window.__file=${JSON.stringify('/sounds/raw/' + file)}`, 'sounds'],
+  out = execFileSync(process.execPath, [path.join(ROOT, 'tools', 'test', 'probe.js'), `${url}/?nohome`, '-', '@' + path.join(__dirname, 'cut-page.js'), `window.__file=${JSON.stringify('/sounds/raw/' + file)};window.__cut=${JSON.stringify(cut)}`, 'sounds'],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 } catch (e) { console.log('the probe failed: ' + e.message); process.exit(1); }
 const line = out.split('\n').find((l) => l.startsWith('SOUNDCUT '));
 if (!line) { console.log(`no answer from the page: is the dev server running at ${url}?\n` + out.slice(0, 400)); process.exit(1); }
 const res = JSON.parse(line.slice(9));
 if (res.error) { console.log(res.error); process.exit(1); }
-console.log(`sounds/raw/${file}: ${res.seconds} s, ${res.sampleRate} Hz, ${res.channels === 1 ? 'mono' : res.channels + ' channels'}, ${res.takes.length} strike${res.takes.length === 1 ? '' : 's'}`);
-if (!res.takes.length) { console.log('no strike found in it: nothing stands out from the background'); process.exit(1); }
-console.log(' take   at (s)   length   level   before   ');
-res.takes.forEach((t, i) => console.log(`${String(i + 1).padStart(5)} ${(t.atMs / 1000).toFixed(2).padStart(8)} ${(t.ms + ' ms').padStart(8)} ${t.peak.toFixed(2).padStart(7)} ${(Math.round(t.before * 100) + '%').padStart(8)}   ${t.clipped ? `clipped (${t.clipped} samples at the limit): leave it out` : t.peak < 0.05 ? 'very quiet: it will hiss once made louder' : 'clean'}`));
+console.log(`sounds/raw/${file}: ${res.seconds} s, ${res.sampleRate} Hz, ${res.channels === 1 ? 'mono' : res.channels + ' channels'}, ${cut ? 'cut by hand' : `${res.takes.length} strike${res.takes.length === 1 ? '' : 's'} found`}`);
+if (!res.takes.length) { console.log('nothing cut'); process.exit(1); }
+console.log(' take   at (ms)   length   level   loudest at   before   floor');
+res.takes.forEach((t, i) => console.log(`${String(i + 1).padStart(5)} ${t.atMs.toFixed(1).padStart(9)} ${(t.ms + ' ms').padStart(8)} ${t.peak.toFixed(2).padStart(7)} ${(t.peakInMs.toFixed(1) + ' ms').padStart(12)} ${(Math.round(t.before * 100) + '%').padStart(8)} ${(Math.round(t.floor * 100) + '%').padStart(7)}   ${t.clipped ? `clipped (${t.clipped} samples at the limit): leave it out` : t.peak < 0.05 ? 'very quiet: it will hiss once made louder' : 'clean'}`));
 const write = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.from(t.wav, 'base64')); console.log(`wrote ${path.relative(ROOT, p).replace(/\\/g, '/')} (${(fs.statSync(p).size / 1024).toFixed(0)} KB)`); };
 const pick = +opt('--take') || (res.takes.length === 1 ? 1 : 0);
 if (res.takes.length > 1) res.takes.forEach((t, i) => write(path.join(RAW, 'takes', `${name}-${i + 1}.wav`), t));

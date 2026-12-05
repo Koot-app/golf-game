@@ -5566,7 +5566,7 @@
           <div class="sec">Session</div>
           <div class="btn2"><button id="btnPractice">Practice: Off</button><button id="btnClear"
               class="only-range">Clear trails</button></div>
-          <div class="btn2"><button id="btnSound" class="wide" title="The sound of the club on the ball (the driver so far)">🔊 Sound: On</button></div>
+          <div class="btn2"><button id="btnSound" class="wide" title="The club on the ball, and the ball dropping in the hole">🔊 Sound: On</button></div>
           </details>
         </div>
       </div>
@@ -9002,7 +9002,7 @@
         telemetry = { sw, res, practice: state.practice };
         clubPhiTarget = 3.3;
         if (state.practice) { clubReturnAt = performance.now() + 900; return; }
-        sfxStrike(CLUBS[state.club], res);
+        sfxStrike(CLUBS[state.club], res, isChip());
         launch(res);
       }
       const TILT_LIE_RANK = { fairway: 0, tee: 0, green: 0, fringe: 0, hardpan: 1, light: 2, heavy: 3, fescue: 3, fbunker: 4, bunker: 4, ob: 5, water: 5 };
@@ -9040,6 +9040,7 @@
         rollTrail.geometry.attributes.position.needsUpdate = true; rollTrail.geometry.setDrawRange(0, rollTrailN);
         if (q.phase === 'roll') return;
         puttRun.done = true;
+        if (q.holed) sfxHoled();
         const long = -(q.p.z - green.hole.z), side = q.p.x - green.hole.x, left = Math.hypot(long, side);
         puttRun.summary = { holed: q.holed, lip: q.lip, long, side, left, holeSpeed: q.holeSpeed };
         if (!q.holed && green.inside && !green.inside(q.p.x, q.p.z, 1.3)) tiltFromLie('light', 'green');
@@ -9550,7 +9551,11 @@
       });
       window.addEventListener('blur', () => { held.clear(); markerDragging = false; state.peekKey = state.peekMouse = false; endSwing('silent'); });
 
-      const SFX = { files: { driver: 'sounds/driver.wav' }, ctx: null, buf: {}, on: true, played: 0, last: null };
+      const SFX = {
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', hole: 'sounds/hole.wav' },
+        vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
+        ctx: null, buf: {}, on: true, played: 0, last: null,
+      };
       try { SFX.on = localStorage.getItem('golfSound') !== '0'; } catch {  }
       function sfxInit() {
         if (SFX.ctx) { if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { }); return; }
@@ -9568,11 +9573,20 @@
         src.connect(g); g.connect(SFX.ctx.destination); src.start();
         SFX.played++; SFX.last.heard = true; return true;
       }
-      function sfxStrike(club, res) {
-        const name = club.name === 'Driver' ? 'driver' : null; if (!name) return false;
-        const k = clamp(res.clubSpeed / club.speed, 0, 1.1);
-        return sfxPlay(name, clamp(0.25 + 0.75 * k * k, 0.2, 1), 0.985 + Math.random() * 0.03);
+      function sfxClub(club, chip) {
+        if (chip) return 'chip';
+        if (club.head === 'wood') return club.rescue ? 'long-iron' : 'driver';
+        if (club.head !== 'iron') return null;
+        const n = parseInt(club.name, 10);
+        return n >= 2 && n <= 6 ? 'long-iron' : 'short-iron';
       }
+      function sfxStrike(club, res, chip = false) {
+        const name = sfxClub(club, chip); if (!name) return false;
+        const k = clamp(res.clubSpeed / club.speed, 0, 1);
+        const vol = chip ? lerp(SFX.chipVol[0], SFX.chipVol[1], clamp(k / CHIP.swing, 0, 1)) : SFX.vol[name] * (0.25 + 0.75 * k * k);
+        return sfxPlay(name, clamp(vol, 0.15, 1), 0.985 + Math.random() * 0.03);
+      }
+      const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch {  }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
@@ -9627,6 +9641,7 @@
         if (f.phase !== 'stopped' && f.phase !== 'holed') return;
         tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
         shot.done = true; shot.holed = f.phase === 'holed'; shot.summary = shotNumbers(shot);
+        if (shot.holed) sfxHoled();
         const n = shot.summary, left = Math.hypot(f.p.x - green.hole.x, f.p.z - green.hole.z), surfKey = green.surfAt(f.p.x, f.p.z);
         const onIt = surfKey === 'green' || surfKey === 'fringe';
         tiltFromLie(shot.holed ? 'green' : surfKey);
@@ -9663,6 +9678,7 @@
         if (f.phase === 'stopped') {
           if (Math.hypot(f.p.x, f.p.z) > 5) tr.add(f.p.x, f.p.y + BALL_R, f.p.z);
           shot.done = true; shot.summary = shotNumbers(shot);
+          if (shot.holed) sfxHoled();
           const n = shot.summary;
           if (hp.on) {
             const surfKey = surfaceAt(hp.ball.x + f.p.x, hp.ball.z + f.p.z), surf = SURF[surfKey];
@@ -13304,7 +13320,7 @@
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
-        SFX, sfxInit, sfxPlay, sfxStrike, setSound,
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
