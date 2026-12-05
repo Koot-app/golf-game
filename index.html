@@ -20050,6 +20050,11 @@
       const condAvgs = {};
       const condAvg = (tier) => (condAvgs[tier] ??= HOLES.reduce((s, h) => s + holeCond(variantDef(h, TIERS[tier])), 0) / HOLES.length);
       const NPC_FORM = 0.2;
+      // (user request 2026-12-04: "make all the NPCs just marginally worse, so the game's a little bit easier to beat them
+      // ... like 5 to 10% worse across the board") every rival, in a match and in an invitational's field, scores NPC_EASE
+      // strokes a hole worse than his listed skill: about one stroke over nine, so an even match is won about 5–10% more
+      // often (tools/test/econ-sim.js). His pips and his looks still follow the listed skill.
+      const NPC_EASE = 0.1;
       // is he a doubler in this match? (the share of matches is his `double`; rolled once a match, audit 4.7)
       const npcPresses = (m) => rng32(matchSeed(m, 0x5eed3301))() < npcById(m.npc).press;
       function npcForm(m) { return NPC_FORM * gauss(rng32(matchSeed(m, 48271))); }       // strokes per hole: − sharp, + rusty
@@ -20058,7 +20063,7 @@
         const r = rng32(matchSeed(m, Math.imul(i + 1, 104729)));
         const g = gauss(r);
         const cond = holeCond(def) - condAvg(m.tier);
-        let d = n.skill - 0.14 + npcForm(m) + cond + n.spread * 1.05 * g;     // (−0.14: the blow-ups' average, so his average stays his skill)
+        let d = n.skill + NPC_EASE - 0.14 + npcForm(m) + cond + n.spread * 1.05 * g;     // (−0.14: the blow-ups' average, so his average stays his skill)
         if (r() < 0.09) d += 1 + Math.floor(r() * 2);           // a blow-up hole: a double or worse
         return npcClampScore(def.par, d, r);
       }
@@ -20432,7 +20437,7 @@
         const T = tourById(t.id), fm = { npc: n.id, tier: t.tier, no: 5000 + t.no, salt: (t.salt ^ Math.imul(k + 1, 2654435761)) >>> 0 };
         const def = variantDef(HOLES[i], TIERS[t.tier]), r = rng32(matchSeed(fm, Math.imul(i + 1, 104729))), g = gauss(r);
         const cond = holeCond(def) - condAvg(t.tier);                 // (as a match: audit 4.1)
-        let d = n.skill - 0.14 + npcForm(fm) + cond + n.spread * 1.05 * g + T.form;
+        let d = n.skill + NPC_EASE - 0.14 + npcForm(fm) + cond + n.spread * 1.05 * g + T.form;
         if (r() < 0.09) d += 1 + Math.floor(r() * 2);
         return npcClampScore(def.par, d, r);
       }
