@@ -1,5 +1,5 @@
 // THE GAME'S SOUNDS (user request, 2026-12-05: "the driver sound should initiate as the mouse strikes the ball"; then
-// "other sound effects for a long iron, short iron, and a chip, and a ball dropping in a hole"). The files in sounds/
+// "other sound effects for a long iron, short iron, and a chip, and a ball dropping in a hole"; then the putt). The files in sounds/
 // are cut from the player's own recordings by tools/sounds/cut.js; the game plays them at the instant of their event.
 //   - every file loads and decodes, starts with its sound (the strike within its first milliseconds) and is level-set
 //   - which club plays which: the driver and 3 wood the driver's, the hybrids and 4-6 irons the long iron's, the 7 iron
@@ -8,7 +8,7 @@
 //     is quieter; a driver is louder than an iron, an iron than a wedge; no two strikes are quite alike
 //   - a chip plays the chip's, a longer one louder
 //   - the ball dropping in the cup: a holed putt, a chip-in and a hole-out each play it once; a miss doesn't
-//   - the putter has no recording: a putt's strike is silent. A practice swing strikes no ball: no sound
+//   - a putt plays the putt's, a harder one louder. A practice swing strikes no ball: no sound
 //   - Sound: Off stops them all and is remembered; the button switches it back on (and plays one, to hear)
 // A headless browser has no speakers and no first click, so "played" here means handed to the audio output.
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/sfx.js "window.__x=1" sfx
@@ -18,15 +18,15 @@
   const g = window.__golf, st = g.state, C = g.CLUBS, S = g.SFX, YD = 0.9144, out = [], say = (ok, t) => out.push(`${(ok ? 'ok' : 'FAIL').padEnd(5)} ${t}`);
   localStorage.removeItem('golfSound'); g.setSound(true, true);
   // ---- the files
-  const NAMES = ['driver', 'long-iron', 'short-iron', 'chip', 'hole'];
+  const NAMES = ['driver', 'long-iron', 'short-iron', 'chip', 'putt', 'hole'];
   g.sfxInit(); for (let i = 0; i < 60 && !NAMES.every((n) => S.buf[n]); i++) await sleep(100);
   const missing = NAMES.filter((n) => !S.buf[n]);
   if (missing.length) return `FAIL  did not load: ${missing.map((n) => `sounds/${n}.wav`).join(', ')}`;
   const look = (n) => { const b = S.buf[n], d = b.getChannelData(0); let pk = 0, at = 0, first = -1; for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > pk) { pk = a; at = i; } } for (let i = 0; i < d.length && first < 0; i++) if (Math.abs(d[i]) > pk * 0.25) first = i; return { ms: b.duration * 1000, mono: b.numberOfChannels === 1, pk, at: at / b.sampleRate * 1000, first: first / b.sampleRate * 1000, end: Math.abs(d[d.length - 1]) }; };
   const F = Object.fromEntries(NAMES.map((n) => [n, look(n)]));
-  say(NAMES.every((n) => F[n].mono && F[n].pk > 0.8 && F[n].pk < 0.95 && F[n].end < 0.01), `all five load, mono, at one level, faded out: ${NAMES.map((n) => `${n} ${F[n].ms.toFixed(0)} ms (${F[n].pk.toFixed(2)})`).join(' · ')}`);
-  say(['driver', 'long-iron', 'chip'].every((n) => F[n].at < 6) && F['short-iron'].first < 3 && F['short-iron'].at < 20,
-    `a strike's file starts at the strike: loudest ${['driver', 'long-iron', 'chip'].map((n) => `${n} ${F[n].at.toFixed(1)} ms`).join(', ')} in; the short iron's ball at ${F['short-iron'].first.toFixed(1)} ms, its turf at ${F['short-iron'].at.toFixed(1)}`);
+  say(NAMES.every((n) => F[n].mono && F[n].pk > 0.8 && F[n].pk < 0.95 && F[n].end < 0.01), `all six load, mono, at one level, faded out: ${NAMES.map((n) => `${n} ${F[n].ms.toFixed(0)} ms (${F[n].pk.toFixed(2)})`).join(' · ')}`);
+  say(['driver', 'long-iron', 'chip', 'putt'].every((n) => F[n].at < 6) && F['short-iron'].first < 3 && F['short-iron'].at < 20,
+    `a strike's file starts at the strike: loudest ${['driver', 'long-iron', 'chip', 'putt'].map((n) => `${n} ${F[n].at.toFixed(1)} ms`).join(', ')} in; the short iron's ball at ${F['short-iron'].first.toFixed(1)} ms, its turf at ${F['short-iron'].at.toFixed(1)}`);
   say(F.hole.ms > 800 && F.hole.at < 90, `the hole's is the whole rattle, ${F.hole.ms.toFixed(0)} ms, the ball landing in the cup ${F.hole.at.toFixed(0)} ms in`);
   // ---- which club plays which
   const by = {}; for (const c of C) { const n = g.sfxClub(c, false) || 'none'; (by[n] = by[n] || []).push(c.name); }
@@ -74,13 +74,15 @@
   const pin = g.hole.pin, spot = [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([x, z]) => ({ x: pin.x + x, z: pin.z + z })).find((p) => g.surfaceAt(p.x, p.z) === 'green');
   await back(spot, false);
   const isPutt = st.mode === 'putt', pt = await swing(-1, 0.3, false);
-  say(isPutt && !!g.puttRun && !pt.last && !pt.played, 'a putt: the putter has no recording yet, its strike is silent');
+  say(isPutt && !!g.puttRun && pt.last && pt.last.name === 'putt' && pt.last.heard && pt.played === 1 && pt.last.gain >= 0.3 && pt.last.gain <= 0.75, `a putt plays the putt's at impact: volume ${pt.last ? pt.last.gain.toFixed(2) : '—'} (the ball leaves at ${g.puttRun ? g.puttRun.res.v0.toFixed(2) : '—'} m/s)`);
   // (a miss: it stops a metre wide)
   let q = g.puttRun.sim; q.p.x = g.green.hole.x + 1; q.p.z = g.green.hole.z; q.v.x = 0; q.v.z = -0.05; n0 = S.played;
   g.advanceHole(); await sleep(60);
   say(S.played === n0 && !g.hp.done, 'a missed putt: no sound from the hole');
   // (and in: rolled at the cup from 15 cm)
-  await swing(-1, 0.3, false); q = g.puttRun.sim; q.p.x = g.green.hole.x; q.p.z = g.green.hole.z + 0.15; q.v.x = 0; q.v.z = -0.8; q.phase = 'roll'; n0 = S.played; S.last = null;
+  const pt2 = await swing(-1, 0.9, false);
+  say(pt2.last && pt2.last.name === 'putt' && pt2.last.gain > pt.last.gain, `a harder putt is louder: ${pt2.last ? pt2.last.gain.toFixed(2) : '—'} (${g.puttRun ? g.puttRun.res.v0.toFixed(2) : '—'} m/s) against ${pt.last.gain.toFixed(2)}`);
+  q = g.puttRun.sim; q.p.x = g.green.hole.x; q.p.z = g.green.hole.z + 0.15; q.v.x = 0; q.v.z = -0.8; q.phase = 'roll'; n0 = S.played; S.last = null;
   g.advanceHole(); await sleep(60);
   say(q.holed && S.played === n0 + 1 && S.last && S.last.name === 'hole' && g.hp.done, 'a holed putt drops with the hole\'s sound, once');
   // ---- a hole-out with a full shot

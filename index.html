@@ -13697,6 +13697,7 @@
         puttTel = { sw, res, practice: state.practice };
         clubPhiTarget = 0.45;
         if (state.practice) { clubReturnAt = performance.now() + 900; return; }
+        sfxPutt(res);                           // SOUND: the putter meets the ball now
         if (hp.on) { hp.strokes++; hp.putts++; saveHoleProgress(); }
         skAttempt();
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
@@ -14306,14 +14307,15 @@
       //  SOUND (user request, 2026-12-05): the strike of the club on the ball, from the player's own recordings.
       //  sounds/<name>.wav is cut from a phone recording by tools/sounds/cut.js so that it starts at the strike itself:
       //  played at the instant of impact (onImpact: the stroke crossing the ball), the two land together.
-      //  The recordings: the driver, a long iron, a short iron, a chip, and the ball dropping into the cup (sfxClub says
-      //  which club plays which). The putter has none yet: a putt's strike is silent.
+      //  The recordings: the driver, a long iron, a short iron, a chip, a putt, and the ball dropping into the cup
+      //  (sfxClub says which club plays which).
       //  A browser starts no sound before a key or a click, so the first one of either sets it up (sfxInit).
       // =====================================================================================================
       const SFX = {
-        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', hole: 'sounds/hole.wav' },
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav' },
         // how loud each plays at a full swing (every file is cut to the same level: a wedge is not as loud as a driver)
         vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
+        puttVol: [0.3, 0.75], puttFull: 4.5,       // a putt: from a tap-in to one struck at puttFull m/s (about 60 ft on a medium green)
         ctx: null, buf: {}, on: true, played: 0, last: null,
       };
       try { SFX.on = localStorage.getItem('golfSound') !== '0'; } catch { /* ignore */ }
@@ -14353,6 +14355,8 @@
         return sfxPlay(name, clamp(vol, 0.15, 1), 0.985 + Math.random() * 0.03);
       }
       const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);      // the ball drops into the cup: a putt, a chip-in or a hole-out
+      // the putter's strike: louder the harder the ball is struck (its speed off the face)
+      const sfxPutt = (res) => sfxPlay('putt', lerp(SFX.puttVol[0], SFX.puttVol[1], clamp(res.v0 / SFX.puttFull, 0, 1)), 0.985 + Math.random() * 0.03);
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch { /* ignore */ }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';

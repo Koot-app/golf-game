@@ -20,6 +20,7 @@
 //   node tools/sounds/cut.js short-iron --file shortIron.m4a --at 625   --len 130 --fade 60
 //   node tools/sounds/cut.js chip       --file Chip.m4a      --at 328   --len 110 --fade 50
 //   node tools/sounds/cut.js hole       --file Hole.m4a      --at 1445  --len 1075 --fade 120
+//   node tools/sounds/cut.js putt       --file Putt.m4a      --at 305.5 --len 80  --fade 50
 // (the short iron's first sound is the ball, 12 ms before its loudest, the turf; the hole's cut starts with the ball
 // tipping over the lip, 60 ms before it lands in the cup)
 //
