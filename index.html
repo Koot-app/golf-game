@@ -433,6 +433,10 @@
       line-height: 1.3;
     }
 
+    .btn2 .wide {
+      grid-column: 1 / -1;
+    }
+
     .btn2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -9135,6 +9139,7 @@
           <div class="sec">Session</div>
           <div class="btn2"><button id="btnPractice">Practice: Off</button><button id="btnClear"
               class="only-range">Clear trails</button></div>
+          <div class="btn2"><button id="btnSound" class="wide" title="The sound of the club on the ball (the driver so far)">🔊 Sound: On</button></div>
           </details>
         </div>
       </div>
@@ -13663,6 +13668,7 @@
         telemetry = { sw, res, practice: state.practice };
         clubPhiTarget = 3.3;
         if (state.practice) { clubReturnAt = performance.now() + 900; return; }
+        sfxStrike(CLUBS[state.club], res);      // SOUND: the club meets the ball now
         launch(res);           // Tilt is decided by where the ball finishes (tiltFromLie), not by the swing itself
       }
       // TILT: only the lie the ball finishes in counts. Rough or sand adds a level; the fairway or a tee clears it; anything
@@ -14294,6 +14300,45 @@
         else if (swing.active && swing.locked) endSwing();        // Esc mid-swing
       });
       window.addEventListener('blur', () => { held.clear(); markerDragging = false; state.peekKey = state.peekMouse = false; endSwing('silent'); });
+
+      // =====================================================================================================
+      //  SOUND (user request, 2026-12-05): the strike of the club on the ball, from the player's own recordings.
+      //  sounds/<name>.wav is cut from a phone recording by tools/sounds/cut.js so that it starts at the strike itself:
+      //  played at the instant of impact (onImpact: the stroke crossing the ball), the two land together.
+      //  So far there is the driver's only: the other clubs make no sound until theirs are recorded.
+      //  A browser starts no sound before a key or a click, so the first one of either sets it up (sfxInit).
+      // =====================================================================================================
+      const SFX = { files: { driver: 'sounds/driver.wav' }, ctx: null, buf: {}, on: true, played: 0, last: null };
+      try { SFX.on = localStorage.getItem('golfSound') !== '0'; } catch { /* ignore */ }
+      function sfxInit() {
+        if (SFX.ctx) { if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { }); return; }
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        try { SFX.ctx = new AC({ latencyHint: 'interactive' }); } catch { return; }
+        for (const [name, url] of Object.entries(SFX.files))
+          fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => SFX.ctx.decodeAudioData(b)).then((b) => { SFX.buf[name] = b; }).catch(() => { /* no file: no sound */ });
+      }
+      // (SFX.last and SFX.played are for tools/test/sfx.js: what was asked for, and whether it went to the speakers)
+      function sfxPlay(name, gain = 1, rate = 1) {
+        SFX.last = { name, gain, rate, heard: false };
+        if (!SFX.on || !SFX.ctx || !SFX.buf[name]) return false;
+        if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
+        const src = SFX.ctx.createBufferSource(), g = SFX.ctx.createGain();
+        src.buffer = SFX.buf[name]; src.playbackRate.value = rate; g.gain.value = gain;
+        src.connect(g); g.connect(SFX.ctx.destination); src.start();
+        SFX.played++; SFX.last.heard = true; return true;
+      }
+      // the strike: the club's recording (none yet but the driver's), quieter for a shorter or slower swing (the club's
+      // speed against its full swing's), and a touch higher or lower each time so no two drives sound the same
+      function sfxStrike(club, res) {
+        const name = club.name === 'Driver' ? 'driver' : null; if (!name) return false;
+        const k = clamp(res.clubSpeed / club.speed, 0, 1.1);
+        return sfxPlay(name, clamp(0.25 + 0.75 * k * k, 0.2, 1), 0.985 + Math.random() * 0.03);
+      }
+      function setSound(on, quiet = false) {
+        SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch { /* ignore */ }
+        const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
+        if (SFX.on && !quiet) { sfxInit(); sfxPlay('driver', 0.5); }       // (switched on: hear it)
+      }
 
       // =====================================================================================================
       //  SHOT
@@ -23635,6 +23680,10 @@
         for (const el of document.querySelectorAll('#panel input, #panel button')) el.addEventListener('pointerup', () => el.blur());
         $('panelToggle').addEventListener('click', () => $('panel').classList.toggle('collapsed'));
         $('btnPractice').addEventListener('click', togglePractice);
+        // SOUND: the button, and the first key or click anywhere sets the sound up (a browser allows none before one)
+        setSound(SFX.on, true);
+        $('btnSound').addEventListener('click', () => setSound(!SFX.on));
+        for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, sfxInit, { capture: true, passive: true });
         $('btnClear').addEventListener('click', clearTrails);
         $('btnCal').addEventListener('click', () => {
           state.calibrating = !state.calibrating;
@@ -24577,6 +24626,7 @@
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,     // (hills, a trial: tools/test/hills.js)
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, setSound,     // (the sound of the strike: tools/test/sfx.js)
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

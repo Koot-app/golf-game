@@ -21,7 +21,7 @@
 //   ${/*<tour>*/careerOn ? `...` : /*</tour>*//*arcade:*/''}
 // The build then strips every comment (they're notes for whoever works on the game), drops the CSS rules whose ids
 // and classes no longer appear anywhere in the page, and scans what's left for the words the arcade must not have
-// (BANNED). arcade/ also gets the tutorial pictures, the leaderboard (api/leaderboard.js, its markers applied, and
+// (BANNED). arcade/ also gets the tutorial pictures, the sounds (sounds/*.wav), the leaderboard (api/leaderboard.js, its markers applied, and
 // api/_store.js) and vercel.json, so it deploys on its own: its Vercel project's Root Directory is `arcade`.
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..'), OUT = path.join(ROOT, 'arcade');
@@ -193,7 +193,7 @@ function scan(text) {
 // ---- the commit guard: only a commit that touches what arcade/ is built from (or arcade/ itself) is checked
 const { execSync } = require('child_process');
 const git = (c) => execSync(`git ${c}`, { cwd: ROOT, encoding: 'utf8' });
-if (PRECOMMIT && !git('diff --cached --name-only').split('\n').some((f) => /^(index\.html|api\/leaderboard\.js|api\/_store\.js|vercel\.json|tutorial\/|arcade\/|tools\/arcade\/)/.test(f))) process.exit(0);
+if (PRECOMMIT && !git('diff --cached --name-only').split('\n').some((f) => /^(index\.html|api\/leaderboard\.js|api\/_store\.js|vercel\.json|tutorial\/|sounds\/|arcade\/|tools\/arcade\/)/.test(f))) process.exit(0);
 
 // ---- the build
 // (line endings as git stores them, whatever the checkout has: so a Windows checkout builds the same bytes)
@@ -212,6 +212,8 @@ files.set('vercel.json', Buffer.from(read('vercel.json')));
 // its own .vercelignore: without one, Vercel falls back to the repo's, which leaves arcade/ out of the full game's site
 files.set('.vercelignore', Buffer.from(`# ${GEN('tools/arcade/build.js')}\n# The arcade site's own (it overrides the repo's .vercelignore, which leaves arcade/ out of the full game's site)\n*.md\n`));
 for (const f of fs.readdirSync(path.join(ROOT, 'tutorial'))) files.set(`tutorial/${f}`, fs.readFileSync(path.join(ROOT, 'tutorial', f)));
+// the game's sounds (sounds/*.wav, cut by tools/sounds/cut.js; not sounds/raw/, the recordings they were cut from)
+if (fs.existsSync(path.join(ROOT, 'sounds'))) for (const f of fs.readdirSync(path.join(ROOT, 'sounds'))) if (/\.wav$/.test(f)) files.set(`sounds/${f}`, fs.readFileSync(path.join(ROOT, 'sounds', f)));
 
 const { hits, soft } = scan(page);
 const kb = (b) => `${Math.round(b / 1024)} KB`;
