@@ -20,7 +20,9 @@
 //   tallTrees [{ c, rx, rz, rot, k }]: the trees in that ellipse k times as tall (no wider)
 //   treeGap   metres between the first cut and the tree line (default 7)
 //   lanes     [{ pts: [point, ...], w }]: a second route to the green, fairway w yards either side of its line
-//             (rough: true: open light rough in place of fairway, the out of bounds as far past it)
+//             (rough: true: open light rough in place of fairway, the out of bounds as far past it; w may be a list,
+//             one half-width for each point: the lane's width changes along it; level: true: the rough's bank at the
+//             sides of the hole starts at this lane's first cut, not under it)
 //   terrain   the hole's ground (makeTerrain's def.terrain): { tee: [m, yds], rise: [yds, m], profile: [[f, m], ...],
 //             cant: [slope, f0, f1], roll: m, table: m } (makeTerrain explains them)
 const fs = require('fs'), path = require('path');
@@ -84,7 +86,7 @@ function build(name, H, opts = {}) {
     L.push(`${I}  halfWidth: ${W === 1 ? h.halfWidth : n1(h.halfWidth * W)}, firstCut: ${h.firstCut},${h.treeGap !== undefined ? ` treeGap: ${h.treeGap},` : ''}`);
     L.push(`${I}  fairway: [${h.stations.map(([p, l, r]) => `[${P(p).join(', ')}, ${n1(l * s * W)}, ${n1(r * s * W)}]`).join(', ')}],`);
     if (h.gaps) L.push(`${I}  fairwayGaps: [${h.gaps.map(([a, b]) => `[[${P(a).join(', ')}], [${P(b).join(', ')}]]`).join(', ')}],`);
-    if (h.lanes) L.push(`${I}  lanes: [${h.lanes.map((l) => `{ pts: [${l.pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}], w: ${l.w}${l.rough ? ', rough: true' : ''} }`).join(', ')}],${h.lanes[0].note ? `        // ${h.lanes.map((l) => l.note).join('; ')}` : ''}`);
+    if (h.lanes) L.push(`${I}  lanes: [${h.lanes.map((l) => `{ pts: [${l.pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}], w: ${Array.isArray(l.w) ? `[${l.w.join(', ')}]` : l.w}${l.rough ? ', rough: true' : ''}${l.level ? ', level: true' : ''} }`).join(', ')}],${h.lanes[0].note ? `        // ${h.lanes.map((l) => l.note).join('; ')}` : ''}`);
     const arr = (v) => (Array.isArray(v) ? `[${v.map(arr).join(', ')}]` : v);
     if (h.teeAim) L.push(`${I}  teeAim: [${h.teeAim.join(', ')}],        // from the tee the aim offered stays inside the gap in the trees`);
     if (h.terrain) L.push(`${I}  terrain: { ${Object.entries(h.terrain).filter(([k]) => k !== 'note').map(([k, v]) => `${k}: ${arr(v)}`).join(', ')} },${h.terrain.note ? `        // ${h.terrain.note}` : ''}`);

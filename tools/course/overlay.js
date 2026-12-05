@@ -12,12 +12,15 @@
 // The screenshot for hole i is shots/<course>/h<first + i>.jpg (first: the real hole number of the game's hole 1).
 const fs = require('fs'), path = require('path');
 const course = process.argv[2] || 't4', FIRST = { t4: 10 }[course] || 1;
+// (the out-of-bounds line is drawn where the game plays it: the trace's ob times the course's TIERS obMult. Drawn at the
+// trace's own figure it sat a quarter too wide on Blackwater, and sand that lay beyond the stakes looked in bounds)
+const OB_MULT = { t3: 0.8, t4: 0.8 }[course] || 1;
 const lib = require('./trace-lib');
 let H = null;
 const src = fs.readFileSync(path.join(__dirname, `${course}-trace.js`), 'utf8');
 new Function('require', 'process', src)((m) => (m === './trace-lib' ? { ...lib, build: (name, holes) => { H = holes; } } : require(m)), { argv: [] });
 const len = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
-const holes = H.map((h, i) => ({ ...h, s: h.yds / len(h.ref), img: `/tools/course/shots/${course}/h${String(FIRST + i).padStart(2, '0')}.jpg`, gimg: `/tools/course/shots/${course}/g${String(FIRST + i).padStart(2, '0')}.jpg` }));
+const holes = H.map((h, i) => ({ ...h, ob: h.ob * OB_MULT, s: h.yds / len(h.ref), img: `/tools/course/shots/${course}/h${String(FIRST + i).padStart(2, '0')}.jpg`, gimg: `/tools/course/shots/${course}/g${String(FIRST + i).padStart(2, '0')}.jpg` }));
 process.stdout.write(`(async () => {
   const HOLES = ${JSON.stringify(holes)};
   const q = new URLSearchParams(location.search), h = HOLES[Number(q.get('oh') || 0)], og = q.get('og'), bare = q.get('bare') || og;
@@ -56,7 +59,11 @@ process.stdout.write(`(async () => {
   for (const [p] of h.stations) { c.fillStyle = '#ffe14a'; c.beginPath(); c.arc(p[0], p[1], 2.5 / k, 0, 7); c.fill(); }
   if (h.gaps) for (const g of h.gaps) line(g, '#ff5ad1', 3, [4, 4]);
   for (const side of [-1, 1]) line(P.map((p) => { const [tx, ty] = tangentAt(p); return [p[0] + side * (-ty) * px(h.ob), p[1] + side * tx * px(h.ob)]; }), '#ff4040', 1, [8, 6]);
-  for (const l of h.lanes || []) line(l.pts, '#ffe14a', 1.5, [3, 3]);
+  for (const l of h.lanes || []) {
+    line(l.pts, '#ffe14a', 1.5, [3, 3]);
+    // (a lane with a width for each point: its two edges, as the game has them)
+    if (Array.isArray(l.w)) for (const side of [-1, 1]) line(l.pts.map((p, i) => { const a = l.pts[Math.max(0, i - 1)], b = l.pts[Math.min(l.pts.length - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] + side * -(b[1] - a[1]) / d * px(l.w[i]), p[1] + side * (b[0] - a[0]) / d * px(l.w[i])]; }), '#ffe14a', 1.5);
+  }
   for (const w of h.water || []) ell(w, '#35b6ff', 2);
   for (const f of h.fescue || []) ell(f, '#ff5ad1', 1.5, null, [5, 4]);
   for (const g of h.groves || []) ell(g, '#39ff6a', 1.5, null, [5, 4]);
