@@ -3148,6 +3148,82 @@
       color: var(--wc);
     }
 
+    body.scouting #windDial {
+      position: absolute;
+      top: 92px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      gap: 16px;
+      padding: 9px 28px 9px 9px;
+      border: 2px solid var(--wc);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 26px color-mix(in srgb, var(--wc) 30%, transparent);
+      animation: wdDrop .35s ease-out;
+    }
+
+    @keyframes wdDrop {
+      from { opacity: 0; transform: translate(-50%, -14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    body.scouting .wd-dial {
+      width: 98px;
+      height: 98px;
+    }
+
+    body.scouting .wd-ring {
+      stroke-width: 3;
+      fill: color-mix(in srgb, var(--wc) 10%, transparent);
+    }
+
+    body.scouting .wd-txt b {
+      font-size: 40px;
+    }
+
+    body.scouting #windDial.band .wd-txt b {
+      font-size: 31px;
+    }
+
+    body.scouting .wd-txt b small {
+      font-size: 15px;
+    }
+
+    body.scouting .wd-txt i {
+      font-size: 18px;
+      margin-top: 2px;
+    }
+
+    body.scouting .wd-txt em {
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    body.scouting #toast {
+      top: 36% !important;
+    }
+
+    @media (max-width: 1499px) {
+      body.gr-on.scouting #windDial {
+        margin-left: 102px;
+        gap: 12px;
+        padding: 7px 22px 7px 7px;
+      }
+
+      body.gr-on.scouting .wd-dial {
+        width: 82px;
+        height: 82px;
+      }
+
+      body.gr-on.scouting .wd-txt b {
+        font-size: 34px;
+      }
+
+      body.gr-on.scouting .wd-txt i {
+        font-size: 16px;
+      }
+    }
+
+
     body:not(.putt) .tb:has(#tbWind) {
       display: none !important;
     }
@@ -5616,6 +5692,7 @@
         <div class="wd-txt"><b><span id="wdMph">0</span><small>mph</small></b><i id="wdWords">Calm</i><em id="wdLevel">calm</em></div>
       </div>
     </div>
+
     <div id="boot">Loading Three.js…</div>
     <script>
       window.addEventListener('error', function (e) {
@@ -5684,6 +5761,7 @@
         perLie: [1.2, 0.7], perLieMin: 0.55,
         slopeLaunch: 0.8, slopeLaunchMin: -20, slopeLaunchMax: 30, slopeSpinUp: 0.025, slopeSpinDown: 0.05, slopeSpeedUp: 0.005,
         cxSlopeDown: 0.04, slopeMax: 8, slopeSideK: 0.8, slopeBelowMm: 0.4,
+        slopeDownLoft: [12, 28.5], slopeDownMin: 0.3,
         cxClub: 2.5,
         tiltLadder: [0.10, 0.55, 1.35, 2.30],
         tiltLadderMore: 1.0,
@@ -5904,7 +5982,8 @@
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
         const lie = LIES[env.lie], slope = slopeOf(env);
         const slUp = clamp(slope.up, -TUNE.slopeMax, TUNE.slopeMax), slSide = clamp(slope.side, -TUNE.slopeMax, TUNE.slopeMax);
-        const slLaunch = clamp(TUNE.slopeLaunch * slope.up, TUNE.slopeLaunchMin, TUNE.slopeLaunchMax);
+        const slDownK = slope.up < 0 ? clamp(lerp(TUNE.slopeDownMin, 1, (club.loft - TUNE.slopeDownLoft[0]) / (TUNE.slopeDownLoft[1] - TUNE.slopeDownLoft[0])), TUNE.slopeDownMin, 1) : 1;
+        const slLaunch = clamp(TUNE.slopeLaunch * slope.up * slDownK, TUNE.slopeLaunchMin, TUNE.slopeLaunchMax);
         const tilt = tiltPenalty(env.composure, env.badStreak);
         const comp = tilt > 0.005 ? 'tilted' : 'neutral';
         const dexF = statF(env.dex);
@@ -5949,7 +6028,7 @@
         const spinGain = spinCtl > 0 ? 1 + moreAmt * spinAuth * (lie.spinCap ?? 1) : spinCtl < 0 ? 1 - lessAmt * spinAuth : 1;
         if (spinCtl) flags.push(spinCtl > 0 ? 'MORE SPIN' : 'LESS SPIN');
         const spinCapAsk = (a, own) => (a > 1 ? Math.max(1, Math.min(a, TUNE.spinAskMax, TUNE.spinMaxRpm / Math.max(1, own))) : a);
-        const slopeSpin = Math.max(0.5, 1 + (slUp > 0 ? TUNE.slopeSpinUp : TUNE.slopeSpinDown) * slUp);
+        const slopeSpin = Math.max(0.5, 1 + (slUp > 0 ? TUNE.slopeSpinUp : TUNE.slopeSpinDown * slDownK) * slUp);
         const spinRef = club.spin * setupBase * lie.spin * bsPower * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1) * slopeSpin;
         const hAsk = setupSpin / setupBase;
         const moreKept = spinGain > 1 ? clamp((spinCapAsk(hAsk * spinGain, spinRef) - spinCapAsk(hAsk, spinRef)) / (hAsk * (spinGain - 1)), 0, 1) : 1;
@@ -12037,6 +12116,11 @@
         $('wdArrow').style.transform = `rotate(${a.toFixed(1)}deg)`;
         el.style.setProperty('--wd-speed', `${clamp(2.6 - mph * 0.07, 0.55, 2.6).toFixed(2)}s`);
       }
+      let scoutingOn = false;
+      function updateScoutUI() {
+        const on = !isPutt() && !isChip() && state.view === 'scout' && !swing.active && !document.body.classList.contains('home-on') && !$('holeTitle').classList.contains('on');
+        if (on !== scoutingOn) { scoutingOn = on; document.body.classList.toggle('scouting', on); }
+      }
       function syncPanel() {
         if (isPutt()) renderPutterCard();
         $('inSwingPx').value = state.cal.swingPx; $('inVTarget').value = state.cal.vTarget;
@@ -12990,6 +13074,7 @@
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         updateCamera(dt, now);
         if (isPutt()) updatePuttHUD(); else updateHUD();
+        updateScoutUI();
         hideOldTracersAtAddress();
         if (hp.on) { drawHoleMap(); drawGreenRead(); }
         else if (state.mode === 'range' && !document.body.classList.contains('home-on')) drawRangeMap();

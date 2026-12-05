@@ -31,6 +31,23 @@
     say(U[0].total > U[1].total && U[1].total > U[2].total && D[0].total < D[1].total && D[1].total < D[2].total, `${n}: the steeper the lie, the bigger the change`);
     say(U[2].r.vla > flat.r.vla && U[2].r.spin > flat.r.spin && D[2].r.vla < flat.r.vla && D[2].r.spin < flat.r.spin, `${n}: uphill launches higher with more spin, downhill lower with less`);
   }
+  // the long clubs (user request 2026-12-04, "soften the downhill effect on the long clubs"): a long club already launches
+  // low, so downhill it takes less of the de-lofting; at a new career's Power 2 the 5 Iron carried 23 yds less off a 5°
+  // downhill lie and the driver 32
+  out.push('   long clubs off a 5° downhill lie, Power 2 and 8: carry / total against the flat lie');
+  for (const n of ['Driver', '3 Wood', '5 Iron']) {
+    const row = [];
+    for (const pw of [2, 8]) {
+      const at = (sl, sd) => { const r = g.computeImpact({ bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 }, C[ci(n)], { ...env(sl, sd), power: pw }, () => 0.5);
+        const f = g.createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, 0);
+        for (let k = 0; k < 40000 && f.phase !== 'stopped'; k++) g.stepFlight(f, 1 / 120);
+        return { c: f.carry / YD, t: Math.hypot(f.p.x, f.p.z) / YD }; };
+      const F = at('flat', null), D = at(...dn(5)), dc = D.c - F.c, dt = D.t - F.t;
+      row.push(`Power ${pw} ${f0(dc)} / ${f0(dt)}`);
+      say(dc >= -14 && dt >= -6, `${n}, Power ${pw}: a 5° downhill lie costs it at most 14 yds of carry and 6 overall (${f0(dc)} / ${f0(dt)})`);
+    }
+    out.push(`   ${n.padEnd(15)} ${row.join('   ')}`);
+  }
   const fl7 = fly(ci('7 Iron'), 'flat', null);
   say(Math.round(fl7.carry) === 202 && Math.round(fl7.total) === 209, `a flat lie plays as before (7 Iron ${fl7.carry.toFixed(0)} carry, ${fl7.total.toFixed(0)} total)`);
   // the range's own choices stand for 5.6° and 5°

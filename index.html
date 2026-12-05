@@ -4828,6 +4828,181 @@
       color: var(--wc);
     }
 
+    /* THE WIND IN THE TARGET VIEW (user request 2026-12-04: "more pronounced ... a little lower on the screen, front and
+       center"): looking at the target, before stepping in to the ball (body.scouting: a full shot's scout view), the dial
+       drops out of the top row to the middle of the screen under it, bigger, ringed in its strength's colour. Stepping
+       in puts it back up in the row. (The messages move down out of its way meanwhile.) */
+    body.scouting #windDial {
+      position: absolute;
+      top: 92px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      gap: 16px;
+      padding: 9px 28px 9px 9px;
+      border: 2px solid var(--wc);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 26px color-mix(in srgb, var(--wc) 30%, transparent);
+      animation: wdDrop .35s ease-out;
+    }
+
+    @keyframes wdDrop {
+      from { opacity: 0; transform: translate(-50%, -14px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    body.scouting .wd-dial {
+      width: 98px;
+      height: 98px;
+    }
+
+    body.scouting .wd-ring {
+      stroke-width: 3;
+      fill: color-mix(in srgb, var(--wc) 10%, transparent);
+    }
+
+    body.scouting .wd-txt b {
+      font-size: 40px;
+    }
+
+    body.scouting #windDial.band .wd-txt b {
+      font-size: 31px;
+    }
+
+    body.scouting .wd-txt b small {
+      font-size: 15px;
+    }
+
+    body.scouting .wd-txt i {
+      font-size: 18px;
+      margin-top: 2px;
+    }
+
+    body.scouting .wd-txt em {
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    body.scouting #toast {
+      top: 36% !important;
+    }
+
+    /* (narrower than 1500 px with the green read open on the left, the dial sits in the gap between it and the bag, which
+       is about 100 px right of the middle at any width, and a little smaller) */
+    @media (max-width: 1499px) {
+      body.gr-on.scouting #windDial {
+        margin-left: 102px;
+        gap: 12px;
+        padding: 7px 22px 7px 7px;
+      }
+
+      body.gr-on.scouting .wd-dial {
+        width: 82px;
+        height: 82px;
+      }
+
+      body.gr-on.scouting .wd-txt b {
+        font-size: 34px;
+      }
+
+      body.gr-on.scouting .wd-txt i {
+        font-size: 16px;
+      }
+    }
+
+    /*<tour>*/
+    /* THE CADDIE'S READ OF THE LIE (user request 2026-12-04: "the caddy is depicted on the screen ... a speech bubble
+       above him ... tell you that you're facing downhill or you're uphill. And give you a recommendation ... quick and
+       concise and out of the way, but it's there"): bottom left, beside the golfer, in the target view only */
+    #caddieTalk {
+      position: fixed;
+      left: 352px;
+      bottom: 84px;
+      z-index: 3;
+      display: none;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    #caddieTalk.on {
+      display: flex;
+      animation: ctIn .35s ease-out;
+    }
+
+    @keyframes ctIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .ct-bubble {
+      position: relative;
+      max-width: 340px;
+      padding: 8px 13px 10px;
+      border-radius: 14px;
+      background: rgba(250, 248, 240, .96);
+      color: #1d2733;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+      font-size: 13.5px;
+      line-height: 1.35;
+    }
+
+    .ct-bubble::after {
+      content: '';
+      position: absolute;
+      left: 30px;
+      bottom: -9px;
+      border: 9px solid transparent;
+      border-top-color: rgba(250, 248, 240, .96);
+      border-bottom: 0;
+    }
+
+    .ct-bubble small {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #6b7684;
+    }
+
+    .ct-bubble b {
+      display: block;
+      font-size: 16px;
+      font-weight: 800;
+      color: #0f5132;
+      margin: 1px 0 2px;
+    }
+
+    .ct-fig {
+      width: 70px;
+      margin-left: 8px;
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45));
+    }
+
+    .ct-fig svg {
+      display: block;
+      width: 100%;
+    }
+
+    /* (a short window: lower and smaller, so the bubble stays under the green read) */
+    @media (max-height: 800px) {
+      #caddieTalk {
+        bottom: 72px;
+        gap: 8px;
+      }
+
+      .ct-fig {
+        width: 56px;
+      }
+
+      .ct-bubble {
+        font-size: 13px;
+        padding: 6px 12px 8px;
+      }
+    }
+    /*</tour>*/
+
     /* (the top bar's wind cell isn't needed outside the putting green, where that cell is the distance scale) */
     body:not(.putt) .tb:has(#tbWind) {
       display: none !important;
@@ -9067,6 +9242,11 @@
         <div class="wd-txt"><b><span id="wdMph">0</span><small>mph</small></b><i id="wdWords">Calm</i><em id="wdLevel">calm</em></div>
       </div>
     </div>
+    <!--<tour>-->
+    <!-- the caddie's read of a sloped lie (a career with a caddie on the bag, on a hole, in the target view): updateCaddieTalk -->
+    <div id="caddieTalk"><div class="ct-bubble"><small id="ctWho"></small><b id="ctHead"></b><span id="ctLine"></span></div><div class="ct-fig" id="ctFig"></div></div>
+    <!--</tour>-->
+
     <div id="boot">Loading Three.js…</div>
     <script>
       window.addEventListener('error', function (e) {
@@ -9181,6 +9361,11 @@
         // rest); below the feet the strike is slopeBelowMm further off the centre per degree (it was 2 mm at any angle).
         slopeLaunch: 0.8, slopeLaunchMin: -20, slopeLaunchMax: 30, slopeSpinUp: 0.025, slopeSpinDown: 0.05, slopeSpeedUp: 0.005,
         cxSlopeDown: 0.04, slopeMax: 8, slopeSideK: 0.8, slopeBelowMm: 0.4,
+        // (user request 2026-12-04: "soften the downhill effect on the long clubs") downhill, the lower launch and spin are
+        // × slopeDownMin for a club of slopeDownLoft[0]° of loft or less, rising to the whole of it by slopeDownLoft[1]° (the
+        // 7 iron): a long club already launches low, and de-lofting it further dropped it out of the air at a new career's
+        // speed (Power 2, 5° down: the 5 iron carried 23 yds less, the driver 32). The difficulty stays as it is.
+        slopeDownLoft: [12, 28.5], slopeDownMin: 0.3,
         cxClub: 2.5,                    // dispersion factor at a total misfit (compounds; Dexterity does NOT excuse it)
         // raw difficulty penalty by bad shots in a row (user request, 2026-11-19: the first one forgiving, then compounding).
         // Was 0.45 × n × (1 + 0.15(n − 1)): 0.45, 1.04, 1.76, 2.61. Past the ladder each extra bad shot adds tiltLadderMore.
@@ -9538,7 +9723,9 @@
         const lie = LIES[env.lie], slope = slopeOf(env);
         // SLOPED LIES: the angles the spin, speed, side and difficulty follow (to slopeMax), and the launch (to a bunker face's)
         const slUp = clamp(slope.up, -TUNE.slopeMax, TUNE.slopeMax), slSide = clamp(slope.side, -TUNE.slopeMax, TUNE.slopeMax);
-        const slLaunch = clamp(TUNE.slopeLaunch * slope.up, TUNE.slopeLaunchMin, TUNE.slopeLaunchMax);
+        // (downhill, a long club takes less of it: slopeDownLoft)
+        const slDownK = slope.up < 0 ? clamp(lerp(TUNE.slopeDownMin, 1, (club.loft - TUNE.slopeDownLoft[0]) / (TUNE.slopeDownLoft[1] - TUNE.slopeDownLoft[0])), TUNE.slopeDownMin, 1) : 1;
+        const slLaunch = clamp(TUNE.slopeLaunch * slope.up * slDownK, TUNE.slopeLaunchMin, TUNE.slopeLaunchMax);
         const tilt = tiltPenalty(env.composure, env.badStreak);
         const comp = tilt > 0.005 ? 'tilted' : 'neutral';
         const dexF = statF(env.dex);                       // (past 1 with a caddie's help past 10)
@@ -9638,7 +9825,7 @@
         // spin off this lie at this swing's speed: More's risk is charged on that share (High 2 already at the cap gets
         // nothing from it, so pays nothing for it).
         const spinCapAsk = (a, own) => (a > 1 ? Math.max(1, Math.min(a, TUNE.spinAskMax, TUNE.spinMaxRpm / Math.max(1, own))) : a);
-        const slopeSpin = Math.max(0.5, 1 + (slUp > 0 ? TUNE.slopeSpinUp : TUNE.slopeSpinDown) * slUp);     // SLOPED LIES: more loft into it uphill, less down
+        const slopeSpin = Math.max(0.5, 1 + (slUp > 0 ? TUNE.slopeSpinUp : TUNE.slopeSpinDown * slDownK) * slUp);     // SLOPED LIES: more loft into it uphill, less down
         const spinRef = club.spin * setupBase * lie.spin * bsPower * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1) * slopeSpin;
         const hAsk = setupSpin / setupBase;
         const moreKept = spinGain > 1 ? clamp((spinCapAsk(hAsk * spinGain, spinRef) - spinCapAsk(hAsk, spinRef)) / (hAsk * (spinGain - 1)), 0, 1) : 1;
@@ -18608,20 +18795,27 @@
       // =====================================================================================================
       const CADDIES = [
         { id: 'scooter', short: 'Scooter', name: 'Scooter Briggs', tier: 1, rep: 0, hire: 750, loop: 25, comp: 0, per: 1, calm: 0,
-          bio: 'The muni\'s summer kid. Knows where every sprinkler head is, and how far to the front edge.', say: 'Shake it off, boss.' },
+          bio: 'The muni\'s summer kid. Knows where every sprinkler head is, and how far to the front edge.', say: 'Shake it off, boss.',
+          look: { cap: '#d63a44', skin: '#f1c9a5', shirt: '#3b6fb6' } },
         { id: 'lefty', short: 'Lefty', name: '“Lefty” Doyle', tier: 1, rep: 40, hire: 3000, loop: 60, comp: 1, per: 1, calm: 0,
-          bio: 'Forty years of loops. Says almost nothing, then points at the right club.', say: 'Next one.' },
+          bio: 'Forty years of loops. Says almost nothing, then points at the right club.', say: 'Next one.',
+          look: { cap: '#3d4a3a', skin: '#e2b48e', shirt: '#7a6f5c', hair: '#cfcfcf' } },
         { id: 'marisol', short: 'Marisol', name: 'Marisol Vega', tier: 2, rep: 80, hire: 8000, loop: 150, comp: 1, per: 2, calm: 1,
-          bio: 'Reads the Cedar Hollow greens like a book, and walks off a bad hole with you.', say: 'That hole\'s gone. This one\'s ours.' },
+          bio: 'Reads the Cedar Hollow greens like a book, and walks off a bad hole with you.', say: 'That hole\'s gone. This one\'s ours.',
+          look: { cap: '#0f7a5a', skin: '#c98f66', shirt: '#e9e6dc', hair: '#2b1a12' } },
         { id: 'walt', short: 'Big Walt', name: '“Big Walt” Okafor', tier: 3, rep: 120, hire: 15000, loop: 400, comp: 3, per: 1, calm: 2,
-          bio: 'Nothing rattles him, so nothing rattles you. Every hole starts fresh.', say: 'Breathe. New hole, new day.' },
+          bio: 'Nothing rattles him, so nothing rattles you. Every hole starts fresh.', say: 'Breathe. New hole, new day.',
+          look: { cap: '#1e2430', skin: '#6e4a33', shirt: '#2c4a7a' } },
         // the top of the shack (user request): two caddies at the same price, the same help with your head, and one extra:
         // Finch steadies your hands (+2 Dexterity), Dutch gets you swinging out of your shoes (+2 Power). Pick one.
         { id: 'finch', short: 'Finch', name: 'Eleanor Finch', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, dex: 2, calm: 2,
-          bio: 'Twenty years on tour bags. Her yardages are gospel and her voice is a sedative. Your hands stop shaking.', say: 'Forget it. Commit to this one.' },
+          bio: 'Twenty years on tour bags. Her yardages are gospel and her voice is a sedative. Your hands stop shaking.', say: 'Forget it. Commit to this one.',
+          look: { cap: '#f3efe4', skin: '#f0caa9', shirt: '#5b3f8c', hair: '#a65a24' } },
         { id: 'dutch', short: 'Dutch', name: '“Dutch” Van Rijn', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, pow: 2, calm: 2,
-          bio: 'A two-time long-drive champion who caddies now. He\'ll have you swinging out of your shoes.', say: 'Let it rip. I\'ll find it.' },
+          bio: 'A two-time long-drive champion who caddies now. He\'ll have you swinging out of your shoes.', say: 'Let it rip. I\'ll find it.',
+          look: { cap: '#f07c12', skin: '#f2cfae', shirt: '#1f2a44' } },
       ];
+      // (look: the caddie's cap, skin, shirt and hair in the figure the target view draws for their read of the lie)
       // a caddie's help, stat by stat (the career's stat keys)
       const caddieBonus = (c) => (c ? { power: c.pow || 0, dex: c.dex || 0, composure: c.comp || 0, perception: c.per || 0 } : { power: 0, dex: 0, composure: 0, perception: 0 });
       const caddieOf = () => (career && career.caddie && CADDIES.find((c) => c.id === career.caddie)) || null;
@@ -18641,6 +18835,67 @@
         const n = c.calm >= 2 ? 0 : Math.max(0, streak - 1);
         setTimeout(() => toast(`🧢 ${c.short}: “${c.say}”\nTilt ${streak} → ${n}`, 2400), 3400);      // (after the hole's own toast)
         return n;
+      }
+      // THE CADDIE'S READ OF THE LIE (user request 2026-12-04: "the caddy is depicted on the screen and he has some kind of
+      // speech bubble above him ... tell you that you're facing downhill or you're uphill. And give you a recommendation,
+      // like if you're downhill, he could warn you about the trajectory and how it's going to run ... quick and concise
+      // and out of the way, but it's there"). With a caddie on the bag, on a hole, looking at the target from a sloped lie:
+      // the caddie, bottom left, says which way the ground runs and what it does to the club in hand, in yards (the stock
+      // shot off this lie against the same off a flat one: SLOPED LIES), and what to do about it. Gone on a flat lie and
+      // once you step in to the ball.
+      function caddieFigSvg(c) {
+        const L = c.look || {}, cap = L.cap || '#1d6b3a', skin = L.skin || '#e8b98f', shirt = L.shirt || '#2c4a7a';
+        const ini = c.short.replace(/[^A-Za-z ]/g, '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+        return '<svg viewBox="0 0 80 100" aria-hidden="true">'
+          + `<path d="M8 100 C10 74 22 64 40 64 C58 64 70 74 72 100 Z" fill="${shirt}"/>`               // shoulders
+          + '<path d="M25 68 H55 L58 100 H22 Z" fill="#f6f3ea"/><path d="M25 69.5 H55" stroke="#1d6b3a" stroke-width="3"/>'     // the bib
+          + `<text x="40" y="92" text-anchor="middle" font-size="15" font-weight="800" fill="#1d6b3a" font-family="system-ui, sans-serif">${ini}</text>`
+          + `<rect x="34" y="50" width="12" height="16" rx="4" fill="${skin}"/>`
+          + (L.hair ? `<path d="M23 34 C21 52 29 59 34 55 H46 C51 59 59 52 57 34 Z" fill="${L.hair}"/>` : '')
+          + `<circle cx="40" cy="38" r="16" fill="${skin}"/>`
+          + `<path d="M23 35 C23 17 57 17 57 35 Z" fill="${cap}"/><path d="M52 33 Q66 33 72 37 Q62 39.5 50 37 Z" fill="${cap}"/>`     // the cap
+          + '<circle cx="34.5" cy="40" r="1.9" fill="#222"/><circle cx="45.5" cy="40" r="1.9" fill="#222"/>'
+          + '<path d="M34.5 47 Q40 51 45.5 47" stroke="#222" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>';
+      }
+      const ctLast = { key: '', fig: '' };
+      function updateCaddieTalk(scouting) {
+        const el = $('caddieTalk'), c = caddieOn() ? caddieOf() : null;
+        if (!(c && scouting && hp.on && !hp.done && state.slope !== 'flat' && SLOPES[state.slope])) {
+          if (ctLast.key) { ctLast.key = ''; el.classList.remove('on'); }
+          return;
+        }
+        const su = setup(), club = CLUBS[state.club];
+        const key = [c.id, state.club, club.model || '', slopeKey(), state.lie, JSON.stringify(su), state.power, state.dex].join('|');
+        if (key === ctLast.key) return;
+        ctLast.key = key;
+        if (ctLast.fig !== c.id) { ctLast.fig = c.id; $('ctFig').innerHTML = caddieFigSvg(c); }
+        // this club's stock shot off this lie, against the same swing off a flat one (yds)
+        const s = stockShot(state.club), { f } = stockFlightOf(state.club, su, 1, false, true);
+        const dC = Math.round(s.carry - f.carry / YD), dT = Math.round(s.total - Math.hypot(f.p.x, f.p.z) / YD), dS = Math.round(s.side - f.p.x / YD);
+        const sd = state.slopeDeg || SLOPES[state.slope], cat = state.slope;
+        const deg = Math.abs(cat === 'up' || cat === 'down' ? sd.up : sd.side), how = deg < 3 ? 'a little' : deg < 5 ? 'a fair bit' : 'steeply';
+        const name = club.name, drift = (n) => `${Math.abs(n)} yds ${n < 0 ? 'left' : 'right'}`;
+        let head, line;
+        if (cat === 'up') {
+          head = `You're hitting uphill`;
+          line = `It'll fly higher and land soft${dC < -1 ? `: ${-dC} yds shorter with the ${name}` : ''}.${dC <= -5 ? ' Take more club.' : ''}`;
+        } else if (cat === 'down') {
+          head = `You're hitting downhill`;
+          line = dC < -2 ? `It comes out low: ${-dC} yds less carry with the ${name}, then it runs.`
+            : `It comes out low and runs${dT > 1 ? `: ${dT} yds longer with the ${name}` : ''}.${dT >= 5 ? ' Take less club.' : ''}`;
+          line += ' Stay down through it.';
+        } else {
+          const above = cat === 'above';
+          head = `Ball's ${above ? 'above' : 'below'} your feet`;
+          line = `It'll start ${above ? 'left and draw' : 'right and fade'}${Math.abs(dS) >= 1 ? `, about ${Math.abs(dS)} yds` : ''}. Aim ${above ? 'right' : 'left'} of your target.`;
+        }
+        // the other way the ground runs, when it's enough to matter
+        if ((cat === 'up' || cat === 'down') && Math.abs(dS) >= 3) line += ` It'll drift ${drift(dS)} too.`;
+        else if ((cat === 'above' || cat === 'below') && Math.abs(sd.up) >= 2 && Math.abs(dC) >= 3) line += sd.up > 0 ? ` Uphill too: ${Math.abs(dC)} yds shorter.` : ' Downhill too: it\'ll run.';
+        setText('ctWho', `🧢 ${c.short}`);
+        setText('ctHead', `${head}, ${how}`);
+        setText('ctLine', line);
+        el.classList.add('on');
       }
       function openCaddies() {
         clearDemo();
@@ -22034,6 +22289,15 @@
         $('wdArrow').style.transform = `rotate(${a.toFixed(1)}deg)`;
         el.style.setProperty('--wd-speed', `${clamp(2.6 - mph * 0.07, 0.55, 2.6).toFixed(2)}s`);
       }
+      // THE TARGET VIEW (user request 2026-12-04): looking at the target before stepping in to the ball on a full shot (the
+      // range or a hole; not chipping or putting), body.scouting brings the wind dial down to the middle of the screen,
+      // bigger (CSS), once a hole's title card has gone; and in a career the caddie reads a sloped lie (updateCaddieTalk)
+      let scoutingOn = false;
+      function updateScoutUI() {
+        const on = !isPutt() && !isChip() && state.view === 'scout' && !swing.active && !document.body.classList.contains('home-on') && !$('holeTitle').classList.contains('on');
+        if (on !== scoutingOn) { scoutingOn = on; document.body.classList.toggle('scouting', on); }
+        /*<tour>*/updateCaddieTalk(on);/*</tour>*/
+      }
       function syncPanel() {
         if (isPutt()) renderPutterCard();                    // the putting green's bag
         $('inSwingPx').value = state.cal.swingPx; $('inVTarget').value = state.cal.vTarget;
@@ -23182,6 +23446,7 @@
         /*</tour>*/
         updateCamera(dt, now);
         if (isPutt()) updatePuttHUD(); else updateHUD();
+        updateScoutUI();                                             // (the wind dial in the target view, the caddie's read)
         hideOldTracersAtAddress();
         if (hp.on) { drawHoleMap(); drawGreenRead(); }
         else if (state.mode === 'range' && !document.body.classList.contains('home-on')) drawRangeMap();     // the range's own map
