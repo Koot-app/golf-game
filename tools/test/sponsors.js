@@ -1,0 +1,121 @@
+// SPONSORS (user request, 2026-12-05): winning invitationals in a row opens sponsorship deals (1 win: a putter deal,
+// 2 in a row: one kind of club, 3 in a row: a staff deal). A sponsor pays an appearance fee for every rival match or
+// invitational you finish, by the circuit it's played on, and you play their clubs and nobody else's (free from them).
+// A contract runs for SPONSOR.term matches; a title won in it earns the renewal, otherwise it lapses.
+//   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" sponsors @tools/test/sponsors.js "window.__x=1" sponsors
+// A career on this PC only (no profile, nothing sent to the server). Invitationals are settled with a made-up card
+// (nine aces wins, nine 12s loses); rival matches are teed off through the clubhouse and settled with made-up holes.
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (id) => document.getElementById(id);
+  for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
+  localStorage.clear(); window.confirm = () => true;
+  const g = window.__golf, out = [], say = (ok, t) => out.push(`${(ok ? 'ok' : 'FAIL').padEnd(5)} ${t}`);
+  $('chName').value = 'SP' + (Date.now() % 1e4); g.createCareer(); await sleep(500);
+  const C = () => g.career, S = (id) => g.SPONSORS.find((s) => s.id === id), cur = () => g.sponsorOf();
+  C().cash = 5000;
+  const tour = (id, win) => {
+    const T = g.TOURS.find((t) => t.id === id);
+    g.setCourse(T.tier, true);
+    const t = { id, tier: T.tier, no: C().history.length + 1, salt: 7, holes: Array.from({ length: 9 }, () => ({ strokes: win ? 1 : 12, putts: 0, pen: 0, par: 4 })), paid: true, settled: false };
+    C().tour = t;
+    const cash0 = C().cash, msg = g.settleTour(t);
+    C().tour = null;
+    return { t, msg, d: C().cash - cash0 };
+  };
+  const match = async (win, kind = 'end') => {
+    g.openClubhouse(); await sleep(200); g.openMatchPicker(); await sleep(200);
+    g.teeOffMatch(); await sleep(300); g.closeRoundIntro(); g.startMatch(); await sleep(700);
+    const m = C().match;
+    if (kind === 'end') m.holes = Array.from({ length: 9 }, () => ({ me: win ? 3 : 6, npc: win ? 6 : 3, putts: 1, pen: 0, par: 4 }));
+    const cash0 = C().cash, msg = g.settleMatch(kind);
+    const res = { m, msg, d: C().cash - cash0 };
+    g.quitRound(); await sleep(500);
+    if (g.tossOpen) g.closeToss();
+    return res;
+  };
+  const rows = () => [...document.querySelectorAll('#spList .cd-row')];
+
+  // ---- nothing yet
+  say(g.invRun() === 0 && g.sponsorLevel() === 0 && !cur(), 'a new career: no streak, no deals, no sponsor');
+  say(g.sponsorSign('sp-ping-p') === false && !cur(), 'signing with no title won is refused');
+  g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(300);
+  say(rows().length === g.SPONSORS.length && !document.querySelector('#spList [data-sign]'), `the desk lists ${rows().length} deals, none to sign`);
+  say(/Win an invitational to get a deal/.test($('chSpLine').textContent), `the lobby's sign: "${$('chSpLine').textContent}"`);
+  // ---- the fees
+  const fees = (id) => [1, 2, 3, 4].map((t) => g.sponsorFee(S(id), t)).join('/');
+  say(fees('sp-ping-p') === '25/100/400/1200' && fees('sp-cal') === '150/600/2400/7200', `fees by circuit: Ping putter ${fees('sp-ping-p')} · Callaway staff ${fees('sp-cal')}`);
+  say(g.SPONSORS.every((s) => ['driver', 'wood', 'iron', 'wedge'].every((k) => !s[k] || s[k].every((id) => g.CLUB_MODELS[id] && g.CLUB_MODELS[id].kind === k && !g.CLUB_MODELS[id].lux && g.CLUB_MODELS[id].price > 0))
+    && (!s.putter || s.putter.every((id) => g.PUTTERS[id] && g.SHOP.putters[id] && !g.PUTTERS[id].lux))), 'every deal\'s clubs are in the shop, of the right kind, none of them luxury or used');
+  // ---- a loss, then a win: putter deals
+  let r = tour('muniopen', false);
+  say(g.invRun() === 0 && g.sponsorLevel() === 0, 'an invitational lost: still nothing');
+  r = tour('muniopen', true);
+  say(g.invRun() === 1 && g.sponsorLevel() === 1 && r.t.outcome.spOpen === 1 && /putter deals are on the table/.test(r.msg), `a win: 1 in a row, putter deals open ("${r.msg.split('\n').pop()}")`);
+  say(g.sponsorSign('sp-mizuno-i') === false, 'a club deal still needs two in a row');
+  const bag0 = JSON.stringify(C().bag);
+  say(g.sponsorSign('sp-ping-p') === true && cur() === S('sp-ping-p') && C().sponsor.left === g.SPONSOR.term, `signed with Ping for ${C().sponsor.left} matches`);
+  say(C().putter === 'p-pldanser' && C().putters.includes('p-pldanser') && C().putters.includes('p-wh2') && JSON.stringify(C().bag) === bag0, `their putter is in the bag (${g.PUTTERS[C().putter].name}); the old one is kept; the clubs are untouched`);
+  say(!g.sponsorAllows('p-wh2') && !g.sponsorAllows('p-spider') && g.sponsorAllows('p-pldanser') && g.sponsorAllows('i-qimax') && g.sponsorAllows('d-qi4d'), 'only their putter may be used; every other kind is still your own choice');
+  g.openShop(); await sleep(200); document.querySelector('#shTabs [data-tab=putter]').click(); await sleep(200);
+  const locks = [...document.querySelectorAll('#shList button')].filter((b) => /Under contract with Ping/.test(b.textContent)).length;
+  say(locks === Object.keys(g.SHOP.putters).length - 1 && !document.querySelector('#shList [data-buyputter], #shList [data-useputter]'), `the pro shop's putters: ${locks} locked, none to buy or swap in`);
+  // ---- the appearance fee
+  r = await match(true);
+  say(r.m.outcome && r.m.outcome.sp && r.m.outcome.sp.fee === 25 && r.d === r.m.net + 25 && C().sponsor.left === g.SPONSOR.term - 1 && C().history[C().history.length - 1].sp === 25,
+    `a match won at the muni: ${r.m.net} from the match + 25 from Ping = ${r.d}; ${C().sponsor.left} matches left`);
+  say(/Ping appearance fee \+\$25 · 9 matches left/.test(r.msg), `the card says so: "${r.msg.split('\n').pop()}"`);
+  r = await match(false);
+  say(r.d === r.m.net + 25 && C().sponsor.left === g.SPONSOR.term - 2, `a match lost still pays the fee (${r.m.net} + 25 = ${r.d})`);
+  r = await match(false, 'forfeit');
+  say(!/appearance fee/.test(r.msg) && C().sponsor.left === g.SPONSOR.term - 2, 'a forfeit pays nothing and doesn\'t count');
+  // ---- the contract runs out with no title in it: it lapses, and the streak with it
+  C().sponsor.left = 1;
+  r = await match(true);
+  say(!cur() && C().sponsor === null && g.invRun() === 0 && g.sponsorLevel() === 0 && /lapses/.test(r.msg), `the last match of a contract with no title: "${r.msg.split('\n').pop()}"`);
+  say(g.sponsorSign('sp-ping-p') === false, '...and signing again needs a new win');
+  // ---- a title under contract earns the renewal
+  tour('muniopen', true); g.sponsorSign('sp-sc-p');
+  r = tour('muniopen', true);
+  say(C().sponsor.title === true && g.invRun() === 2 && r.t.outcome.sp.fee === 30 && r.t.outcome.spOpen === 2, `a title under contract: renewal earned, 2 in a row, Scotty Cameron's fee ${r.t.outcome.sp.fee}, club deals open`);
+  C().sponsor.left = 1;
+  r = tour('muniopen', false);
+  say(!cur() && g.invRun() === 0 && C().spKeep === 1 && g.sponsorLevel() === 1 && /earned the renewal/.test(r.msg), `the contract ends on a lost event: the streak is gone but the renewal holds ("${r.msg.split('\n').pop()}")`);
+  say(g.sponsorSign('sp-mizuno-i') === false && g.sponsorSign('sp-lab-p') === true && !C().spKeep, 'the renewal opens putter deals only, and signing uses it up');
+  // ---- buying out
+  const c0 = C().cash; g.openSponsors(); await sleep(200);
+  document.querySelector('#spList [data-out]').click(); await sleep(200);
+  say(!cur() && c0 - C().cash === 3 * g.sponsorFee(S('sp-lab-p'), C().tierMax), `buying out of LAB Golf costs three fees: ${c0 - C().cash}`);
+  // ---- two in a row: a club deal (the irons, as a whole set)
+  C().spRun = 2;
+  say(g.sponsorSign('sp-mizuno-i') === true && [4, 5, 6, 7, 8, 9, 10].every((i) => C().bag[i] === 'i-jpxhm'), 'signed with Mizuno: the whole set of their irons is in the bag');
+  say(C().spares.filter((s) => s.id === 'i-ap1').length === 4 && C().issued.length === 7 && C().putter === 'p-oz1', `the old irons wait in the locker (${C().spares.filter((s) => s.id === 'i-ap1').length} clubs); 7 clubs flagged as the sponsor's; the putter is your own choice again`);
+  say(!g.sponsorAllows('i-qimax') && !g.sponsorAllows('i-ap1') && g.sponsorAllows('d-qi4d') && g.sponsorAllows('p-wh2'), 'only Mizuno irons now; woods, wedges and putter are free');
+  g.openShop(); await sleep(200); document.querySelector('#shTabs [data-tab=iron]').click(); await sleep(200);
+  say(!document.querySelector('#shList [data-buy]') && [...document.querySelectorAll('#shList button')].filter((b) => /Under contract with Mizuno/.test(b.textContent)).length >= 8, 'the pro shop sells no other irons while signed');
+  document.querySelector('#shTabs [data-tab=bag]').click(); await sleep(200);
+  say([...document.querySelectorAll('#shList .sh-row.locker button')].some((b) => b.disabled && /Under contract/.test(b.textContent)) && !!document.querySelector('#shList [data-sell="i-ap1"]'), 'the old irons can\'t be swapped back in, but they are still yours to sell');
+  // ---- three in a row: a staff deal replaces it
+  C().spRun = 3; g.openSponsors(); await sleep(200);
+  say(document.querySelectorAll('#spList [data-sign]').length === 3 && [...document.querySelectorAll('#spList [data-sign]')].every((b) => /Move up/.test(b.textContent)), 'the desk: the three staff deals can be signed (moving up), the rest are under contract');
+  document.querySelector('#spList [data-sign="sp-cal"]').click(); await sleep(300);
+  const b = C().bag;
+  say(cur() === S('sp-cal') && b[0] === 'd-maxd' && b[3] === 'f-maxd' && [4, 5, 6, 7, 8, 9, 10].every((i) => b[i] === 'i-ai200') && b[12] === 'w-cb12' && C().sponsor.left === g.SPONSOR.term,
+    `Callaway: ${g.CLUB_MODELS[b[0]].name} driver, ${g.CLUB_MODELS[b[3]].name}, ${g.CLUB_MODELS[b[7]].name} irons, ${g.CLUB_MODELS[b[12]].name} sand wedge`);
+  say(b[1] === undefined && b[11] === undefined, 'slots you didn\'t carry stay empty');
+  g.openShop(); await sleep(200); document.querySelector('#shTabs [data-tab=bag]').click(); await sleep(200);
+  const miz = [...document.querySelectorAll('#shList .sh-row.locker')].find((x) => /Mizuno/.test(x.textContent));
+  say(!!miz && [...miz.querySelectorAll('button')].every((x) => x.disabled) && /not for sale/.test(miz.textContent), 'the Mizuno irons, a sponsor\'s gift, can\'t be sold (or swapped in under Callaway)');
+  document.querySelector('#shTabs [data-tab=wedge]').click(); await sleep(200);
+  const c1 = C().cash, van = document.querySelector('#shList [data-van="w-opus"][data-slots="11"]');
+  if (van) van.click(); await sleep(200);
+  say(!!van && C().bag[11] === 'w-opus' && C().cash === c1 && C().issued.includes('11:w-opus'), 'a Callaway gap wedge from the tour van: free, and flagged as theirs');
+  say(!document.querySelector('#shList [data-buy]'), 'no wedge is for sale while Callaway covers them');
+  g.openClubhouse(); await sleep(300);
+  say(/Callaway · 10 matches left/.test($('chSpLine').textContent) && /💼 Callaway/.test($('chRank').textContent), `the lobby: "${$('chSpLine').textContent}" · "${$('chRank').textContent}"`);
+  // ---- on a bigger circuit the same deal pays more
+  C().tierMax = 3; C().tier = 3; C().rep = 300; C().cash = 50000;
+  r = await match(true);
+  say(r.m.outcome.sp.fee === 2400 && r.d === r.m.net + 2400, `a match at Hawthorne: Callaway pays ${r.m.outcome.sp.fee}`);
+  g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(400);
+  return out.join('\n') + `\n${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.length}`;
+})()

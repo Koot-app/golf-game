@@ -1884,6 +1884,7 @@
     #clubhouse.friends #chFriends,
     #clubhouse.chal #chChal,
     #clubhouse.caddie #chCaddie,
+    #clubhouse.sponsor #chSponsor,
     #clubhouse.trophy #chTrophy,
     #clubhouse.tour #chTour,
     #clubhouse.bagroom #chBagRoom {
@@ -1894,6 +1895,7 @@
     #chTour,
     #chShop,
     #chCaddie,
+    #chSponsor,
     #chTrophy,
     #chCoach,
     #chFriends,
@@ -8027,6 +8029,71 @@
       color: #ffd98a;
     }
 
+    /* the sponsors' desk (user request 2026-12-05): its sign in the lobby, your streak and contract, then the deals as
+       the caddie shack's rows */
+    .ch-spots .ch-menu [data-go=sponsor] {
+      left: 63.1%;
+      top: 82%;
+    }
+
+    #clubhouse #chSponsor .sh-list {
+      max-height: calc(100vh - 365px);
+    }
+
+    .sp-now {
+      margin: 0 0 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(216, 180, 90, .3);
+      background: rgba(255, 236, 196, .06);
+      font-size: 13px;
+      color: #f3e6c8;
+    }
+
+    .sp-now b {
+      color: #f6dc95;
+    }
+
+    .sp-steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+
+    .sp-steps span {
+      flex: 1;
+      min-width: 140px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(216, 180, 90, .22);
+      font-size: 11.5px;
+      color: #cdbb98;
+    }
+
+    .sp-steps span.on {
+      border-color: #6fbf7f;
+      background: rgba(94, 224, 138, .1);
+      color: #b9f5cb;
+    }
+
+    .sp-deal {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(216, 180, 90, .2);
+      line-height: 1.5;
+    }
+
+    .cd-face.sp {
+      border-radius: 10px;
+      font-size: 14px;
+    }
+
+    .cd-perks em.warn {
+      background: rgba(255, 170, 90, .16);
+      color: #ffcf9a;
+    }
+
     .ch-spots .ch-menu [data-go=trophy] {
       left: 92%;
       top: 82%;
@@ -9068,6 +9135,7 @@
           <button data-go="friends" id="chFriendsBtn"><b>🤝 Friends</b><i>Challenge a friend to a round</i></button>
           <button data-go="range" class="wide"><b>🎯 Practice range</b><i>Hit balls with your own game (Esc)</i></button>
           <button data-go="caddie"><b>🧢 Caddie shack</b><i>Hire a looper</i></button>
+          <button data-go="sponsor"><b>💼 Sponsors</b><i id="chSpLine">Win an invitational to get a deal</i></button>
           <button data-go="trophy"><b>🏆 Trophy room</b><i>Your collection</i></button>
           <button data-go="bagroom"><b>🎒 Your bag</b><i>Every club, every number</i></button>
         </div>
@@ -9103,6 +9171,16 @@
         <div class="sh-list" id="cdList"></div>
         <div class="ch-msg" id="cdMsg"></div>
         <div class="ch-btns"><button id="cdBack">Back to the clubhouse (Esc)</button></div>
+      </div>
+      <!-- SPONSORS (user request 2026-12-05): deals earned by winning invitationals in a row -->
+      <div id="chSponsor">
+        <div class="sh-top"><div class="ch-lead">The sponsors' desk</div><span class="sh-cash" id="spCash"></span></div>
+        <p class="ch-p">Win invitationals in a row and the equipment makers come calling. Sign with one and they pay you an appearance fee
+          every time you finish a rival match or an invitational, more on the bigger circuits. In return you play their clubs and
+          nobody else's: they supply them free. One sponsor at a time.</p>
+        <div class="sh-list"><div class="sp-now" id="spNow"></div><div id="spList"></div></div>
+        <div class="ch-msg" id="spMsg"></div>
+        <div class="ch-btns"><button id="spBack">Back to the clubhouse (Esc)</button></div>
       </div>
       <div id="chBagRoom">
         <div class="sh-top"><div class="ch-lead" id="brLead">Your bag</div><span class="sh-cash" id="brValue"></span></div>
@@ -16158,6 +16236,7 @@
           unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false },
           match: null, history: [], rounds: [], pvpSeen: [], trophies: [], titles: [], created: Date.now(), stamp: 0, tierMax: 1,
           season: seasonNo(), past: [],                      // (seasons: this one, and how each one before it finished)
+          sponsor: null, issued: [],                         // (sponsors: the contract, and the clubs a sponsor gave you)
         };
       }
       // switch the game over to the career (its stats), and back to the player's own
@@ -16209,7 +16288,11 @@
         if (!session) $('chPwForm').classList.remove('on');
         setText('chMedal', career.name.slice(0, 2).toUpperCase());
         const colv = collectionOf(career.trophies).value;
-        setText('chRank', `${rankOf(career.rep || 0)} · ${CAREER.tiers[career.tier]} circuit${caddieOf() ? ` · 🧢 ${caddieOf().short}` : ''}${colv ? ` · 🏆 ${money(colv)}` : ''}`);
+        setText('chRank', `${rankOf(career.rep || 0)} · ${CAREER.tiers[career.tier]} circuit${caddieOf() ? ` · 🧢 ${caddieOf().short}` : ''}${sponsorOf() ? ` · 💼 ${sponsorOf().brand}` : ''}${colv ? ` · 🏆 ${money(colv)}` : ''}`);
+        {   // the sponsors' sign in the lobby: your contract, or whether a deal is on the table
+          const S = sponsorOf(), n = S ? career.sponsor.left : 0;
+          setText('chSpLine', S ? `${S.brand} · ${n} match${n === 1 ? '' : 'es'} left` : sponsorLevel() ? 'A deal is on the table' : 'Win an invitational to get a deal');
+        }
         $('chCash').innerHTML = career.debt ? `${money(career.cash)} <span class="owe">owe ${money(career.debt)}</span>` : money(career.cash);
         $('chCash').title = career.debt ? `You owe ${money(career.debt)}: it comes out of your cash when your next match or invitational is settled` : '';
         setText('chRep', String(career.rep));
@@ -16304,7 +16387,7 @@
         const ch = $('clubhouse');
         ch.classList.add('on'); clubOpen = true;
         setText('chMsg', '');
-        ch.classList.remove('match', 'shop', 'coach', 'friends', 'chal', 'caddie', 'trophy', 'tour', 'bagroom');
+        ch.classList.remove('match', 'shop', 'coach', 'friends', 'chal', 'caddie', 'sponsor', 'trophy', 'tour', 'bagroom');
         trophyView = null; bagView = null; bagFromTrophy = false;     // (back in your own clubhouse)
         if (career && careerOn) clearDemo();                 // back from a free demo
         if (!career) {                                       // who's playing? (signed in but nothing here yet: fetch it)
@@ -16339,7 +16422,7 @@
       let siMode = 'in';
       function renderSignIn(msg = '') {
         const ch = $('clubhouse'), local = readCareer(CAREER.key);
-        ch.classList.add('new'); ch.classList.remove('hub', 'match', 'shop', 'coach', 'friends', 'chal', 'caddie', 'trophy', 'tour', 'bagroom');
+        ch.classList.add('new'); ch.classList.remove('hub', 'match', 'shop', 'coach', 'friends', 'chal', 'caddie', 'sponsor', 'trophy', 'tour', 'bagroom');
         setText('chTag', 'Profiles');
         $('chNew').className = siMode + (siMode === 'local' && local ? ' continue' : '') + (local ? '' : ' nobring');
         for (const b of $('siTabs').children) b.classList.toggle('on', b.dataset.si === siMode);
@@ -16491,7 +16574,7 @@
       const liveMatchMsg = () => { const m = career.match; return `You've got a match on vs ${npcById(m.npc).nick} (${money(m.stake)}${m.format === 'skins' ? ' a hole' : ''}): finish it or forfeit it first. The money riding on it isn't yours to spend yet.`; };
       function clubhouseGo(where) {
         if (where === 'range') return careerToRange();
-        if (['shop', 'coach', 'caddie'].includes(where) && liveMatch()) return setText('chMsg', liveMatchMsg());
+        if (['shop', 'coach', 'caddie', 'sponsor'].includes(where) && liveMatch()) return setText('chMsg', liveMatchMsg());
         if (where === 'match') {                             // one round at a time: a friend round left part-way comes first
           const pc = career.pvpCard;
           if (pc && pc.holes.length) return setText('chMsg', `Finish your round against ${pc.vsName} first (🤝 Friends → Resume).`);
@@ -16500,6 +16583,7 @@
         }
         if (where === 'friends') return openFriends();
         if (where === 'caddie') return openCaddies();
+        if (where === 'sponsor') return openSponsors();
         if (where === 'trophy') return openTrophies();
         if (where === 'bagroom') return openBagRoom();
         if (where === 'shop') return openShop();
@@ -16523,7 +16607,7 @@
         }
         if (trophyView && $('clubhouse').classList.contains('trophy')) { if (e.code === 'Escape') { e.preventDefault(); openFriends(); } return; }   // visiting: back to Friends
         if ((bagView || bagFromTrophy) && $('clubhouse').classList.contains('bagroom')) { if (e.code === 'Escape') { e.preventDefault(); bagRoomBack(); } return; }    // a bag opened from a trophy room: back there
-        if (['coach', 'caddie', 'trophy', 'tour', 'bagroom'].some((v) => $('clubhouse').classList.contains(v))) { if (e.code === 'Escape') { e.preventDefault(); openClubhouse(); } return; }
+        if (['coach', 'caddie', 'sponsor', 'trophy', 'tour', 'bagroom'].some((v) => $('clubhouse').classList.contains(v))) { if (e.code === 'Escape') { e.preventDefault(); openClubhouse(); } return; }
         if ($('clubhouse').classList.contains('shop')) {       // the pro shop: 1–6 tabs, Esc back
           const tabs = ['iron', 'driver', 'wood', 'wedge', 'putter', 'bag'], dg = /^Digit([1-6])$/.exec(e.code);
           if (e.code === 'Escape') { e.preventDefault(); openClubhouse(); }
@@ -16566,8 +16650,9 @@
         coach: { name: 'The Teaching Bay', panel: '🎓 The coach' }, bar: { name: 'The 19th Hole', panel: '🤝 Friends' },
         tee: { name: 'The First Tee', panel: '⛳ Rivals' }, shack: { name: 'The Caddie Shack', panel: '🧢 Caddies' },
         trophy: { name: 'The Trophy Room', panel: '🏆 Trophy room' }, tourney: { name: 'The First Tee', panel: '🏆 Invitationals' }, locker: { name: 'The Locker Room', panel: '🎒 Your bag' },
+        sponsor: { name: 'The Sponsors\' Desk', panel: '💼 Sponsors' },      // (in the pro shop: its picture)
       };
-      const chRoomOf = (cl) => (cl.contains('bagroom') ? 'locker' : cl.contains('tour') ? 'tourney' : cl.contains('trophy') ? 'trophy' : cl.contains('caddie') ? 'shack' :cl.contains('coach') ? 'coach' : cl.contains('shop') ? 'shop' : cl.contains('friends') || cl.contains('chal') ? 'bar' : cl.contains('match') ? 'tee' : 'lobby');
+      const chRoomOf = (cl) => (cl.contains('bagroom') ? 'locker' : cl.contains('tour') ? 'tourney' : cl.contains('trophy') ? 'trophy' : cl.contains('caddie') ? 'shack' : cl.contains('sponsor') ? 'sponsor' : cl.contains('coach') ? 'coach' : cl.contains('shop') ? 'shop' : cl.contains('friends') || cl.contains('chal') ? 'bar' : cl.contains('match') ? 'tee' : 'lobby');
       // each circuit's course has a clubhouse of its own (user request, 2026-11-21): the muni's wood-panelled lobby, Cedar
       // Hollow's timber lodge, Hawthorne's grand club room. Same floor plan, so the signs stay on their doors.
       const CH_LOBBY = { 1: 'Rolling Pines Clubhouse', 2: 'The Cedar Hollow Lodge', 3: 'The Hawthorne Clubhouse', 4: 'The Blackwater Clubhouse' };
@@ -16728,6 +16813,7 @@
       const rankOf = (rep) => RANKS.filter(([r]) => rep >= r).pop()[1];
 
       function chScene(room) {
+        if (room === 'sponsor') room = 'shop';                // (the sponsors' desk is in the pro shop)
         const W = 1600, H = 900;
         const lamp = (x, len = 70) => `<line x1="${x}" y1="0" x2="${x}" y2="${len}" stroke="#1a110a" stroke-width="3"/><path d="M${x - 34} ${len + 30} L${x - 18} ${len} H${x + 18} L${x + 34} ${len + 30} Z" fill="#2b1c10" stroke="#c9a253" stroke-width="2"/>`
           + `<ellipse cx="${x}" cy="${len + 32}" rx="34" ry="6" fill="#ffe2a0"/><circle cx="${x}" cy="${len + 90}" r="190" fill="url(#glow)"/>`;
@@ -16767,6 +16853,7 @@
             <circle cx="1262" cy="618" r="8" fill="#222"/><circle cx="1277" cy="603" r="8" fill="#333"/><circle cx="1292" cy="623" r="8" fill="#1d3a6b"/>
             <path d="M1135 640 L1110 790 M1185 640 L1210 790 M1160 640 L1160 785" stroke="#2a190d" stroke-width="7" stroke-linecap="round"/>
             <path d="M780 790 L755 895 M840 790 L865 895 M810 790 V890" stroke="#2a190d" stroke-width="7" stroke-linecap="round"/>
+            <path d="M980 790 L955 895 M1040 790 L1065 895 M1010 790 V890" stroke="#2a190d" stroke-width="7" stroke-linecap="round"/>
             <path d="M1442 790 L1417 895 M1502 790 L1527 895 M1472 790 V890" stroke="#2a190d" stroke-width="7" stroke-linecap="round"/>
             <path d="M1186 810 L1166 895 M1246 810 L1266 895 M1216 810 V890" stroke="#2a190d" stroke-width="7" stroke-linecap="round"/>`;
 
@@ -19672,12 +19759,18 @@
         const spareSlots = slots.filter((i) => spareAt(i, id)), spare = spareSlots.length > 0;     // (in your locker)
         const bias = s.bias ? 'some clubs push or pull' : s.offset >= 0.8 ? 'draw bias' : s.offset <= -0.3 ? 'fade bias' : s.offset >= 0.4 ? 'slight draw bias' : 'neutral';
         const forSale = m.price > 0;
+        // SPONSORS: a kind your sponsor covers takes only their models (the rest are locked), and theirs are free
+        const locked = !sponsorAllows(id), van = sponsorFree(id);
         let btns = '';
-        if (m.kind === 'iron') btns = owned ? '<button disabled>Your irons</button>' : spare ? `<button class="buy" data-swap="${id}">In your locker · swap them in</button>` : forSale ? `<button class="buy" data-buy="${id}" data-slots="${slots.join(',')}" ${career.cash < m.price ? 'disabled' : ''}>Buy the set (4–PW) · ${money(m.price)}</button>` : '<button disabled>Not for sale</button>';
+        if (locked) btns = `<button disabled>${sponsorLock(id)}</button>`;
+        else if (m.kind === 'iron') btns = owned ? '<button disabled>Your irons</button>' : spare ? `<button class="buy" data-swap="${id}">In your locker · swap them in</button>`
+          : van ? `<button class="buy" data-van="${id}" data-slots="${slots.join(',')}">The set (4–PW) · free from ${sponsorOf().brand}</button>`
+          : forSale ? `<button class="buy" data-buy="${id}" data-slots="${slots.join(',')}" ${career.cash < m.price ? 'disabled' : ''}>Buy the set (4–PW) · ${money(m.price)}</button>` : '<button disabled>Not for sale</button>';
         else {
           const per = m.price;
           for (const i of slots) {
             btns += career.bag[i] === id ? `<button disabled>✓ ${SLOT_NAME(i)}</button>` : spareAt(i, id) ? `<button class="buy" data-swap="${id}" data-slot="${i}">${slots.length > 1 ? `${SLOT_NAME(i)} · ` : ''}In your locker · swap in</button>`
+              : van ? `<button class="buy" data-van="${id}" data-slots="${i}">${slots.length > 1 ? `${SLOT_NAME(i)} · ` : ''}free from ${sponsorOf().brand}</button>`
               : forSale ? `<button class="buy" data-buy="${id}" data-slots="${i}" ${career.cash < per ? 'disabled' : ''}>${slots.length > 1 ? `${SLOT_NAME(i)} · ` : 'Buy · '}${money(per)}</button>` : '';
           }
           if (!forSale && !owned && !spare) btns = '<button disabled>Not for sale</button>';      // (a used club: only yours to swap back, never to buy)
@@ -19685,7 +19778,7 @@
         if (!owned || m.kind !== 'iron') btns += `<button data-try="${id}">Try it on the range</button>`;
         const where = [owned ? `✓ ${m.kind === 'iron' ? 'in your bag' : ownedAt.map(SLOT_NAME).join(', ')}` : '', spare ? `in your locker${m.kind === 'iron' ? '' : `: ${spareSlots.map(SLOT_NAME).join(', ')}`}` : ''].filter(Boolean).join(' · ');
         return `<div class="sh-item${owned ? ' owned' : ''}${m.lux ? ' lux' : ''}">
-          <div><div class="sh-name"><b>${m.lux ? '✦ ' : ''}${m.brand} ${m.name}</b>${where ? `<span>${where}</span>` : forSale ? `<em>${money(m.price)}${m.kind === 'iron' ? ' the set' : m.kind === 'wedge' || m.kind === 'wood' ? ' each' : ''}</em>` : ''}</div>
+          <div><div class="sh-name"><b>${m.lux ? '✦ ' : ''}${m.brand} ${m.name}</b>${where ? `<span>${where}</span>` : van ? '<em>free · your sponsor</em>' : forSale ? `<em>${money(m.price)}${m.kind === 'iron' ? ' the set' : m.kind === 'wedge' || m.kind === 'wood' ? ' each' : ''}</em>` : ''}</div>
             <div class="sh-note">${m.note}</div><div class="sh-tag">${bias}</div></div>
           <div class="sh-bars">${barRow('Distance', shopBar(m.kind, 'carry', s.carry))}${barRow('Stopping', shopBar(m.kind, 'roll', s.roll, true))}${barRow('Forgiveness', shopBar(m.kind, 'forgive', s.forgive))}${barRow('Shaping', shopBar(m.kind, 'shape', s.shape))}</div>
           <div class="sh-btns">${btns}</div></div>`;
@@ -19718,8 +19811,11 @@
         for (const id of ids) {
           const sp = SHOP.putters[id], p = P(id), owned = career.putters.includes(id), using = career.putter === id;
           if (sp.cat !== cat) { cat = sp.cat; h += LUX_CAT(cat); }
-          const btn =using ? '<button disabled>✓ In your bag</button>' : owned ? `<button data-useputter="${id}">Put it in the bag</button>` : sp.price ? `<button class="buy" data-buyputter="${id}" ${career.cash < sp.price ? 'disabled' : ''}>Buy · ${money(sp.price)}</button>` : '<button disabled>Not for sale</button>';
-          h += `<div class="sh-item${owned ? ' owned' : ''}${p.lux ? ' lux' : ''}"><div><div class="sh-name"><b>${p.lux ? '✦ ' : ''}${p.name}</b>${owned ? '<span>✓ yours</span>' : sp.price ? `<em>${money(sp.price)}</em>` : ''}</div><div class="sh-note">${sp.note}</div></div>
+          const locked = !sponsorAllows(id), van = sponsorFree(id);      // (sponsors: a putter deal takes only theirs, and it's free)
+          const btn =using ? '<button disabled>✓ In your bag</button>' : locked ? `<button disabled>${sponsorLock(id)}</button>` : owned ? `<button data-useputter="${id}">Put it in the bag</button>`
+            : van ? `<button class="buy" data-vanputter="${id}">Free from ${sponsorOf().brand}</button>`
+            : sp.price ? `<button class="buy" data-buyputter="${id}" ${career.cash < sp.price ? 'disabled' : ''}>Buy · ${money(sp.price)}</button>` : '<button disabled>Not for sale</button>';
+          h += `<div class="sh-item${owned ? ' owned' : ''}${p.lux ? ' lux' : ''}"><div><div class="sh-name"><b>${p.lux ? '✦ ' : ''}${p.name}</b>${owned ? '<span>✓ yours</span>' : van ? '<em>free · your sponsor</em>' : sp.price ? `<em>${money(sp.price)}</em>` : ''}</div><div class="sh-note">${sp.note}</div></div>
             <div class="sh-bars">${putterBarsHTML(p)}</div>
             <div class="sh-btns">${btn}${owned ? '' : `<button data-tryputter="${id}">Try it on the putting green</button>`}</div></div>`;
         }
@@ -19730,7 +19826,7 @@
         for (const [k, id] of Object.entries(career.bag)) {
           const i = +k, bag = inBag(i), snapped = career.snapped.includes(i);
           const btn = bag ? `<button data-locker="${i}">Put in the locker</button>` : `<button data-tobag="${i}" ${carried() >= SHOP.bagMax ? 'disabled' : ''}>Put in the bag</button>`;
-          h += `<div class="sh-row${bag ? '' : ' locker'}${snapped ? ' snapped' : ''}"><b>${CLUBS[i].name}</b><i>${modelName(id)}${snapped ? ' · snapped' : bag ? '' : ' · in your locker'}</i>${btn}</div>`;
+          h += `<div class="sh-row${bag ? '' : ' locker'}${snapped ? ' snapped' : ''}"><b>${CLUBS[i].name}</b><i>${modelName(id)}${isIssued(i, id) ? ' · 💼 from a sponsor' : ''}${snapped ? ' · snapped' : bag ? '' : ' · in your locker'}</i>${btn}</div>`;
         }
         h += `<div class="sh-row"><b>Putter</b><i>${PUTTERS[career.putter].name}</i><span></span></div>`;
         // the clubs you've replaced: in the locker, free to swap back (an iron set as one row)
@@ -19744,7 +19840,9 @@
             const sl = iron ? sp.filter((x) => x.id === s.id) : [s], snapped = sl.filter((x) => x.snapped);
             if (iron) sets.add(s.id);
             h += `<div class="sh-row locker${snapped.length ? ' snapped' : ''}"><b>${iron ? 'Irons' : CLUBS[s.i].name}</b><i>${modelName(s.id)}${iron ? ` · ${sl.map((x) => SLOT_NAME(x.i)).join(', ')}` : ''}${snapped.length ? ` · ${iron ? snapped.map((x) => SLOT_NAME(x.i)).join(', ') + ' ' : ''}snapped` : ''} · spare</i>`
-              + `<span class="sh-pair"><button data-swap="${s.id}" data-slot="${s.i}">Swap ${iron ? 'the set' : 'it'} into the bag</button><button data-sell="${s.id}" data-slot="${s.i}">Sell · ${money(sellPrice(s.id, sl))}</button></span></div>`;
+              // (sponsors: another maker's club can't go back in a kind your sponsor covers, and a club a sponsor gave you isn't the shop's to buy)
+              + `<span class="sh-pair">${sponsorAllows(s.id) ? `<button data-swap="${s.id}" data-slot="${s.i}">Swap ${iron ? 'the set' : 'it'} into the bag</button>` : `<button disabled>${sponsorLock(s.id)}</button>`}`
+              + `${sl.some((x) => isIssued(x.i, x.id)) ? '<button disabled title="A sponsor gave you this: it isn\'t the shop\'s to buy">From a sponsor · not for sale</button>' : `<button data-sell="${s.id}" data-slot="${s.i}">Sell · ${money(sellPrice(s.id, sl))}</button>`}</span></div>`;
           }
         }
         return h;
@@ -19784,11 +19882,20 @@
       function shopBuy(id, slots) {
         const m = CLUB_MODELS[id], price = m.price;
         if (slots.some((i) => career.bag[i] === id || spareAt(i, id))) return;          // (yours already: in the bag or the locker)
+        if (!sponsorAllows(id)) return;                                                 // (under contract: that kind is your sponsor's)
         if (career.cash < price || (m.lux && !luxBuyConfirm(modelName(id), price))) return;
         career.cash -= price;
         const old = slots.map((i) => career.bag[i]).filter(Boolean), waiting = [];
         for (const i of slots) if (slotIn(i, id)) waiting.push(CLUBS[i].name);
         shopChanged(`Bought: ${modelName(id)}${m.kind === 'iron' ? ' irons (4–PW)' : ` ${slots.map(SLOT_NAME).join(', ')}`} for ${money(price)}.${lockerNote(old, waiting)}`);
+      }
+      // SPONSORS: one of your sponsor's models, free from their tour van (an iron set whole, the rest a club at a time)
+      function shopVan(id, slots) {
+        const m = CLUB_MODELS[id];
+        if (!m || !sponsorFree(id) || !slots.every((i) => SHOP.slots[m.kind].includes(i))) return;
+        const old = slots.map((i) => career.bag[i]).filter((x) => x && x !== id), waiting = [];
+        for (const i of slots) if (sponsorIssue(i, id)) waiting.push(CLUBS[i].name);
+        shopChanged(`From ${sponsorOf().brand}'s tour van: ${modelName(id)}${m.kind === 'iron' ? ' irons (4–PW)' : ` ${slots.map(SLOT_NAME).join(', ')}`}, free.${lockerNote(old, waiting)}`);
       }
       // SELLING A SPARE (user request, 2026-11-21): the pro shop buys back a club from your locker (never one you carry):
       // a share of what it costs new (an iron set by the clubs in it, of the seven), half that if it's snapped; a used club
@@ -19804,7 +19911,7 @@
         const m = CLUB_MODELS[id];
         if (!m) return;
         const group = sellGroup(id, slot);
-        if (!group.length) return;
+        if (!group.length || group.some((s) => isIssued(s.i, s.id))) return;      // (a sponsor's club isn't the shop's to buy)
         const p = sellPrice(id, group), what = `${modelName(id)}${m.kind === 'iron' ? ` irons (${group.map((s) => SLOT_NAME(s.i)).join(', ')})` : ` ${SLOT_NAME(group[0].i)}`}`;
         if (!confirm(`Sell the ${what}${group.some((s) => s.snapped) ? ', snapped,' : ''} to the pro shop for ${money(p)}? It's gone for good.`)) return;
         career.spares = career.spares.filter((s) => !group.includes(s));
@@ -19817,6 +19924,7 @@
         if (!m) return;
         const back = career.spares.filter((s) => s.id === id && (m.kind === 'iron' || s.i === slot));
         if (!back.length) return;
+        if (!sponsorAllows(id)) return setText('shMsg', `${sponsorLock(id)}.`);
         const old = [], waiting = [];
         if (m.kind === 'iron') {
           // (the set in the bag goes to the locker whole, even its clubs the other set hasn't got)
@@ -19834,6 +19942,9 @@
         const d = b.dataset;
         if (d.tab) { shopTab = d.tab; setText('shMsg', ''); return renderShop(); }
         if (d.buy) return shopBuy(d.buy, d.slots.split(',').map(Number));
+        if (d.van) return shopVan(d.van, d.slots.split(',').map(Number));
+        if (d.vanputter) { const k = d.vanputter; if (!PUTTERS[k] || !sponsorFree(k)) return; if (!career.putters.includes(k)) career.putters.push(k); career.putter = k; state.putter = k; return shopChanged(`From ${sponsorOf().brand}'s tour van: the ${PUTTERS[k].name}, free. It's your putter now.`); }
+        if ((d.buyputter || d.useputter) && !sponsorAllows(d.buyputter || d.useputter)) return;      // (under contract: their putter only)
         if (d.swap) return lockerSwap(d.swap, +d.slot);
         if (d.sell) return sellSpare(d.sell, +d.slot);
         if (d.repair) { const i = +d.repair, p = repairPrice(i); if (career.cash < p) return; career.cash -= p; career.snapped = career.snapped.filter((x) => x !== i); return shopChanged(`Your ${CLUBS[i].name} is repaired (${money(p)}).`); }
@@ -20006,6 +20117,7 @@
       function pickPutter(k) {
         if (!PUTTERS[k] || swing.active || !isPutt()) return;
         /*<tour>*/if (hp.on && careerOn) return toast(`${PUTTERS[state.putter].name}\nOn the course you putt with the one in your bag`, 1600);
+        if (careerOn && !putterIsDemo(k) && !sponsorAllows(k)) return toast(`${PUTTERS[k].name}\n${sponsorLock(k)}: their putter only`, 1800);
         /*</tour>*/state.putter = k;
         /*<tour>*/if (careerOn && !putterIsDemo(k) && career.putter !== k) { career.putter = k; careerSave(); }/*</tour>*/
         syncPanel();
@@ -20423,7 +20535,8 @@
         // carrying luxury gear: the rival notices (and so does everyone else)
         const LUX_QUIP = { 1: 'Gold clubs? At the muni? Somebody\'s overcompensating.', 2: 'Ooh, the shiny set. Is that Daddy\'s money too?', 3: 'Ah, the good stuff. Lovely. Pity about the swing.', 4: 'Nice sticks. Out here everybody has nice sticks.' };
         const luxTxt = (!m.holes.length && luxCount(career) ? `\n✦ ${n.first} eyes your bag: “${LUX_QUIP[career.tier] || LUX_QUIP[3]}”` : '')
-          + (!m.holes.length && m.recFee === 'due' && recHolder(m.tier) ? `\n⛳ Your green fee goes to ${recHolder(m.tier).name}, who holds the course record (${recHolder(m.tier).gross})` : '');
+          + (!m.holes.length && m.recFee === 'due' && recHolder(m.tier) ? `\n⛳ Your green fee goes to ${recHolder(m.tier).name}, who holds the course record (${recHolder(m.tier).gross})` : '')
+          + (!m.holes.length && sponsorOf() ? `\n💼 ${sponsorOf().brand} pays ${money(sponsorFee(sponsorOf(), m.tier))} when you finish` : '');
         toast(`${n.nick}: “${m.holes.length ? 'Where were we?' : n.lines.hello}”${look}${luxTxt}${cdTxt}\n${m.format === 'skins' ? `Skins at ${money(m.stake)} a hole` : `Match play for ${money(m.stake)}`}${s.played ? ` · ${matchLine(m)} thru ${s.played}` : ''} · ${HOLE.name}, par ${HOLE.par}`, 3600);
       }
       // after each hole: the rival's score, who won it, the matches (or the skins), his doubles, and the money once it's over
@@ -20471,6 +20584,8 @@
         else if (net > 0) { career.rep += MATCH.rep.win[m.tier]; line = n.lines.lose; }
         else if (net < 0) { career.rep = Math.max(0, career.rep - MATCH.rep.loss); line = n.lines.win; }
         else { line = n.lines.halve; if (m.format === 'match' && !m.presses.length) result = 'halved the match: nobody pays'; }
+        // your sponsor's appearance fee (not for walking off): paid before the match's money, so it can help cover a loss
+        const spay = kind === 'forfeit' ? null : sponsorPay(m.tier);
         // THE DEBT-COLLECTOR RULE (chunk 4): lose more than you have and he takes all your cash, and
         // snaps a club (never the putter) that's gone until it's repaired at the pro shop. The rest is added to your debt
         // (audit 7.1: it used to be wiped, which made playing on credit nearly free)
@@ -20485,11 +20600,11 @@
         const marker = unpaid ? 0 : collectMarker();       // money owed from before comes out of this match's cash
         Object.assign(m, { settled: true, result, net, unpaid });
         // for the payoff screen at the end (not a forfeit: you chose to walk off)
-        if (kind !== 'forfeit') m.outcome = { cashBefore, cashAfter: career.cash, rep: (career.rep || 0) - repBefore, line, snapped: snapped >= 0 ? CLUBS[snapped].name : null, marker, owed: career.debt || 0, shown: false };
-        career.history.push({ npc: n.id, format: m.format, stake: m.stake, result, net, unpaid, snapped: snapped >= 0 ? CLUBS[snapped].name : null, date: Date.now() });
+        if (kind !== 'forfeit') m.outcome = { cashBefore, cashAfter: career.cash, rep: (career.rep || 0) - repBefore, line, snapped: snapped >= 0 ? CLUBS[snapped].name : null, marker, owed: career.debt || 0, sp: spay, shown: false };
+        career.history.push({ npc: n.id, format: m.format, stake: m.stake, result, net, unpaid, snapped: snapped >= 0 ? CLUBS[snapped].name : null, date: Date.now(), ...(spay ? { sp: spay.fee } : {}) });
         careerSave(); updateCareerUI();
         if (unpaid) setTimeout(() => showBeating(n, unpaid, snapped), 250);
-        return `MATCH OVER: you ${result}${net ? ` · ${net > 0 ? '+' : '−'}${money(Math.abs(net))}` : ''}${unpaid ? ` · ${money(unpaid)} you couldn't pay goes in debt` : ''}\n${n.nick}: “${line}”${markerText(marker)}`;
+        return `MATCH OVER: you ${result}${net ? ` · ${net > 0 ? '+' : '−'}${money(Math.abs(net))}` : ''}${unpaid ? ` · ${money(unpaid)} you couldn't pay goes in debt` : ''}\n${n.nick}: “${line}”${markerText(marker)}${sponsorPayText(spay)}`;
       }
       // a random club you can still use (not the putter) is snapped; -1 if there's none left
       function snapRandomClub() {
@@ -20585,6 +20700,9 @@
           rows = `<tr><td>Prize money</td><td>${ord} place</td><td class="${t.prize ? 'mw' : ''}">+${money(t.prize || 0)}</td></tr><tr><td>Entry fee</td><td>paid at the first tee</td><td class="ml">−${money(T.entry)}</td></tr>`;
         }
         if (o.marker) rows += `<tr class="bad"><td>Off your marker</td><td>${o.owed ? `${money(o.owed)} still owed` : 'paid off'}</td><td class="ml">−${money(o.marker)}</td></tr>`;
+        // your sponsor's appearance fee, and a level of deals this win has opened
+        if (o.sp) rows += `<tr><td>💼 ${o.sp.brand} appearance fee</td><td>${o.sp.over ? (o.sp.renew ? 'contract up · renewal earned' : 'contract up · it lapses') : `${o.sp.left} match${o.sp.left === 1 ? '' : 'es'} left`}</td><td class="mw">+${money(o.sp.fee)}</td></tr>`;
+        if (o.spOpen) rows += `<tr><td>💼 Sponsors are calling</td><td colspan="2">${SPONSOR.level[o.spOpen]} are on the table at the sponsors' desk</td></tr>`;
         const left = HOLES.length - round.scores.filter(Boolean).length;
         const playOn = ctx.kind === 'match' && left > 0;
         $('ocCard').className = `oc-card ${mood}`;
@@ -20782,7 +20900,8 @@
         hp.holeIdx = Math.min(t.holes.length, HOLES.length - 1); useCourse(courseFor(t.tier, true) || null);
         buildHole(hp.holeIdx); enterHole(); resumeRoundTilt(t); resumeHoleProgress(t);
         $('btnRound').textContent = 'Withdraw';
-        toast(`🏆 ${T.name}\n${t.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : `${tourField(T).length} rivals in the field · ${money(T.purse[0])} to the winner`} · ${HOLE.name}, par ${HOLE.par}`, 3600);
+        toast(`🏆 ${T.name}\n${t.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : `${tourField(T).length} rivals in the field · ${money(T.purse[0])} to the winner`} · ${HOLE.name}, par ${HOLE.par}`
+          + (!t.holes.length && sponsorOf() ? `\n💼 ${sponsorOf().brand} pays ${money(sponsorFee(sponsorOf(), T.tier))} when you finish` : ''), 3600);
       }
       // after each hole: your score in, the board, and (after the 9th) the prize
       function tourAfterHole(i) {
@@ -20799,18 +20918,25 @@
         const place = st.indexOf(me) + 1, prize = T.purse[place - 1] || 0, rep = T.repWin[place - 1] || 0;
         const cashBefore = career.cash;
         career.cash += prize; career.rep = (career.rep || 0) + rep;
+        // SPONSORS: the streak of invitationals won (a win under contract earns its renewal), then the appearance fee
+        const lv0 = sponsorLevel(), run = place === 1 ? invRun() + 1 : 0;
+        career.spRun = run;
+        if (place === 1 && sponsorOf()) career.sponsor.title = true;
+        const spay = sponsorPay(T.tier);
+        const spOpen = sponsorLevel() > lv0 ? sponsorLevel() : 0;      // (a level of deals just opened)
         const marker = collectMarker();                     // money owed comes out of the prize (audit 7.1)
-        t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, shown: false };
+        t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, shown: false };
         if (place === 1) career.titles = [...(career.titles || []), { id: T.id, date: Date.now(), score: me.total }];
         const ordOf = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`), ord = ordOf(place);
         // tied on total but placed lower on the tie-break: say so (audit 1.8: the card said "T3, out of the money" while
         // the payoff screen said "4th")
         const countback = me.tied && place > me.pos ? ` (tied for ${ordOf(me.pos)} on ${me.total}, lost on the last three holes)` : '';
-        career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place, result: `${ord} in the ${T.short} (${me.total}, ${fmtToPar(me.toPar)})`, net: prize - T.entry, date: Date.now() });
+        career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place, result: `${ord} in the ${T.short} (${me.total}, ${fmtToPar(me.toPar)})`, net: prize - T.entry, date: Date.now(), ...(spay ? { sp: spay.fee } : {}) });
         Object.assign(t, { settled: true, place, prize, countback });
         careerSave(); updateCareerUI();
         return (place === 1 ? `🏆 YOU WIN THE ${T.short.toUpperCase()}! +${money(prize)} · reputation +${rep}\nThe trophy is in your trophy room.`
-          : prize ? `You finish ${ord}${countback}: +${money(prize)} · reputation +${rep}` : `You finish ${ord} of ${st.length}${countback}: out of the money (${money(T.entry)} entry).`) + markerText(marker);
+          : prize ? `You finish ${ord}${countback}: +${money(prize)} · reputation +${rep}` : `You finish ${ord} of ${st.length}${countback}: out of the money (${money(T.entry)} entry).`) + markerText(marker)
+          + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '');
       }
       // leaving part-way is a withdrawal (the entry fee is gone)
       function confirmWithdraw() {
@@ -20819,6 +20945,7 @@
         if (!confirm(`Withdraw from the ${tourById(t.id).name}? Your ${money(tourById(t.id).entry)} entry fee is gone.`)) return false;
         const T = tourById(t.id);
         career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place: 99, result: `withdrew from the ${T.short}`, net: -T.entry, date: Date.now() });
+        career.spRun = 0;                                    // (sponsors: a withdrawal ends the streak of wins)
         Object.assign(t, { settled: true, place: 0, prize: 0, wd: true });
         careerSave(); archiveRound();
         return true;
@@ -20828,6 +20955,199 @@
         if (hp.on) leaveHole();
         openClubhouse();
         openTours();
+      }
+      // =====================================================================================================
+      //  SPONSORS (user request, 2026-12-05). Win invitationals in a row and the equipment makers come calling:
+      //    one win           a putter deal: you play their putter
+      //    two in a row      a club deal: their driver and woods, or their irons, or their wedges
+      //    three in a row    a staff deal: most of the bag
+      //  A sponsor pays an appearance fee each time you finish a rival match or an invitational (not a forfeit or a
+      //  withdrawal, not a friend round): SPONSOR.fee for the circuit it was played on × the deal's rate, so a bigger deal
+      //  and a bigger circuit pay more, and a deal can't be milked at the muni. In return every club of the kinds the deal
+      //  covers must be theirs: the pro shop and the locker won't put another maker's in the bag (sponsorAllows), and
+      //  theirs are free from the tour van while you're signed (sponsorIssue; a club they gave you is never the shop's to
+      //  buy back: career.issued). A contract runs for SPONSOR.term finished matches. Win an invitational during it and
+      //  the renewal is earned (career.spKeep: that level stays open for your next signature); if you don't, it lapses and
+      //  the streak starts again from nothing. Moving up a level replaces the deal; leaving early costs SPONSOR.buyOut fees.
+      //  The user's choices: paid per match (not per day), a fixed term with an earned renewal, one sponsor at a time, the
+      //  clubs supplied free. Mine: the numbers, the makers at each level (the catalogue's own, none of the luxury ones),
+      //  the buy-out, and that a lapse clears the streak (or a player who never entered another event could sign again
+      //  for ever on one old win).
+      //  career.sponsor = { id, left, title, at, paid } · career.spRun = invitationals won in a row (settleTour; a career
+      //  from before this counts them from its history) · a new season starts without any of it (api/_career.js freshCareer)
+      // =====================================================================================================
+      const SPONSOR = { term: 10, fee: { 1: 25, 2: 100, 3: 400, 4: 1200 }, buyOut: 3, need: { 1: 1, 2: 2, 3: 3 },
+        level: { 1: 'Putter deals', 2: 'Club deals', 3: 'Staff deals' } };
+      // lv = the level; rate = the fee's multiple; driver / wood / iron / wedge / putter = the models of theirs you may play
+      // (the first is the one they hand you); a kind that isn't listed stays your own choice
+      const SPONSORS = [
+        { id: 'sp-ping-p', lv: 1, brand: 'Ping', rate: 1, putter: ['p-pldanser'], pitch: 'The Anser: a blade with a touch more forgiveness.' },
+        { id: 'sp-tm-p', lv: 1, brand: 'TaylorMade', rate: 1, putter: ['p-spider'], pitch: 'The Spider: the most stable putter there is.' },
+        { id: 'sp-sc-p', lv: 1, brand: 'Scotty Cameron', rate: 1.2, putter: ['p-newport'], pitch: 'The Newport 2: the best feel for pace, and a small sweet spot.' },
+        { id: 'sp-lab-p', lv: 1, brand: 'LAB Golf', rate: 1.2, putter: ['p-oz1'], pitch: 'The OZ.1: the straightest start lines, and the strictest on rhythm.' },
+        { id: 'sp-clev-w', lv: 2, brand: 'Cleveland', rate: 2, wedge: ['w-cbx2'], pitch: 'Forgiving cavity-back wedges with decent spin.' },
+        { id: 'sp-vokey-w', lv: 2, brand: 'Titleist Vokey', rate: 2.2, wedge: ['w-vokey'], pitch: 'Tour wedges: the most spin and the most versatile.' },
+        { id: 'sp-ping-d', lv: 2, brand: 'Ping', rate: 2.5, driver: ['d-g440k'], wood: ['f-g440k'], pitch: 'The most forgiving driver going, and the fairway woods and hybrid that go with it.' },
+        { id: 'sp-takomo-i', lv: 2, brand: 'Takomo', rate: 2.5, iron: ['i-takomo'], pitch: 'A small maker with a small cheque, and an accurate game-improvement iron.' },
+        { id: 'sp-mizuno-i', lv: 2, brand: 'Mizuno', rate: 3, iron: ['i-jpxhm'], pitch: 'The longest irons in the shop. They land flat and run.' },
+        { id: 'sp-srixon-i', lv: 2, brand: 'Srixon', rate: 3, iron: ['i-zxi7'], pitch: 'A players\' cavity with some help in it: the all-rounder.' },
+        { id: 'sp-te-i', lv: 2, brand: 'Tour Edge', rate: 3.2, iron: ['i-temb'], pitch: 'True muscle backs, with a bit more forgiveness than most.' },
+        { id: 'sp-wilson-i', lv: 2, brand: 'Wilson', rate: 3.5, iron: ['i-wmb'], pitch: 'Blades: a tiny sweet spot, and they shape anything. The biggest cheque for irons, for the hands that can use them.' },
+        { id: 'sp-tm', lv: 3, brand: 'TaylorMade', rate: 6, driver: ['d-qi4d', 'd-qi4dls'], wood: ['f-qi4d', 'f-qi4dls'], iron: ['i-qimax'], putter: ['p-spider'],
+          pitch: 'Driver, woods, irons and putter. Forgiving all the way through, but their irons won\'t hit a stinger. Your wedges stay your own choice.' },
+        { id: 'sp-cal', lv: 3, brand: 'Callaway', rate: 6, driver: ['d-maxd', 'd-td'], wood: ['f-maxd', 'f-td'], iron: ['i-ai200'], wedge: ['w-cb12', 'w-opus'],
+          pitch: 'Driver, woods, irons and wedges: everything you swing. Your putter stays your own choice.' },
+        { id: 'sp-ttl', lv: 3, brand: 'Titleist', rate: 6.5, iron: ['i-620cb'], wedge: ['w-vokey'], putter: ['p-newport'],
+          pitch: 'Irons, wedges and putter: the scoring clubs, and none of them forgiving. Your driver and woods stay your own choice.' },
+      ];
+      const SP_KINDS = ['driver', 'wood', 'iron', 'wedge', 'putter'];
+      const sponsorById = (id) => SPONSORS.find((s) => s.id === id) || null;
+      // the sponsor you're signed with (null: none, or the contract has run out)
+      const sponsorOf = () => (career && career.sponsor && career.sponsor.left > 0 && sponsorById(career.sponsor.id)) || null;
+      const sponsorFee = (S, tier) => Math.round((SPONSOR.fee[tier] || SPONSOR.fee[1]) * S.rate / 5) * 5;
+      const gearKind = (id) => (CLUB_MODELS[id] ? CLUB_MODELS[id].kind : PUTTERS[id] ? 'putter' : '');
+      // may this model go in the bag? (a kind your sponsor covers takes only their models)
+      const sponsorAllows = (id) => { const S = sponsorOf(), k = gearKind(id); return !S || !S[k] || S[k].includes(id); };
+      // ... and is it one of theirs, so free from their tour van?
+      const sponsorFree = (id) => { const S = sponsorOf(), k = gearKind(id); return !!(S && S[k] && S[k].includes(id)); };
+      // why a club is locked: another maker's, or an old model of your sponsor's own (they want the current line seen)
+      const sponsorLock = (id) => { const S = sponsorOf(), m = CLUB_MODELS[id]; return m && m.brand.split(' ')[0] === S.brand.split(' ')[0] ? `🔒 ${S.brand} wants their current line in your bag` : `🔒 Under contract with ${S.brand}`; };
+      // invitationals won in a row, up to the last one you played (a withdrawal ends it)
+      function invRun() {
+        if (!career) return 0;
+        if (Number.isInteger(career.spRun)) return Math.max(0, career.spRun);
+        let n = 0;
+        const h = career.history || [];
+        for (let i = h.length - 1; i >= 0; i--) { if (!h[i] || !h[i].tour) continue; if (h[i].place === 1) n++; else break; }
+        return n;
+      }
+      // the level open to you: by the streak, or by a renewal you earned
+      const sponsorLevel = () => (career ? Math.max(Math.min(3, invRun()), Math.min(3, career.spKeep || 0)) : 0);
+      // THE TOUR VAN: a sponsor's model into slot i, free. It's flagged as theirs (the shop won't buy it back) unless it
+      // was yours already. True if the bag was full and it had to wait in the locker.
+      const isIssued = (i, id) => (career.issued || []).includes(`${i}:${id}`);
+      function sponsorIssue(i, id) {
+        if (career.bag[i] === id) return false;
+        const sp = spareAt(i, id);
+        if (!sp && !isIssued(i, id)) career.issued = [...(career.issued || []), `${i}:${id}`];
+        return slotIn(i, id, !!(sp && sp.snapped));
+      }
+      // a finished match or invitational on circuit `tier`: the fee is paid and a match comes off the contract. When the
+      // last one is played the contract is over: renewed in right (spKeep) if a title was won in it, lapsed if not.
+      function sponsorPay(tier) {
+        const S = sponsorOf();
+        if (!S) return null;
+        const sp = career.sponsor, fee = sponsorFee(S, tier);
+        career.cash += fee; sp.left--; sp.paid = (sp.paid || 0) + fee;
+        const out = { brand: S.brand, fee, left: sp.left, over: sp.left <= 0, renew: false };
+        if (out.over) {
+          out.renew = !!sp.title;
+          if (sp.title) career.spKeep = Math.max(career.spKeep || 0, S.lv); else career.spRun = 0;
+          career.sponsor = null;
+        }
+        return out;
+      }
+      const sponsorPayText = (p) => (!p ? '' : `\n💼 ${p.brand} appearance fee +${money(p.fee)}`
+        + (p.over ? (p.renew ? ' · the contract is up, and you\'ve earned the renewal (the sponsors\' desk)' : ' · the contract is up: no title in it, so it lapses') : ` · ${p.left} match${p.left === 1 ? '' : 'es'} left`));
+      // what a deal makes you play, as chips
+      function sponsorKit(S) {
+        const names = (ids) => ids.map((id) => (CLUB_MODELS[id] ? CLUB_MODELS[id].name : PUTTERS[id].name.replace(`${S.brand} `, ''))).join(' or ');
+        const out = [];
+        if (S.driver) out.push(`${S.wood ? 'Driver, woods and hybrid' : 'Driver'}: ${names(S.driver)}`);
+        if (S.iron) out.push(`Irons: ${names(S.iron)}`);
+        if (S.wedge) out.push(`Wedges: ${names(S.wedge)}`);
+        if (S.putter) out.push(`Putter: ${names(S.putter)}`);
+        return out;
+      }
+      function openSponsors() {
+        clearDemo();
+        const ch = $('clubhouse');
+        ch.classList.remove('hub', 'new', 'match'); ch.classList.add('sponsor');
+        setText('spMsg', '');
+        renderSponsors();
+      }
+      function renderSponsors() {
+        setText('spCash', money(career.cash));
+        const run = invRun(), lv = sponsorLevel(), cur = sponsorOf(), sp = career.sponsor, plural = (n) => `${n} match${n === 1 ? '' : 'es'}`;
+        const steps = [1, 2, 3].map((n) => `<span class="${lv >= n ? 'on' : ''}">${lv >= n ? '✓' : '🔒'} ${SPONSOR.level[n]} · ${n === 1 ? 'win an invitational' : `win ${n} in a row`}</span>`).join('');
+        let now = `<b>Invitationals won in a row: ${run}</b>${(career.spKeep || 0) > Math.min(3, run) ? ` · renewal earned: ${SPONSOR.level[Math.min(3, career.spKeep)].toLowerCase()} are open for your next contract` : ''}<div class="sp-steps">${steps}</div>`;
+        if (cur) now += `<div class="sp-deal"><b>💼 Signed with ${cur.brand}</b> · ${plural(sp.left)} of ${SPONSOR.term} left · ${money(sponsorFee(cur, career.tier))} a match at ${TIERS[career.tier].course} · ${money(sp.paid || 0)} paid so far<br>`
+          + `${sp.title ? '✓ You won an invitational under this contract: the renewal is yours when it\'s up.' : 'Win an invitational before it\'s up to earn the renewal. If you don\'t, the deal lapses and your streak starts again.'}</div>`;
+        else if (!lv) now += '<div class="sp-deal">No deals on the table yet. Win an invitational and the putter makers will call.</div>';
+        $('spNow').innerHTML = now;
+        const iron = (S) => S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat));
+        let h = '', at = 0;
+        for (const S of SPONSORS) {
+          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat">${SPONSOR.level[at]} · ${at === 1 ? 'win an invitational' : `win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : 'you play most of a bag of theirs'}</div>`; }
+          const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier);
+          const perks = sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
+            + `<em title="The appearance fee for a finished match or invitational, by the circuit it's played on: ${[1, 2, 3, 4].map((t) => `${CAREER.tiers[t]} ${money(sponsorFee(S, t))}`).join(' · ')}">by circuit: ${[1, 2, 3, 4].map((t) => money(sponsorFee(S, t))).join(' · ')}</em>`
+            + (iron(S) && (career.tierMax || 1) < 3 ? `<em class="warn" title="Joining the country clubs asks for players' irons (in-between or blades)">⚠ ${TIERS[3].course} asks for players' irons to join</em>` : '');
+          const btn = mine ? `<span class="cd-on">✓ Your sponsor · ${plural(sp.left)} left</span><button data-out="1" class="no">Buy out · ${money(SPONSOR.buyOut * sponsorFee(S, career.tierMax || 1))}</button>`
+            : cur && S.lv <= cur.lv ? `<span class="cd-lock">Under contract with ${cur.brand}</span>`
+            : open ? `<button data-sign="${S.id}" class="go">${cur ? 'Move up · sign' : 'Sign'}</button>`
+            : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} invitationals in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
+          h += `<div class="cd-row${mine ? ' mine' : ''}${open || mine ? '' : ' locked'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
+            + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div></div>`
+            + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`;
+        }
+        $('spList').innerHTML = h;
+      }
+      // after a signature or a buy-out: the bag may have changed
+      function sponsorChanged(msg) {
+        careerSave(); applyCareerClubs();
+        if (!canUseClub(state.club)) state.club = usableClub(0);
+        refreshShotType(); renderBag(); updateCareerUI(); renderSponsors();
+        setText('spMsg', msg);
+      }
+      // signing: the contract starts, and their clubs go in the bag in place of yours (which wait in the locker). The
+      // irons come as a whole set; a driver, a wood, a hybrid or a wedge replaces the one you carry, and any other of
+      // theirs is free in the pro shop.
+      function sponsorSign(id) {
+        const S = sponsorById(id), cur = sponsorOf();
+        if (!S || cur === S || sponsorLevel() < S.lv || (cur && S.lv <= cur.lv)) return false;
+        career.sponsor = { id: S.id, left: SPONSOR.term, title: false, at: Date.now(), paid: 0 };
+        career.spKeep = 0;                                     // (a renewal earned is used by this signature)
+        const old = [], waiting = [];
+        for (const kind of ['driver', 'wood', 'iron', 'wedge']) {
+          if (!S[kind]) continue;
+          const slots = SHOP.slots[kind];
+          // the one of theirs you already play; for the woods, the line of the driver now in the bag; else their first
+          const pick = S[kind].find((m) => slots.some((i) => career.bag[i] === m)) || (kind === 'wood' && S.driver && S[kind][S.driver.indexOf(career.bag[0])]) || S[kind][0];
+          for (const i of slots) {
+            const has = career.bag[i];
+            if ((!has && kind !== 'iron') || (has && S[kind].includes(has))) continue;
+            if (has) old.push(has);
+            if (sponsorIssue(i, pick)) waiting.push(CLUBS[i].name);
+          }
+        }
+        if (S.putter && !S.putter.includes(career.putter)) {
+          const p = S.putter.find((x) => career.putters.includes(x)) || S.putter[0];
+          if (!career.putters.includes(p)) career.putters.push(p);
+          career.putter = p; state.putter = p;
+        }
+        sponsorChanged(`Signed with ${S.brand} for ${SPONSOR.term} matches: ${money(sponsorFee(S, career.tier))} every time you finish one at ${TIERS[career.tier].course}. Their clubs are in your bag.${lockerNote(old, waiting)}${cur ? ` Your contract with ${cur.brand} is over.` : ''}`);
+        return true;
+      }
+      function sponsorsClick(e) {
+        const b = e.target.closest('button');
+        if (!b || b.disabled) return;
+        b.blur();
+        if (liveMatch()) return setText('spMsg', liveMatchMsg());
+        if (tourLive()) return setText('spMsg', 'Finish your invitational first.');
+        const cur = sponsorOf();
+        if (b.dataset.sign) {
+          const S = sponsorById(b.dataset.sign);
+          if (!S || sponsorLevel() < S.lv || (cur && S.lv <= cur.lv)) return;
+          if (!confirm(`Sign with ${S.brand} for ${SPONSOR.term} matches?\n\nYou'll play their clubs and nobody else's until it's up:\n${sponsorKit(S).join('\n')}\n\nThey supply them free, and your own wait in the locker.${cur ? `\n\nYour contract with ${cur.brand} ends, at no cost.` : ''}`)) return;
+          sponsorSign(S.id);
+        } else if (b.dataset.out && cur) {
+          const cost = SPONSOR.buyOut * sponsorFee(cur, career.tierMax || 1);
+          if (career.cash < cost) return setText('spMsg', `Buying out of the ${cur.brand} contract costs ${money(cost)}: you have ${money(career.cash)}.`);
+          if (!confirm(`Buy out of your contract with ${cur.brand} for ${money(cost)}? The fees stop, and your bag is your own again. Their clubs stay with you.`)) return;
+          career.cash -= cost; career.sponsor = null;
+          sponsorChanged(`You bought out of the ${cur.brand} contract (${money(cost)}). Your bag is your own again.`);
+        }
       }
       // =====================================================================================================
       //  THE HUSTLER ON THE COURSE (chunk 3, user request): his shots are played out, turn by turn. His score on each hole
@@ -22795,6 +23115,8 @@
         $('cmTours').addEventListener('click', (e) => { e.currentTarget.blur(); openTours(); });
         $('trBack').addEventListener('click', (e) => { e.currentTarget.blur(); if (trophyView) openFriends(); else openClubhouse(); });     // (visiting: back to Friends)
         $('cdBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
+        $('spList').addEventListener('click', sponsorsClick);
+        $('spBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('coBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('shBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('ttGo').addEventListener('click', (e) => { e.currentTarget.blur(); closeToss(); });
@@ -23782,7 +24104,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
