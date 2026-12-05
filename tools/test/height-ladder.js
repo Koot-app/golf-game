@@ -11,7 +11,7 @@
   const g = window.__golf, YD = 0.9144, st = g.state, out = [], D2R = Math.PI / 180;
   if (window.__tune) Object.assign(g.TUNE, window.__tune);       // (try other TUNE values: window.__tune = { highWoodDeg: 2 })
   g.setMode('range'); await sleep(500);
-  st.power = 5; st.dex = 5; st.lie = 'fairway'; st.slope = 'flat'; st.slopeLaunch = null; st.composure = 5; g.setBadStreak(0);
+  st.power = 5; st.dex = 5; st.lie = 'fairway'; st.slope = 'flat'; st.slopeDeg = null; st.composure = 5; g.setBadStreak(0);
   st.shotShape = 'straight'; st.face = 0; st.stance = 0; st.ballPos = 0; st.spinCtl = 0;
   const sw = { bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 };
   const f0 = (v) => v.toFixed(0), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);

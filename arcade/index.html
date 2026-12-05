@@ -5682,6 +5682,8 @@
         cxGrain: 0.18, cxGrainDeg: 4,
         lieVarMin: 0.5,
         perLie: [1.2, 0.7], perLieMin: 0.55,
+        slopeLaunch: 0.8, slopeLaunchMin: -20, slopeLaunchMax: 30, slopeSpinUp: 0.025, slopeSpinDown: 0.05, slopeSpeedUp: 0.005,
+        cxSlopeDown: 0.04, slopeMax: 8, slopeSideK: 0.8, slopeBelowMm: 0.4,
         cxClub: 2.5,
         tiltLadder: [0.10, 0.55, 1.35, 2.30],
         tiltLadderMore: 1.0,
@@ -5790,12 +5792,13 @@
         fbunker: { name: 'Fairway Bunker', power: 0.86, pVar: 0.07, spin: 0.85, sVar: 0.12, launch: 1.0, lVar: 1.5, twist: 1.5, strike: 2, grabs: true, cx: 0.40, need: 22, span: 12, spinCap: 0.4 },
       };
       const SLOPES = {
-        flat: { name: 'Flat', axis: 0, launch: 0, strike: 0 },
-        above: { name: 'Ball Above Feet', axis: -3.5, launch: 0, strike: 0 },
-        below: { name: 'Ball Below Feet', axis: 3.5, launch: 0, strike: 2 },
-        up: { name: 'Uphill', axis: 0, launch: 4.5, strike: 0 },
-        down: { name: 'Downhill', axis: 0, launch: -4.5, strike: 0 },
+        flat: { name: 'Flat', up: 0, side: 0 },
+        above: { name: 'Ball Above Feet', up: 0, side: 5 },
+        below: { name: 'Ball Below Feet', up: 0, side: -5 },
+        up: { name: 'Uphill', up: 5.6, side: 0 },
+        down: { name: 'Downhill', up: -5.6, side: 0 },
       };
+      const slopeOf = (env) => (env.slope === 'flat' || !SLOPES[env.slope] ? SLOPES.flat : env.slopeDeg || SLOPES[env.slope]);
 
       const dexSpreadAt = (d) => {
         const t = TUNE.dexSpreadByDex, x = clamp(statEff(d || 5) - 1, 0, t.length - 1 + 3 * TUNE.past10), i = Math.min(t.length - 2, Math.floor(x));
@@ -5899,7 +5902,9 @@
       }
 
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
-        const lie = LIES[env.lie], slope = SLOPES[env.slope];
+        const lie = LIES[env.lie], slope = slopeOf(env);
+        const slUp = clamp(slope.up, -TUNE.slopeMax, TUNE.slopeMax), slSide = clamp(slope.side, -TUNE.slopeMax, TUNE.slopeMax);
+        const slLaunch = clamp(TUNE.slopeLaunch * slope.up, TUNE.slopeLaunchMin, TUNE.slopeLaunchMax);
         const tilt = tiltPenalty(env.composure, env.badStreak);
         const comp = tilt > 0.005 ? 'tilted' : 'neutral';
         const dexF = statF(env.dex);
@@ -5944,7 +5949,8 @@
         const spinGain = spinCtl > 0 ? 1 + moreAmt * spinAuth * (lie.spinCap ?? 1) : spinCtl < 0 ? 1 - lessAmt * spinAuth : 1;
         if (spinCtl) flags.push(spinCtl > 0 ? 'MORE SPIN' : 'LESS SPIN');
         const spinCapAsk = (a, own) => (a > 1 ? Math.max(1, Math.min(a, TUNE.spinAskMax, TUNE.spinMaxRpm / Math.max(1, own))) : a);
-        const spinRef = club.spin * setupBase * lie.spin * bsPower * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1);
+        const slopeSpin = Math.max(0.5, 1 + (slUp > 0 ? TUNE.slopeSpinUp : TUNE.slopeSpinDown) * slUp);
+        const spinRef = club.spin * setupBase * lie.spin * bsPower * powerFromTempo(sw.ds) * Math.pow(powerMult(env.power), TUNE.spinPowerExp) * (flop ? CHIP.flopSpin : 1) * slopeSpin;
         const hAsk = setupSpin / setupBase;
         const moreKept = spinGain > 1 ? clamp((spinCapAsk(hAsk * spinGain, spinRef) - spinCapAsk(hAsk, spinRef)) / (hAsk * (spinGain - 1)), 0, 1) : 1;
         const clubLieSpin = club.spin * lie.spin;
@@ -5984,8 +5990,9 @@
           grain: (ftpIntent < 0 && traj > 0) || (ftpIntent > 0 && traj < 0)
             ? TUNE.cxGrain * Math.abs(traj) * clamp(Math.abs(ftpIntent * club.work * axisGainFor(club.dynLoft + loftDelta) * shapeBoost(ftpIntent)) / TUNE.cxGrainDeg, 0, 1) : 0,
           contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - TUNE.contactFree) / (TUNE.contactFull - TUNE.contactFree), 0, 1),
+          slope: TUNE.cxSlopeDown * Math.max(0, -slUp),
         };
-        const asked = (1 + cx.power) * (1 + cx.shape) * (1 + cx.height) * (1 + cx.spin) * (1 + cx.lie) * (1 + cx.flop) * (1 + cx.grain) - 1;
+        const asked = (1 + cx.power) * (1 + cx.shape) * (1 + cx.height) * (1 + cx.spin) * (1 + cx.lie) * (1 + cx.slope) * (1 + cx.flop) * (1 + cx.grain) - 1;
         const dexRisk = Math.max(TUNE.dexRiskFloor, lerp(TUNE.dexRiskMin, TUNE.dexRiskMax, dexF));
         const fit = clubFit(club, env.lie, env.teed);
         cx.club = TUNE.cxClub * fit.s;
@@ -5996,7 +6003,7 @@
         const steady = lerp(1.45, 0.45, dexF);
 
         const sig = sw.sigma * steady * (1 + TUNE.cxWobble * complexity);
-        let strike = (sig * TUNE.strikeMmPerPx + lie.strike * dexRisk + slope.strike + TUNE.decelStrikeMm * decelCost) * side;
+        let strike = (sig * TUNE.strikeMmPerPx + lie.strike * dexRisk + TUNE.slopeBelowMm * Math.max(0, -slSide) + TUNE.decelStrikeMm * decelCost) * side;
         if (!env.stock) strike += (TUNE.baseStrikeMm * dexSpread * clubSpread * consist + TUNE.cxStrikeMm * complexity) * bell();
         strike *= comp === 'tilted' ? 1 + Math.min(0.6, tilt * 0.8) : 1;
         strike = clamp(strike, -TUNE.strikeMaxMm, TUNE.strikeMaxMm);
@@ -6032,13 +6039,14 @@
         }
 
         const faceErr = !env.stock ? (TUNE.baseFaceDeg * dexSpread * clubSpread * consist + TUNE.cxFaceDeg * complexity) * bell() : 0;
-        const faceDyn = faceDir + twist + strike * TUNE.gearDegPerMm * club.gear + faceErr - (club.offset || 0) + bent;
+        const sideFace = slSide ? -TUNE.slopeSideK * Math.atan(Math.tan(clamp(club.dynLoft + loftDelta, 0, 70) * D2R) * Math.sin(slSide * D2R)) * R2D : 0;
+        const faceDyn = faceDir + twist + strike * TUNE.gearDegPerMm * club.gear + faceErr - (club.offset || 0) + bent + sideFace;
         const faceShare = clamp(0.85 - 0.0125 * (club.dynLoft + loftDelta - 12), 0.75, 0.85);
         const hla = faceShare * faceDyn + (1 - faceShare) * path;
         const ftp = faceDyn - path;
 
-        const dynLoft = Math.max(4, club.dynLoft + loftDelta + lieLaunch + (env.slopeLaunch ?? slope.launch));
-        const axis = clamp(ftp * club.work * axisGainFor(dynLoft) * shapeBoost(ftp) + slope.axis + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
+        const dynLoft = Math.max(4, club.dynLoft + loftDelta + lieLaunch + slLaunch);
+        const axis = clamp(ftp * club.work * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
         const shape = clamp(axis / Math.max(TUNE.shapeFullDeg, dynLoft * TUNE.shapeFullPerLoft), -1, 1);
         const shapeAir = shape * clamp((dynLoft - TUNE.shapeLoftLo) / (TUNE.shapeLoftHi - TUNE.shapeLoftLo), TUNE.shapeAirMin, 1);
         const spinLaunch = (spinCtl > 0 ? TUNE.spinMoreLaunch : spinCtl < 0 ? TUNE.spinLessLaunch : 0) * spinAuth;
@@ -6051,13 +6059,14 @@
         const clubSpeed = club.speed * powerMult(env.power) * speedFrac;
         let ballSpeed = clubSpeed * liePower * smash * flubSpeed;
         ballSpeed *= 1 - (1 - TUNE.decelSpeedMult) * decelCost;
+        ballSpeed *= 1 - TUNE.slopeSpeedUp * Math.max(0, slUp);
         if (flop) ballSpeed *= CHIP.flopSpeed;
         if (spinCtl > 0) ballSpeed *= 1 - TUNE.spinMoreSpeed * spinAuth;
         if (knuckle > 0) ballSpeed *= 1 - TUNE.knuckleSpeed * knuckle * rnd();
 
         const spinFrac = speedFrac * (1 + TUNE.partSpin * speedFrac * Math.max(0, 1 - speedFrac));
         const spinPower = Math.pow(powerMult(env.power), TUNE.spinPowerExp);
-        const spinOwn = club.spin * setupBase * lieSpin * spinFrac * spinPower * (1 + TUNE.shapeSpin * shapeAir) * flubSpin * (flop ? CHIP.flopSpin : 1);
+        const spinOwn = club.spin * setupBase * lieSpin * spinFrac * spinPower * (1 + TUNE.shapeSpin * shapeAir) * flubSpin * (flop ? CHIP.flopSpin : 1) * slopeSpin;
         const spin = spinOwn * spinCapAsk(hAsk * spinGain, spinOwn) * (knuckle > 0 ? 1 - TUNE.knuckleSpin * knuckle * (1 + TUNE.knuckleVar * (rnd() * 2 - 1)) : 1);
 
         return {
@@ -6642,7 +6651,7 @@
         face: 0, ballPos: 0, stance: 0,
         height: 0,
         lie: 'fairway', lieSeed: 7, slope: 'flat', windMph: 0, windDir: 0,
-        slopeLaunch: null,
+        slopeDeg: null,
 
         power: 5, dex: 5, composure: 5, badStreak: 0,
         practice: false, calibrating: false,
@@ -6707,7 +6716,7 @@
 
       const isPeeking = () => state.view === 'address' && !swing.active && (state.peekKey || state.peekMouse);
       const isTeed = (club) => !!club.tee && state.lie === 'fairway' && !isChip() && (!hp.on || hp.onTee);
-      const env = () => ({ lie: state.lie, slope: state.slope, slopeLaunch: state.slopeLaunch, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
+      const env = () => ({ lie: state.lie, slope: state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: isTeed(CLUBS[state.club]) });
       const heightName = (h) => h === 0 ? 'Mid' : `${h < 0 ? 'Low' : 'High'} ${Math.abs(h)}`;
       const SPIN_CTL = { '-1': 'Less spin', 0: 'Normal spin', 1: 'More spin' };
       const setup = () => {
@@ -9015,7 +9024,7 @@
 
       const chipCache = new Map();
       const stockSwing = (bs) => ({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 });
-      const chipKeyOf = (scale = state.chipScale) => { const s = setup(); return [state.club, CLUBS[state.club].model || '', CLUBS[state.club].loft, state.power, state.lie, state.slope, state.slopeLaunch, s.face, s.ballPos, s.stance, s.traj, s.spinCtl, state.chipType, green.stimp, scale].join('|'); };
+      const chipKeyOf = (scale = state.chipScale) => { const s = setup(); return [state.club, CLUBS[state.club].model || '', CLUBS[state.club].loft, state.power, state.lie, slopeKey(), s.face, s.ballPos, s.stance, s.traj, s.spinCtl, state.chipType, green.stimp, scale].join('|'); };
       function chipLaunch(bs, scale = state.chipScale) {
         const r = computeImpact(stockSwing(bs), { ...setup(), chipScale: scale }, CLUBS[state.club], { ...env(), stock: true }, () => 0.5);
         return { ballSpeed: r.ballSpeed, vla: r.vla, dir: 0, spin: r.spin, axis: 0, release: 0 };
@@ -9533,7 +9542,7 @@
         shot = null; puttRun = null; telemetry = null; puttTel = null; lastNumbers = null;
         $('toast').classList.remove('on'); $('btnHole').textContent = `Play ${HOLE.name} — par ${HOLE.par} (H)`;
         if (state.mode !== 'range') setMode('range');
-        state.lie = 'fairway'; state.slopeLaunch = null; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; $('inLie').value = 'fairway'; state.aim = PINS[state.pin].brg; state.view = 'scout'; camReady = false;
+        state.lie = 'fairway'; state.slope = 'flat'; state.slopeDeg = null; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; $('inLie').value = 'fairway'; $('inSlope').value = 'flat'; state.aim = PINS[state.pin].brg; state.view = 'scout'; camReady = false;
         layoutWorld(); syncPanel(); renderBag(); txtCache.clear();
         $('tbPinL').textContent = 'Target pin'; $('panelTitle').textContent = '🎯 Driving range';
       }
@@ -9554,7 +9563,7 @@
         const sand = surf === 'bunker' || surf === 'fbunker';
         const hill = !sand && hole.terr;
         state.lie = SURF[surf].lie; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; state.slope = sand ? bunkerSlopeLie() : hill ? bunkerSlopeLie(hole.terrGrad, HILLS.slopeLie) : 'flat'; $('inLie').value = state.lie; $('inSlope').value = state.slope;
-        state.slopeLaunch = sand ? bunkerSlopeLaunch() : hill ? bunkerSlopeLaunch(hole.terrGrad, HILLS.slopeLie) : null;
+        state.slopeDeg = sand ? groundSlopeDeg() : hill ? groundSlopeDeg(hole.terrGrad, HILLS.slopeLie) : null;
         hp.ballY = groundH(hp.ball.x, hp.ball.z); faceReads.clear();
         if (pinDist() <= CHIP.maxYd * YD) { state.club = suggestChipClub(); return enterHoleChip(); }
         if (state.mode !== 'range') setMode('range');
@@ -9569,20 +9578,19 @@
         if (Math.max(Math.abs(along), Math.abs(across)) < thr) return 'flat';
         return Math.abs(along) >= Math.abs(across) ? (along > 0 ? 'up' : 'down') : (across > 0 ? 'above' : 'below');
       }
-      function bunkerSlopeLaunch(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
-        const s = bunkerSlopeLie(gradFn, thr);
-        if (s !== 'up' && s !== 'down') return null;
-        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1;
-        const along = (g.x * (t.x - b.x) + g.z * (t.z - b.z)) / d;
-        return clamp(0.8 * Math.atan(along) * R2D, -20, 30);
+      function groundSlopeDeg(gradFn = bunkerGrad, thr = BUNKER.slopeLie) {
+        if (bunkerSlopeLie(gradFn, thr) === 'flat') return null;
+        const b = hp.ball, g = gradFn(b.x, b.z), t = playTarget(b.x, b.z), d = Math.hypot(t.x - b.x, t.z - b.z) || 1, ux = (t.x - b.x) / d, uz = (t.z - b.z) / d;
+        return { up: Math.atan(g.x * ux + g.z * uz) * R2D, side: Math.atan(g.x * -uz + g.z * ux) * R2D };
       }
+      const slopeKey = () => (state.slope === 'flat' ? 'flat' : `${state.slope}:${state.slopeDeg ? `${state.slopeDeg.up.toFixed(2)},${state.slopeDeg.side.toFixed(2)}` : ''}`);
       const rigY = () => (hp.on && !isPutt() && !isChip() && hp.ballY) || 0;
       const faceReads = new Map();
       function fullFaceRead(ci = state.club, aim = state.aim) {
         const b = hp.ball;
         if (!hp.on || isChip() || isPutt() || (state.lie !== 'bunker' && state.lie !== 'fbunker') || !inBowl(b.x, b.z)) return null;
         const su = ci === state.club ? setup() : { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
-        const key = `${ci}|${CLUBS[ci].model || ''}|${aim.toFixed(1)}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}|${state.power}|${state.dex}|${state.lie}|${state.slope}|${state.slopeLaunch}`;
+        const key = `${ci}|${CLUBS[ci].model || ''}|${aim.toFixed(1)}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}|${state.power}|${state.dex}|${state.lie}|${slopeKey()}`;
         if (faceReads.has(key)) return faceReads.get(key);
         const y0 = groundH(b.x, b.z), hd = heading(aim);
         let top = -Infinity, out = 0;
@@ -10163,11 +10171,11 @@
         ], state.badStreak > 0 ? 'warn' : '', tipsTiltLadder());
         {
           const r = computeImpact(stockSwing(1), setup(), club, { ...env(), stock: true });
-          const active = [['Power', r.cx.power], ['Shape', r.cx.shape], ['Height', r.cx.height], ['Spin', r.cx.spin], ['Lie', r.cx.lie], ['Club', r.cx.club], ['Flop', r.cx.flop], ['Grain', r.cx.grain], ['Tilt', r.cx.tilt]]
+          const active = [['Power', r.cx.power], ['Shape', r.cx.shape], ['Height', r.cx.height], ['Spin', r.cx.spin], ['Lie', r.cx.lie], ['Downhill lie', r.cx.slope], ['Club', r.cx.club], ['Flop', r.cx.flop], ['Grain', r.cx.grain], ['Tilt', r.cx.tilt]]
             .filter(([, v]) => v > 0.005).map(([n]) => n);
           sec('Difficulty', active.length ? `this shot: ${active.join(' × ')}` : 'this shot: stock', [
             '<b>Your choices:</b> curving it, low or high, more or less spin, fighting the shape (high draw, low fade), swinging past full',
-            '<b>Your situation:</b> a bad lie, the wrong club for the lie, tilt from bad shots in a row',
+            '<b>Your situation:</b> a bad lie, a downhill lie, the wrong club for the lie, tilt from bad shots in a row',
             '<b>Your swing:</b> the ring missing the ball — the wrong club and a missed ball cost the most',
             'They <b>multiply</b> together — stacking several gets risky fast',
             'Higher difficulty = strikes spread further from the sweet spot:',
@@ -10482,7 +10490,7 @@
       }
       function skRange(o = {}) {
         skArea('range');
-        state.lie = 'fairway'; state.slope = 'flat'; state.slopeLaunch = null; $('inLie').value = 'fairway'; $('inSlope').value = 'flat'; styleLie();
+        state.lie = 'fairway'; state.slope = 'flat'; state.slopeDeg = null; $('inLie').value = 'fairway'; $('inSlope').value = 'flat'; styleLie();
         applyShot('straight', true); setHeight(0); setSpinCtl(0, true);
         if (o.club !== undefined) state.club = o.club;
         setPin(o.pin !== undefined ? o.pin : state.pin);
@@ -10493,7 +10501,7 @@
         const { lie = 'fairway', ...gc } = cfg;
         for (const k of SK_PLACE) { if (gc[k]) state.chipCfg[k] = gc[k]; else delete state.chipCfg[k]; delete gc[k]; }
         Object.assign(state.greenCfg, gc); delete state.greenCfg.shape;
-        state.chipCfg.pinYd = pinYd; state.lie = lie; state.slope = 'flat'; state.slopeLaunch = null; $('inLie').value = lie; $('inSlope').value = 'flat'; styleLie();
+        state.chipCfg.pinYd = pinYd; state.lie = lie; state.slope = 'flat'; state.slopeDeg = null; $('inLie').value = lie; $('inSlope').value = 'flat'; styleLie();
         skArea('chip');
         applyChipType(type, true); state.club = suggestChipClub();
         applyChipGreen();
@@ -11601,10 +11609,10 @@
       }
 
       const stockCache = new Map();
-      function stockFlightOf(ci, su, bs = 1, track = false) {
+      function stockFlightOf(ci, su, bs = 1, track = false, flat = false) {
         const club = CLUBS[ci], teed = isTeed(club);
         const r = computeImpact({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 },
-          su, club, { lie: state.lie, slope: 'flat', power: state.power, dex: state.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
+          su, club, { lie: state.lie, slope: flat ? 'flat' : state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
         const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, teed ? 0.04 : 0);
         const pts = track ? [{ x: 0, z: 0 }] : null;
         for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % 10 === 0) pts.push({ x: f.p.x, z: f.p.z }); }
@@ -11634,7 +11642,7 @@
       const spreadCache = new Map();
       function landSpread(ci, fine = false, suIn = null) {
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
-        const env0 = { lie: state.lie, slope: state.slope, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
+        const env0 = { lie: state.lie, slope: state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
         const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
@@ -11704,7 +11712,7 @@
           const sg = SHOT_SHAPES[state.shotShape].sign;
           su = { ...su, ...(sg ? solveShape(ci, sg) : { face: 0, stance: 0 }), ballPos: 0 };
         }
-        const key = `${ci}|${club.model || ''}|${state.power}|${state.dex}|${bs}|${state.lie}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
+        const key = `${ci}|${club.model || ''}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
         if (!stockCache.has(key)) {
           const { r, f, pts } = stockFlightOf(ci, su, bs, bs === 1);
           if (stockCache.size > 600) stockCache.clear();
@@ -11732,15 +11740,15 @@
         const key = `${ci}|${CLUBS[ci].model || ''}|${sign}|${state.height}|${state.spinCtl}|${state.lie}|${state.power}|${state.dex}|${isTeed(CLUBS[ci])}`;
         if (shapeCache.has(key)) return shapeCache.get(key);
         const base = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
-        const carry = stockFlightOf(ci, base).f.carry;
+        const carry = stockFlightOf(ci, base, 1, false, true).f.carry;
         const want = clamp(0.055 * carry, 3.5 * YD, 14 * YD);
-        const curveOf = (D) => { const { r, f } = stockFlightOf(ci, { ...base, stance: -sign * D }); return Math.abs(f.p.x + Math.tan(r.hla * D2R) * f.p.z); };
+        const curveOf = (D) => { const { r, f } = stockFlightOf(ci, { ...base, stance: -sign * D }, 1, false, true); return Math.abs(f.p.x + Math.tan(r.hla * D2R) * f.p.z); };
         let D = clamp(3 * want / Math.max(0.05, curveOf(3)), 1, 9);
         for (let k = 0; k < 3; k++) { const c = curveOf(D); if (c >= 0.6 * want) break; D = clamp(D * want / Math.max(0.05, c), 1, 9); }
         const faceFor = (d) => {
           let lo = -12, hi = 12;
           for (let i = 0; i < 16; i++) {
-            const mid = (lo + hi) / 2, x = stockFlightOf(ci, { ...base, face: mid, stance: mid - sign * d }).f.p.x;
+            const mid = (lo + hi) / 2, x = stockFlightOf(ci, { ...base, face: mid, stance: mid - sign * d }, 1, false, true).f.p.x;
             if (x > 0) hi = mid; else lo = mid;
           }
           return (lo + hi) / 2;
@@ -11856,7 +11864,8 @@
       const WEDGE_SHORT = { 'Pitching Wedge': 'PW', 'Approach Wedge': 'AW', 'Gap Wedge': 'GW', 'Sand Wedge': 'SW', 'Lob Wedge': 'LW' };
       function renderBag() {
         let h = '';
-        $('bagTag').textContent = state.lie === 'fairway' ? 'full swing, yds' : `${LIES[state.lie].name.toLowerCase()} · per ${state.perception}, yds`;
+        const slopeTag = state.slope !== 'flat' && SLOPES[state.slope] ? ` · ${SLOPES[state.slope].name.toLowerCase()}` : '';
+        $('bagTag').textContent = state.lie === 'fairway' ? `full swing${slopeTag}, yds` : `${LIES[state.lie].name.toLowerCase()}${slopeTag} · per ${state.perception}, yds`;
         setText('bagTitle', arcadeBagOn() ? `Arcade bag · ${CLUB_MODELS[ARCADE_BAG[7]].name} irons` : 'Bag');
         bagOrder().forEach((i, pos) => {
           const c = CLUBS[i], r = lieRead(i), snapped = false;
@@ -12069,7 +12078,7 @@
         bind('inCDist', (v) => { state.chipCfg.pinYd = +v; if (isChip() && !hp.on) applyChipGreen(true); });
         $('chipTypeRow').addEventListener('click', (e) => { const p = e.target.closest('.chip-pill'); if (p && isChip()) applyChipType(p.dataset.ct); });
         $('shotTypeRow').addEventListener('click', (e) => { const p = e.target.closest('.chip-pill'); if (!p || isPutt()) return; if (p.dataset.shape && !isChip()) applyShot(p.dataset.shape); else if (p.dataset.spinctl !== undefined) setSpinCtl(+p.dataset.spinctl); });
-        bind('inSlope', (v) => { state.slope = v; state.slopeLaunch = null; telemetry = null; }, 'change');
+        bind('inSlope', (v) => { state.slope = v; state.slopeDeg = null; telemetry = null; renderBag(); }, 'change');
         bind('inWind', (v) => { state.windMph = +v; orientFlags(); });
         bind('inWindDir', (v) => { state.windDir = +v; orientFlags(); });
         bind('inPower', (v) => { state.power = +v; renderBag(); });
@@ -12520,6 +12529,7 @@
               x.flop > 0.005 && `Flop <b>${pc(x.flop)}</b>`,
               x.grain > 0.005 && `Against the grain <b>${pc(x.grain)}</b>`,
               x.lie > 0.005 && `Lie <b>${pc(x.lie)}</b>`,
+              x.slope > 0.005 && `Downhill lie <b>${pc(x.slope)}</b>`,
               x.club > 0.005 && `Club <b>${pc(x.club)}</b>`,
               x.tilt > 0.005 && `Tilt <b>${pc(x.tilt)}</b>`,
               x.contact > 0.005 && `Contact <b>${pc(x.contact)}</b>`,
@@ -13037,7 +13047,7 @@
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
-        BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
+        BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,

@@ -9,7 +9,7 @@
   const g = window.__golf, YD = 0.9144, st = g.state, out = [], D2R = Math.PI / 180;
   g.setMode('range'); await sleep(500);
   const lie = window.__rough ? 'light' : 'fairway';
-  st.power = 5; st.dex = 5; st.lie = lie; st.slope = 'flat'; st.slopeLaunch = null; g.setBadStreak(0);
+  st.power = 5; st.dex = 5; st.lie = lie; st.slope = 'flat'; st.slopeDeg = null; g.setBadStreak(0);
   const sw = { bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 };
   const f0 = (v) => v.toFixed(0), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
   function fly(ci, traj, spinCtl) {

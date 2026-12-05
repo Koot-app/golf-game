@@ -8,7 +8,7 @@
   for (let i = 0; i < 80 && !window.__golf; i++) await sleep(200);
   const g = window.__golf, YD = 0.9144, st = g.state, out = [], D2R = Math.PI / 180;
   g.setMode('range'); await sleep(500);
-  st.power = window.__power || 5; st.dex = window.__dex || 5; st.lie = 'fairway'; st.slope = 'flat'; st.slopeLaunch = null;
+  st.power = window.__power || 5; st.dex = window.__dex || 5; st.lie = 'fairway'; st.slope = 'flat'; st.slopeDeg = null;
   const sw = { bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 };
   function fly(ci, traj, wind) {
     const club = g.CLUBS[ci], teed = !!club.tee;

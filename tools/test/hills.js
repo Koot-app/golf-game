@@ -58,7 +58,7 @@
     for (let k = 0; k < 20000 && f.phase !== 'stopped' && f.phase !== 'holed'; k++) g.stepFlight(f, 1 / 240);
     const hb = { ...g.hp.ball }, gl = f.land ? g.groundH(hb.x + f.land.x, hb.z + f.land.z) : NaN;
     g.advanceHole(); await sleep(300);
-    const lie = `${g.state.lie}/${g.state.slope}${g.state.slopeLaunch ? ` ${g.state.slopeLaunch.toFixed(1)}°` : ''}`;
+    const sd = g.state.slopeDeg, lie = `${g.state.lie}/${g.state.slope}${sd ? ` ${sd.up.toFixed(1)}° up, ${sd.side.toFixed(1)}° across` : ''}`;
     out.push(`${String(i + 1).padStart(3)}   ${ms.toFixed(0).padStart(4)} ms  ${lo.toFixed(1).padStart(5)}..${hi.toFixed(1).padEnd(5)}   ${T.green.toFixed(1).padStart(5)}     ${(fmax * 100).toFixed(1).padStart(5)}% / ${(f90 * 100).toFixed(1).padStart(4)}%              `
       + `${(tee * 100).toFixed(1)}% ${(grn * 100).toFixed(1)}% ${(bnk * 100).toFixed(1)}% (${(fbk * 100).toFixed(1)}%)              ${f.land ? (Math.hypot(f.land.x, f.land.z) / YD).toFixed(0) : '-'} → ${(Math.hypot(f.p.x, f.p.z) / YD).toFixed(0)} yds (${gl.toFixed(1)} → ${f.p.y.toFixed(1)} m), ${lie}`);
   }
