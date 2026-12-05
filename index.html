@@ -18857,8 +18857,10 @@
       // expensive the caddy is"). read 1–5 goes with the price (readGreen: on chips and putts, Marisol's greens); each
       // number a caddie reads (the wind, the lie, the slope, the break, the pace) is off by up to CT_READ_ERR of itself,
       // the way the player's own reads are by Perception: fixed for the shot (seeded by the caddie, the hole, the stroke
-      // and what is read), so it holds still while you set up and changes shot to shot. A 5 is exact.
-      const CT_READ_ERR = [0, 0.45, 0.3, 0.18, 0.08, 0];
+      // and what is read), so it holds still while you set up and changes shot to shot. (User request, the same day: "all
+      // caddies should have a margin of error ... a little larger than it is right now": a 5 was exact, and the rest were
+      // 0.45 / 0.3 / 0.18 / 0.08.)
+      const CT_READ_ERR = [0, 0.55, 0.4, 0.27, 0.16, 0.08];
       const caddieReadLv = (c, onGreen = false) => (onGreen && c.readGreen) || c.read || 1;
       function caddieErr(c, what, onGreen = false) {         // the share this read is off by, in ±CT_READ_ERR
         let h = Math.imul(hp.holeIdx + 3, 2654435761) ^ Math.imul(hp.strokes + 1, 40503);

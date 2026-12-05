@@ -40,6 +40,7 @@
       for (const id of IDS) {
         g.career.caddie = id;
         const t = g.caddiePuttTalk(g.CADDIES.find((c) => c.id === id));
+        if (Math.abs(t.markFt - s.flat) > 0.01 || Math.abs(t.aimDeg - s.aim) > 0.01) putt[id].off = (putt[id].off || 0) + 1;
         // as the player plays it: the marker where the caddie says (markFt), a pure stroke to it. (2026-12-04: it was
         // rolled 1.5 ft firmer than the caddie said, which hid that the marker advice died at the lip)
         const q = rollPutt(gr, t.aimDeg, t.markFt);
@@ -51,7 +52,9 @@
   ok(decelSame, 'a hole\'s green slows the ball as the stroke\'s pace assumes (green.decel = rollDecel(stimp))');
   ok(solve.n >= 40 && solve.holed / solve.n >= 0.95, `the solver's own line and pace hole ${solve.holed} of ${solve.n} putts`);
   for (const id of IDS) out.push(`   ${id.padEnd(8)} holed ${String(putt[id].holed).padStart(2)} of ${putt[id].n} · within 3 ft ${putt[id].near}`);
-  ok(putt.finch.holed / putt.finch.n >= 0.95, 'a 5 (Finch) reads them exact');
+  // (user request 2026-12-04: every caddie has a margin of error, the top ones a little)
+  ok(putt.finch.off >= putt.finch.n * 0.9, `even a 5 (Finch) is a little off: ${putt.finch.off} of ${putt.finch.n} reads aren't exact`);
+  ok(putt.finch.holed / putt.finch.n >= 0.85, 'but a 5 still holes most of them');
   ok(putt.scooter.holed < putt.walt.holed && putt.walt.holed <= putt.finch.holed, 'the dearer the caddie, the more of their reads go in (Scooter < Walt <= Finch)');
   // ---- 2. CHIPS
   out.push('2. CHIPS: landing where the caddie says, a stock chip (ft from the hole, median)');
