@@ -13,6 +13,7 @@
 //   surface   the greenSurface, as source text
 //   bunkers   [{ c, rx, rz, rot, type, depth, note }]
 //   water / groves / fescue   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
+//   tallTrees [{ c, rx, rz, rot, k }]: the trees in that ellipse k times as tall (no wider)
 //   treeGap   metres between the first cut and the tree line (default 7)
 //   lanes     [{ pts: [point, ...], w }]: a second route to the green, fairway w yards either side of its line
 //             (rough: true: open light rough in place of fairway, the out of bounds as far past it)
@@ -62,7 +63,8 @@ function build(name, H, opts = {}) {
     for (const b of h.bunkers) { const c = P(b.c); L.push(`${I}    { x: ${c[0]}, z: ${c[1]}, rx: ${b.rx}, rz: ${b.rz}, rot: ${b.rot}, type: '${b.type}', depth: ${b.depth} },        // ${b.note}`); }
     L.push(`${I}  ],`);
     L.push(`${I}  hardpan: [], water: [${(h.water || []).map(el).join(', ')}],${h.groves ? ` groves: [${h.groves.map(el).join(', ')}],` : ''}`
-      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h} }`; }).join(', ')}],` : ''}`);
+      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h} }`; }).join(', ')}],` : ''}`
+      + `${h.tallTrees ? ` tallTrees: [${h.tallTrees.map((t) => el(t).replace(/ }$/, `, k: ${t.k} }`)).join(', ')}],` : ''}`);
     L.push(`${I}},`);
     out.push(L.join('\n'));
     console.error(`hole ${i + 1}: ${s.toFixed(4)} yd/px · line ${n0(len(pts) * s)} yds · tee to green ${n0(Math.hypot(h.green.c[0] - tx, h.green.c[1] - ty) * s)}`);

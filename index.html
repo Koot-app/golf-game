@@ -11591,8 +11591,9 @@
             { x: -20, z: -348, rx: 4.5, rz: 5, rot: 0, type: 'bunker', depth: 3 },        // left
             { x: 17, z: -336, rx: 8.5, rz: 8, rot: 0.2, type: 'bunker', depth: 4 },        // right, the big one
             { x: -114, z: -190, rx: 7, rz: 13, rot: 0.1, type: 'fbunker', depth: 2.5 },        // left of the landing zone
+            { x: -34, z: -278, rx: 5, rz: 8, rot: -0.59, type: 'fbunker', depth: 2.5 },        // right of the approach, 75 yds out (user notes)
           ],
-          hardpan: [], water: [{ x: -52, z: -14, rx: 31, rz: 17 }],
+          hardpan: [], water: [{ x: -52, z: -14, rx: 31, rz: 17 }], tallTrees: [{ x: -12, z: -130, rx: 45, rz: 125, k: 2.2 }],
         },
         {
           name: 'Hole 4', par: 4, si: 6, desc: 'Straightaway, the fairway opening to the right', ob: 40, wind: { mph: 12, from: 10 }, stimp: 11,
@@ -12102,6 +12103,10 @@
         // cut to the tree line (7 unless the hole says: the country club's trees stand closer)
         h.fescue = (def.fescue || []).map(el);
         h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h }));
+        // (HOLES_T2's 3rd, user request 2026-12-05: "make the trees taller near the tee box ... almost impossible to get
+        //  over the trees and cut them on this hole") tallTrees: [{ x, z, rx, rz, rot, k }]: the trees in that ellipse k
+        //  times as tall (no wider), on top of the course's own treeTall
+        h.tallTrees = (def.tallTrees || []).map(el);
         h.treeGap = def.treeGap ?? 7;
         // (HOLES_T2's 8th, user notes 2026-12-03: "a central strip of trees splits the fairway into two routes ... the left
         //  route is quite narrow") lanes: [{ pts: [[x, z], ...], w }] yards, a second way to the green, fairway w either
@@ -12797,7 +12802,8 @@
         // (treeTall, a course's: its trees that much taller, no wider, so the corridors stay as they were; a specimen
         // tree keeps the height it was given)
         const plant = (x, z, rr, tall = 0) => {
-          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1), ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);     // (HILLS: on the ground)
+          const zk = tall ? 1 : hole.tallTrees.reduce((k, e) => (inEllipse(e, x, z) < 1 ? Math.max(k, e.k || 1) : k), 1);     // (a hole's tallTrees)
+          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);     // (HILLS: on the ground)
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);

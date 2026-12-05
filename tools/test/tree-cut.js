@@ -19,7 +19,11 @@
   const HT = [[-1, 'Low'], [0, 'Mid'], [1, 'High'], [2, 'High 2']];
   const ok = (s) => ['fairway', 'light', 'green', 'fringe'].includes(s);
   const keep = T.treeTall;
-  for (const tall of talls) {
+  // (window.__zoneK [k, ...]: a hole's tallTrees zones set to each k in turn, to compare; 2026-12-05, Cedar Hollow's 3rd)
+  const zoneKs = window.__zoneK || [null];
+  for (const zk of zoneKs) for (const tall of talls) {
+    if (zk !== null) for (const h of g.HOLES) for (const e of h.tallTrees || []) e.k = zk;
+    if (zk !== null) out.push(`\n(tallTrees zones ×${zk})`);
     T.treeTall = tall;
     for (const pw of powers) {
       out.push(`\n${T.course} · trees ×${tall} · Power ${pw} · stock driver, no wind`);

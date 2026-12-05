@@ -37,8 +37,13 @@ const H = [
     surface: '{ tilt: { x: -0.008, z: -0.008 }, bumps: [{ x: 3, z: 4, amp: 4, sigma: 4.5 }, { x: -4, z: -5, amp: -3, sigma: 4 }] }',
     bunkers: [{ c: [415, 407], rx: 4.5, rz: 5, rot: 0, type: 'bunker', depth: 3, note: 'left' },
       { c: [532, 445], rx: 8.5, rz: 8, rot: 0.2, type: 'bunker', depth: 4, note: 'right, the big one' },
-      { c: [110, 915], rx: 7, rz: 13, rot: 0.1, type: 'fbunker', depth: 2.5, note: 'left of the landing zone' }],
-    water: [{ c: [310, 1485], rx: 31, rz: 17 }] },
+      { c: [110, 915], rx: 7, rz: 13, rot: 0.1, type: 'fbunker', depth: 2.5, note: 'left of the landing zone' },
+      // (user notes 2026-12-05: "we're missing one bunker ... about 75 yards out from the green ... on the right-hand side")
+      { c: [368, 631], rx: 5, rz: 8, rot: -0.59, type: 'fbunker', depth: 2.5, note: 'right of the approach, 75 yds out (user notes)' }],
+    water: [{ c: [310, 1485], rx: 31, rz: 17 }],
+    // (user request 2026-12-05: "make the trees taller near the tee box ... almost impossible to get over the trees and
+    // cut them on this hole") the trees inside the dogleg, from the tee to the second leg, where a cut at the green flies
+    tallTrees: [{ c: [440, 1110], rx: 45, rz: 125, rot: 0, k: 2.2 }] },
   { yds: 334, par: 4, hcp: 11, desc: 'Straightaway, the fairway opening to the right', ob: 40, wind: [12, 10], stimp: 11, halfWidth: 16, firstCut: 7,
     terrain: { tee: [2.5, 100], rise: [150, 2.5], roll: 0.3, note: 'a slightly elevated tee onto a lower fairway, uphill the last 150 yds' },
     ref: [[463, 1525], [412, 914], [450, 408]],

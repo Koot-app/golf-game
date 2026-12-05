@@ -7429,8 +7429,9 @@
             { x: -20, z: -348, rx: 4.5, rz: 5, rot: 0, type: 'bunker', depth: 3 },
             { x: 17, z: -336, rx: 8.5, rz: 8, rot: 0.2, type: 'bunker', depth: 4 },
             { x: -114, z: -190, rx: 7, rz: 13, rot: 0.1, type: 'fbunker', depth: 2.5 },
+            { x: -34, z: -278, rx: 5, rz: 8, rot: -0.59, type: 'fbunker', depth: 2.5 },
           ],
-          hardpan: [], water: [{ x: -52, z: -14, rx: 31, rz: 17 }],
+          hardpan: [], water: [{ x: -52, z: -14, rx: 31, rz: 17 }], tallTrees: [{ x: -12, z: -130, rx: 45, rz: 125, k: 2.2 }],
         },
         {
           name: 'Hole 4', par: 4, si: 6, desc: 'Straightaway, the fairway opening to the right', ob: 40, wind: { mph: 12, from: 10 }, stimp: 11,
@@ -7890,6 +7891,7 @@
         h.groves = (def.groves || []).map(el);
         h.fescue = (def.fescue || []).map(el);
         h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h }));
+        h.tallTrees = (def.tallTrees || []).map(el);
         h.treeGap = def.treeGap ?? 7;
         h.lanes = (def.lanes || []).map((l) => {
           const pts = new THREE.CatmullRomCurve3(l.pts.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal').getSpacedPoints(60);
@@ -8435,7 +8437,8 @@
         const zMax = -mapFullBounds.u0 + 50, zSpan = (mapFullBounds.u1 - mapFullBounds.u0) + 120;
         let placed = 0;
         const plant = (x, z, rr, tall = 0) => {
-          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1), ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);
+          const zk = tall ? 1 : hole.tallTrees.reduce((k, e) => (inEllipse(e, x, z) < 1 ? Math.max(k, e.k || 1) : k), 1);
+          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
