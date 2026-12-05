@@ -4912,7 +4912,8 @@
     /*<tour>*/
     /* THE CADDIE'S READ OF THE LIE (user request 2026-12-04: "the caddy is depicted on the screen ... a speech bubble
        above him ... tell you that you're facing downhill or you're uphill. And give you a recommendation ... quick and
-       concise and out of the way, but it's there"): bottom left, beside the golfer, in the target view only */
+       concise and out of the way, but it's there"): bottom left, beside the golfer; the caddie the whole time you're
+       on a hole ("I want to see the caddy the whole time"), the bubble in the target view */
     #caddieTalk {
       position: fixed;
       left: 352px;
@@ -4933,6 +4934,15 @@
     @keyframes ctIn {
       from { opacity: 0; transform: translateY(12px); }
       to { opacity: 1; transform: none; }
+    }
+
+    /* (the caddie stands there the whole hole; the bubble is the target view's read) */
+    #caddieTalk:not(.talk) .ct-bubble {
+      display: none;
+    }
+
+    #caddieTalk.talk .ct-bubble {
+      animation: ctIn .35s ease-out;
     }
 
     .ct-bubble {
@@ -18841,8 +18851,8 @@
       // like if you're downhill, he could warn you about the trajectory and how it's going to run ... quick and concise
       // and out of the way, but it's there"). With a caddie on the bag, on a hole, looking at the target from a sloped lie:
       // the caddie, bottom left, says which way the ground runs and what it does to the club in hand, in yards (the stock
-      // shot off this lie against the same off a flat one: SLOPED LIES), and what to do about it. Gone on a flat lie and
-      // once you step in to the ball.
+      // shot off this lie against the same off a flat one: SLOPED LIES), and what to do about it; from a flat lie, the
+      // kind of lie and the club's carry. The bubble goes once you step in to the ball; the caddie stays the whole hole.
       function caddieFigSvg(c) {
         const L = c.look || {}, cap = L.cap || '#1d6b3a', skin = L.skin || '#e8b98f', shirt = L.shirt || '#2c4a7a';
         const ini = c.short.replace(/[^A-Za-z ]/g, '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -18857,18 +18867,22 @@
           + '<circle cx="34.5" cy="40" r="1.9" fill="#222"/><circle cx="45.5" cy="40" r="1.9" fill="#222"/>'
           + '<path d="M34.5 47 Q40 51 45.5 47" stroke="#222" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg>';
       }
-      const ctLast = { key: '', fig: '' };
+      const ctLast = { key: '', fig: '', show: false };
       function updateCaddieTalk(scouting) {
         const el = $('caddieTalk'), c = caddieOn() ? caddieOf() : null;
-        if (!(c && scouting && hp.on && !hp.done)) {
-          if (ctLast.key) { ctLast.key = ''; el.classList.remove('on'); }
+        // the caddie stands with you the whole time you're out on a hole (user 2026-12-04: "I want to see the caddy
+        // the whole time on there with me while I'm playing"); the bubble is only for the target view's read
+        const show = !!c && hp.on && !document.body.classList.contains('home-on');
+        if (show && ctLast.fig !== c.id) { ctLast.fig = c.id; $('ctFig').innerHTML = caddieFigSvg(c); }
+        if (show !== ctLast.show) { ctLast.show = show; el.classList.toggle('on', show); }
+        if (!(show && scouting && !hp.done)) {
+          if (ctLast.key) { ctLast.key = ''; el.classList.remove('talk'); }
           return;
         }
         const su = setup(), club = CLUBS[state.club];
         const key = [c.id, state.club, club.model || '', slopeKey(), state.lie, hp.onTee ? 1 : 0, state.lieSeed, JSON.stringify(su), state.power, state.dex, state.perception].join('|');
         if (key === ctLast.key) return;
         ctLast.key = key;
-        if (ctLast.fig !== c.id) { ctLast.fig = c.id; $('ctFig').innerHTML = caddieFigSvg(c); }
         // a flat lie (user 2026-12-04, "I don't see the caddy tips": sloped lies are only 1 in 10 on most courses, so
         // the caddie reads every full shot): the kind of lie, what it does, and this club's carry from it
         if (state.slope === 'flat' || !SLOPES[state.slope]) {
@@ -18883,7 +18897,7 @@
           };
           const [head, line] = FLAT[state.lie] || FLAT.fairway;
           setText('ctWho', `🧢 ${c.short}`); setText('ctHead', head); setText('ctLine', line);
-          el.classList.add('on');
+          el.classList.add('talk');
           return;
         }
         // this club's stock shot off this lie, against the same swing off a flat one (yds)
@@ -18912,7 +18926,7 @@
         setText('ctWho', `🧢 ${c.short}${state.lie !== 'fairway' && LIES[state.lie] ? ` · ${LIES[state.lie].name}` : ''}`);
         setText('ctHead', `${head}, ${how}`);
         setText('ctLine', line);
-        el.classList.add('on');
+        el.classList.add('talk');
       }
       function openCaddies() {
         clearDemo();
