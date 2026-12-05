@@ -23,7 +23,7 @@
     return q;
   };
   // ---- 1. PUTTS
-  out.push('1. PUTTS: the caddie\'s read rolled with a pure stroke to it (holed / within 3 ft)');
+  out.push('1. PUTTS: the marker where the caddie says, a pure stroke to it (holed / within 3 ft)');
   const putt = Object.fromEntries(IDS.map((id) => [id, { holed: 0, near: 0, n: 0 }])), solve = { holed: 0, n: 0 };
   let decelSame = true;
   for (const sp of spots) {
@@ -40,7 +40,9 @@
       for (const id of IDS) {
         g.career.caddie = id;
         const t = g.caddiePuttTalk(g.CADDIES.find((c) => c.id === id));
-        const q = rollPutt(gr, t.aimDeg, t.plays + g.PUTT.diePastFt);
+        // as the player plays it: the marker where the caddie says (markFt), a pure stroke to it. (2026-12-04: it was
+        // rolled 1.5 ft firmer than the caddie said, which hid that the marker advice died at the lip)
+        const q = rollPutt(gr, t.aimDeg, t.markFt);
         const left = Math.hypot(q.p.x - gr.hole.x, q.p.z - gr.hole.z) / FT;
         putt[id].n++; if (q.holed) putt[id].holed++; if (q.holed || left <= 3) putt[id].near++;
       }

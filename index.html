@@ -19129,15 +19129,18 @@
         const up = plays - dist, cups = Math.abs(aimIn) / 4.25;
         const head = `${Math.abs(aimIn) < 1.5 ? 'Straight' : `Breaks ${aimIn > 0 ? 'right to left' : 'left to right'}`}${Math.abs(up) >= 0.6 ? `, ${up > 0 ? 'uphill' : 'downhill'}` : ''}`;
         let line = Math.abs(aimIn) < 1.5 ? 'Inside the cup: start it straight.' : `Aim ${Math.round(Math.abs(aimIn))} in ${aimIn > 0 ? 'right' : 'left'} of the cup${cups >= 1.5 ? ` (${Math.round(cups * 2) / 2} cups)` : ''}.`;
-        line += Math.abs(up) < 0.6 ? ' Pace: just the distance.' : ` It plays like ${fmt(plays)} ft.`;
+        // (user report 2026-12-04: the marker goes a foot and a half past what it plays like, PUTT.diePastFt, the pace the
+        // line was solved for; at what it plays like, a perfect stroke died at the lip, and only 22 of 57 of a 5's reads dropped)
+        const at = plays + PUTT.diePastFt;
+        line += Math.abs(up) < 0.6 ? ` Flat: marker at ${fmt(at)} ft, a foot and a half past.` : ` It plays like ${fmt(plays)} ft: marker at ${fmt(at)}.`;
         // the player's marker against that read
-        const markIn = Math.tan((state.aim - hd) * D2R) * D / INCH, markFt = state.markDist / FT, dIn = aimIn - markIn, dFt = plays - markFt, mv = [];
+        const markIn = Math.tan((state.aim - hd) * D2R) * D / INCH, markFt = state.markDist / FT, dIn = aimIn - markIn, dFt = at - markFt, mv = [];
         if (Math.abs(dIn) >= 1.5) mv.push(`${Math.round(Math.abs(dIn))} in ${dIn > 0 ? 'right' : 'left'}`);
         if (Math.abs(dFt) >= Math.max(0.5, 0.05 * dist)) mv.push(`${fmt(Math.abs(dFt))} ft ${dFt > 0 ? 'longer' : 'shorter'}`);
         const rows = [mv.length ? `📍 Move your marker ${mv.join(' and ')}.` : `📍 Your marker's on it. Roll it.`];
         if (g.stimp >= 12.5) rows.push('Quick green: let it die at the hole.');
         else if (g.stimp <= 10.5) rows.push('Slow green: be firm with it.');
-        return { lie: '', head, line, rows, aimDeg: hd + Math.atan2(aimIn * INCH, D) * R2D, plays };     // (the read itself, for the tests)
+        return { lie: '', head, line, rows, aimDeg: hd + Math.atan2(aimIn * INCH, D) * R2D, plays, markFt: at };     // (the read itself, for the tests)
       }
       function openCaddies() {
         clearDemo();
