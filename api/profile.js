@@ -14,6 +14,12 @@
 //                                            (only a win the challenge records confirm, and only at the price the buyer saw)
 //     ping                                -> { ver }  "still here" (the game sends it every minute while signed in); the
 //                                            career's version, so a game can pick up a change made on the server (a gift)
+//   THE TROPHY RACE (user request 2026-12-05; _career.js TROPHY_BASE): one owner a piece a season, prices compounding weekly
+//     trophies                            -> { owners: { <piece>: [names] }, week, start }  who owns what this season
+//     buytrophy  { id, price }            -> { ok, price, cash }  buy a piece no one owns, at this week's price (the price
+//                                            the buyer saw: another one is refused with 409 and the price now)
+//     selltrophy { id, price }            -> { ok, price, cash }  sell one of yours back to the shop for 75% of this week's
+//                                            price; it goes back on sale
 //   COURSE RECORDS (career only, user request 2026-12-02; a plaque in each clubhouse):
 //     records (no session)                -> { records: { 1: { name, gross, par, scores, date, fees, n } | null, ... 4 } }
 //     record  { tier, scores: [9] }       -> { record: true, prev } a new record (fewer strokes than the one on the
@@ -50,7 +56,8 @@
 const crypto = require('crypto');
 const { redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason } = require('./_redis');
 const { isAdmin, adminCred } = require('./_admins');
-const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES, seasonOf, freshCareer, recKey, FRESH } = require('./_career');
+const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES, seasonOf, freshCareer, recKey, FRESH,
+  TROPHY_BASE, troStart, troWeek, troPrice, troSell, unbringTrophies } = require('./_career');
 const FORMATS = ['match', 'stroke', 'skins'];
 const ID_RE = /^[a-z0-9 _-]{3,12}$/;                // a profile id: the name lower-cased
 
@@ -154,7 +161,8 @@ const SIGNUPS_PER_IP = +process.env.GOLF_SIGNUPS_PER_IP || 5;
 const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
 // (no limit on ping, user request 2026-12-02: the counter cost 2 Upstash commands a ping, a third of it, and a refused
 // ping costs as much as an allowed one, so it never saved anything)
-const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10, season: 10 };
+const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10, season: 10,
+  trophies: 30, buytrophy: 20, selltrophy: 20 };
 // presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
 // the largest single gift
 const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
@@ -270,6 +278,52 @@ const tierMaxOf = async (id, S) => { const [s] = await redis([['GET', `golf:sum:
 const sameDay = (a, b) => new Date(a).toISOString().slice(0, 10) === new Date(b).toISOString().slice(0, 10);
 const FEES_PER_DAY = 60;                    // green fees one player can send in a day (a rival match takes minutes)
 
+// ---- THE TROPHY RACE (user request 2026-12-05; the prices and the rules: _career.js TROPHY_BASE). golf:tro:s<season> is
+// a hash, one field a piece: a JSON list of its owners [{ id, name, paid, at }], one owner for a piece bought in the race.
+// Season 1's pieces bought before the race (in the careers, more than one owner for some) are put in once, the first
+// time the list is read (the field `_seeded`); they keep them, and a piece with any owner isn't for sale.
+// A career is whatever its owner's browser saved, so the list isn't the only word: an owner counts while their career
+// still has the piece (their summary; one who started over or sold it has let it go), or for TRO_GRACE after the buy
+// (between the claim here and the payment in their career).
+const troKey = (S) => `golf:tro:s${S.no}`;
+const TRO_GRACE = 60000;
+// a piece's owners, changed only if they're still what was read ('' = none; a new value of '' takes the field away)
+const TRO_SET = `-- trophy race: compare and set
+local cur = redis.call('HGET', KEYS[1], ARGV[1]) or ''
+if cur ~= ARGV[2] then return 0 end
+if ARGV[3] == '' then redis.call('HDEL', KEYS[1], ARGV[1]) else redis.call('HSET', KEYS[1], ARGV[1], ARGV[3]) end
+return 1`;
+// the time the prices go by (the dev server moves it, GOLF_TRO_CLOCK, to test the weeks; never set on the live site)
+const troNow = () => Date.now() + (+process.env.GOLF_TRO_CLOCK || 0);
+const hobj = (u) => {
+  const o = {};
+  if (Array.isArray(u)) for (let i = 0; i < u.length; i += 2) o[u[i]] = u[i + 1];      // (Upstash returns [k, v, k, v])
+  else if (u && typeof u === 'object') Object.assign(o, u);
+  return o;
+};
+// the list this season: { <piece>: { raw, owners, live } } (live: the owners who count, above)
+async function troRegistry(S) {
+  const key = troKey(S);
+  let [raw] = await redis([['HGETALL', key]]);
+  if (!hobj(raw)._seeded) {                                  // (once a season: the pieces already in the careers)
+    const [ids] = await redis([['SMEMBERS', 'golf:players']]);
+    const list = (ids || []).slice(0, 500), sums = await summaries(list), add = {};
+    sums.forEach((s, i) => { if (s) for (const t of arr(s.trophies)) if (TROPHY_BASE[t] && !(add[t] || []).some((o) => o.id === list[i])) (add[t] = add[t] || []).push({ id: list[i], name: plain(s.name).slice(0, 12), paid: TROPHY_BASE[t][0], at: 0 }); });
+    await redis([...Object.entries(add).map(([t, o]) => ['HSETNX', key, t, JSON.stringify(o)]), ['HSET', key, '_seeded', '1']]);
+    [raw] = await redis([['HGETALL', key]]);
+  }
+  const reg = {}, now = Date.now();
+  for (const [t, v] of Object.entries(hobj(raw))) {
+    if (!TROPHY_BASE[t]) continue;
+    const owners = arr(parse(v)).filter((o) => o && ID_RE.test(String(o.id)));
+    reg[t] = { raw: v, owners, live: [] };
+  }
+  const who = [...new Set(Object.values(reg).flatMap((e) => e.owners.map((o) => o.id)))].slice(0, 60);
+  const sums = await summaries(who), has = Object.fromEntries(who.map((p, i) => [p, new Set(arr(sums[i] && sums[i].trophies))]));
+  for (const [t, e] of Object.entries(reg)) e.live = e.owners.filter((o) => (has[o.id] && has[o.id].has(t)) || now - num(o.at) < TRO_GRACE);
+  return reg;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const send = (code, obj) => res.status(code).json(obj);
@@ -292,7 +346,7 @@ module.exports = async (req, res) => {
         // first sign-in (or sign-up) creates the profile; its career comes from the client (or a fresh one on the next save)
         await redis([['HSETNX', `golf:user:${id}`, 'name', admin.name], ['SADD', 'golf:players', id]]);
         const S = await getSeason();
-        const data = action === 'signup' ? cleanCareer(forSeason(b.career, S), admin.name) : null;
+        const data = action === 'signup' ? cleanCareer(unbringTrophies(forSeason(b.career, S)), admin.name) : null;     // (pieces bought on a PC: refunded)
         if (data) await redis([['HSETNX', `golf:career:${id}`, 'data', data], ['HSETNX', `golf:career:${id}`, 'ver', 1]]);
         const { career: cd, ver: cv } = await readCareer(id);
         if (cd && data) await putSummary(id, cd);
@@ -306,7 +360,7 @@ module.exports = async (req, res) => {
         // (audit 3.3: a few new profiles a day from one address, and a ceiling for everyone)
         if (!(await rateLimit(`golf:rl:signup:${clientIp(req)}`, SIGNUPS_PER_IP, 86400))) return send(429, { error: 'Too many new profiles from here today — try again tomorrow' });
         if (!(await rateLimit('golf:rl:signup:all', SIGNUPS_PER_DAY, 86400))) return send(429, { error: 'No more new profiles today — try again tomorrow' });
-        const S = await getSeason(), data = cleanCareer(forSeason(b.career, S), name);
+        const S = await getSeason(), data = cleanCareer(unbringTrophies(forSeason(b.career, S)), name);     // (pieces bought on a PC: refunded)
         if (!data) return send(400, { error: 'No career to save' });
         const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(pw, salt);
         // the name and the password in one step (audit 2.9: they were two, and if the second failed the name was taken
@@ -582,6 +636,50 @@ module.exports = async (req, res) => {
         c.pendingBuys = left;
       });
       return send(200, { ok: true, price, cash: done.cash });
+    }
+    // ---- THE TROPHY RACE (troRegistry above): who owns what; buy a piece no one owns; sell one of yours back
+    if (action === 'trophies' || action === 'buytrophy' || action === 'selltrophy') {
+      const S = await getSeason(), now = troNow(), reg = await troRegistry(S);
+      const owners = () => Object.fromEntries(Object.entries(reg).filter(([, e]) => e.live.length).map(([t, e]) => [t, e.live.map((o) => plain(o.name).slice(0, 12))]));
+      if (action === 'trophies') return send(200, { owners: owners(), week: troWeek(S, now), start: troStart(S) });
+      const t = String(b.id || ''), T = TROPHY_BASE[t];
+      if (!T) return send(400, { error: 'Which piece?' });
+      const e = reg[t], when = Date.now();
+      if (action === 'buytrophy') {
+        if (e && e.live.length) return send(409, { error: e.live.some((o) => o.id === id) ? 'It\'s in your case already' : `${e.live.map((o) => o.name).join(' and ')} own${e.live.length > 1 ? '' : 's'} it`, owners: owners() });
+        const price = troPrice(t, S, now);
+        if (b.price !== price) return send(409, { error: `The price has changed: it's $${price.toLocaleString('en-US')} this week`, price });
+        const [nm] = await redis([['HGET', `golf:user:${id}`, 'name']]), name = NAME_RE.test(String(nm)) ? nm : id;
+        // first, the piece (only if its owners are still the ones just read: whoever gets here first has it), then the money
+        const mine = JSON.stringify([{ id, name, paid: price, at: when }]);
+        const [ok] = await redis([['EVAL', TRO_SET, 1, troKey(S), t, e ? e.raw : '', mine]]);
+        if (!ok) return send(409, { error: 'Someone just bought it', owners: owners() });
+        try {
+          const c = await updateCareer(id, (c) => {
+            if (c.trophies.includes(t)) throw Object.assign(new Error('It\'s in your case already'), { status: 409 });
+            if ((c.cash || 0) < price) throw Object.assign(new Error(`You need $${price.toLocaleString('en-US')} to buy it`), { status: 400 });
+            c.cash -= price; c.trophies = [...c.trophies, t];
+            c.troPaid = { ...(c.troPaid && typeof c.troPaid === 'object' ? c.troPaid : {}), [t]: price };
+            c.history = [...(c.history || []), { sale: 'trophy', tro: t, net: -price, result: `bought the ${T[1]} for the trophy room`, date: when }];
+          });
+          return send(200, { ok: true, price, cash: c.cash });
+        } catch (err) {                                      // (not paid for: back on sale)
+          try { await redis([['EVAL', TRO_SET, 1, troKey(S), t, mine, '']]); } catch { /* the check lets it go anyway */ }
+          throw err;
+        }
+      }
+      // selling back: 75% of this week's price, and the piece is back on sale
+      const price = troSell(t, S, now);
+      if (b.price !== price) return send(409, { error: `The price has changed: the shop pays $${price.toLocaleString('en-US')} this week`, price });
+      const c = await updateCareer(id, (c) => {
+        if (!c.trophies.includes(t)) throw Object.assign(new Error('It isn\'t in your case'), { status: 404 });
+        c.trophies = c.trophies.filter((x) => x !== t); c.cash = (c.cash || 0) + price;
+        if (c.troPaid && typeof c.troPaid === 'object') { c.troPaid = { ...c.troPaid }; delete c.troPaid[t]; }
+        c.history = [...(c.history || []), { sale: 'trophy', tro: t, net: price, result: `sold the ${T[1]} back to the shop`, date: when }];
+      });
+      // off the list (if this fails, the check above lets it go anyway: the career no longer has it)
+      if (e) { const left = e.owners.filter((o) => o.id !== id); try { await redis([['EVAL', TRO_SET, 1, troKey(S), t, e.raw, left.length ? JSON.stringify(left) : '']]); } catch { /* as above */ } }
+      return send(200, { ok: true, price, cash: c.cash });
     }
     if (action === 'players') {
       const [ids] = await redis([['SMEMBERS', 'golf:players']]);

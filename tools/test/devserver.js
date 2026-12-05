@@ -42,6 +42,7 @@ function run0([cmd, ...a]) {
     case 'HGET': return hashes.has(a[0]) && hashes.get(a[0]).has(a[1]) ? hashes.get(a[0]).get(a[1]) : null;
     case 'HMGET': return a.slice(1).map((f) => (hashes.has(a[0]) && hashes.get(a[0]).has(f) ? hashes.get(a[0]).get(f) : null));
     case 'HGETALL': return hashes.has(a[0]) ? [...hashes.get(a[0])].flat() : [];
+    case 'HDEL': return hashes.has(a[0]) && hashes.get(a[0]).delete(a[1]) ? 1 : 0;
     case 'SADD': { if (!sets.has(a[0])) sets.set(a[0], new Set()); sets.get(a[0]).add(String(a[1])); return 1; }
     case 'SREM': return sets.has(a[0]) && sets.get(a[0]).delete(String(a[1])) ? 1 : 0;
     case 'SMEMBERS': return sets.has(a[0]) ? [...sets.get(a[0])] : [];
@@ -53,6 +54,12 @@ function run0([cmd, ...a]) {
     case 'ZRANGE': { const z = zs(a[0]), e = +a[2] < 0 ? z.length + +a[2] : +a[2]; return z.slice(+a[1], e + 1).map((x) => x[1]); }
     case 'ZREMRANGEBYRANK': { const z = zs(a[0]); if (+a[1] < z.length) z.splice(+a[1]); return 0; }
     case 'EVAL': {   // the scripts: a lock's release (only by its holder), the sign-up (name and password at once), the CAS save
+      if (/trophy race/.test(a[0])) {                // (the trophy race's compare and set: api/profile.js TRO_SET)
+        const [, , key, field, want, next] = a, h = H(key);
+        if ((h.has(field) ? h.get(field) : '') !== String(want)) return 0;
+        if (next === '') h.delete(field); else h.set(field, String(next));
+        return 1;
+      }
       if (/'DEL'/.test(a[0])) { const [, , key, token] = a; if (alive(key) && kv.get(key) === String(token)) { kv.delete(key); return 1; } return 0; }
       if (/'hash'/.test(a[0])) {
         const [, , key, name, salt, hash, created] = a, h = H(key);
@@ -79,6 +86,11 @@ try { SITE_HEADERS = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 
 http.createServer(async (req, res) => {
   for (const h of SITE_HEADERS) res.setHeader(h.key, h.value);
   const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/__clock' && req.method === 'POST') {         // (tests only: the trophy race's clock, ms ahead of now)
+    let body = ''; for await (const c of req) body += c;
+    process.env.GOLF_TRO_CLOCK = String(+JSON.parse(body || '{}').offset || 0);
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); return;
+  }
   if (u.pathname === '/__fail' && req.method === 'POST') {          // (tests only: see failPlan)
     let body = ''; for await (const c of req) body += c;
     const p = JSON.parse(body || '{}');

@@ -57,8 +57,10 @@
   const fa = R[idx(A.name)];
   say(R.filter((r) => !r.me).every((r) => r.btns === 3) && !!fa.el.querySelector('button[data-act=challenge]') && !!fa.el.querySelector('button[data-act=live]') && !!fa.el.querySelector('button[data-act=visit]'), `every friend keeps the three buttons (Trophy room, Live, 1v1)`);
   // (your place follows your cash at once: no request)
-  g.career.cash = 20000; g.renderFriends(); R = rows();
-  say(R[0].me && R[0].place === 1 && R[0].cash === 20000 && /you're 1st of/i.test(head()) && R[1].place === 2, `with $20,000 you are first at once ("${head().slice(0, 44)}"), the next is ${R[1].place}`);
+  // (more than anyone else on the list is worth: other tests' profiles can be on the same dev server, trophy-race.js's with $300,000)
+  const big = Math.max(20000, ...R.filter((r) => !r.me).map((r) => r.cash + 1000));
+  g.career.cash = big; g.renderFriends(); R = rows();
+  say(R[0].me && R[0].place === 1 && R[0].cash === big && /you're 1st of/i.test(head()) && R[1].place === 2, `with ${big} you are first at once ("${head().slice(0, 44)}"), the next is ${R[1].place}`);
   g.career.cash = 300; g.renderFriends(); R = rows();
   // (the live hint counts the friends who are online: not you)
   g.fr.pick = 'live'; g.renderFriends(); R = rows();

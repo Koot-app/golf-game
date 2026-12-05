@@ -126,5 +126,33 @@ function freshCareer(old, S, held = []) {
 // a course record's key in a season (season 1's are the ones from before seasons)
 const recKey = (t, season = 1) => (season > 1 ? `golf:rec:s${season}:${t}` : `golf:rec:${t}`);
 
+// ---- THE TROPHY RACE (user request, 2026-12-05: the trophy room's pieces count toward your wealth on the money list,
+// "appreciate in value ... compound regardless of whether you bought them or whether they're in the for sale category
+// still", and "only one player can own them. That way it's kind of a race"). Each piece has one owner a season (the
+// server's list: api/profile.js troRegistry). Its price goes up TRO.rate every week of the season, compounding, for
+// TRO.weeks weeks (the user's choices: 10% a week, stopping at 13), the same price for a piece on sale and one in a
+// case. An owner can sell one back to the shop for TRO.sell of that week's price, and it goes back on sale. Season 1
+// has no start date: its weeks count from TRO.s1 (Monday 7 December 2026, midnight US Eastern, as season 2's start).
+// The same numbers and formula are in index.html (TROPHIES, troPrice): keep both alike.
+const TROPHY_BASE = {
+  ledger: [1250, 'match ledger'], gutta: [2000, 'gutta-percha ball'], mashie: [3750, 'hickory mashie'], persimmon: [6000, 'persimmon driver'],
+  longnose: [9000, 'long-nose putter'], featherie: [15000, 'featherie ball'], flag: [22500, 'signed 18th-hole flag'], jug: [37500, 'silver claret jug'],
+  blazer: [50000, 'champion\'s tartan blazer'], goldputter: [75000, 'golden putter'],
+};
+const TRO = { rate: 0.10, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
+const troStart = (S) => (S && S.no > 1 && S.start > 0 ? S.start : TRO.s1);
+const troWeek = (S, now = Date.now()) => Math.max(0, Math.min(TRO.weeks, Math.floor((now - troStart(S)) / TRO.week)));
+const troPrice = (id, S, now = Date.now()) => (TROPHY_BASE[id] ? Math.round((TROPHY_BASE[id][0] * (1 + TRO.rate) ** troWeek(S, now)) / 10) * 10 : 0);
+const troSell = (id, S, now = Date.now()) => Math.round((troPrice(id, S, now) * TRO.sell) / 10) * 10;
+// a career brought from a PC to a new profile: its pieces go back to the shop, at what they cost (each piece has one
+// owner, and only the server's list says who: one bought on a PC was never in the race)
+function unbringTrophies(c) {
+  if (!obj(c)) return c;
+  const paid = obj(c.troPaid) ? c.troPaid : {}, own = strs(c.trophies, 200).filter((t) => TROPHY_BASE[t]);
+  c.cash = num(c.cash) + own.reduce((s, t) => s + (num(paid[t]) || TROPHY_BASE[t][0]), 0);
+  c.trophies = []; delete c.troPaid;
+  return c;
+}
+
 module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs, COURSES,
-  seasonOf, FRESH, freshCareer, recKey };
+  seasonOf, FRESH, freshCareer, recKey, TROPHY_BASE, TRO, troStart, troWeek, troPrice, troSell, unbringTrophies };

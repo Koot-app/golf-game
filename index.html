@@ -7887,22 +7887,9 @@
       font-size: 12px;
     }
 
-    /* (hidden until the footer's "👑 Admin" button opens it: .on = this is the admin, .open = shown) */
-    .ch-admin.on.open {
+    /* (on the admin page, P: .on = the admin, with a career to add to) */
+    .ch-admin.on {
       display: flex;
-    }
-
-    #chAdminBtn {
-      display: none;
-    }
-
-    #chAdminBtn.on {
-      display: inline-block;
-    }
-
-    #chAdminBtn.open {
-      border-color: rgba(243, 220, 160, .7);
-      color: #f3dca0;
     }
 
     .ch-admin b {
@@ -7928,6 +7915,23 @@
 
     .ch-admin .ch-admin-rep {
       margin-left: 8px;
+    }
+
+    /* (a band across the admin page, like its season row) */
+    #membersPage .ch-admin {
+      margin: 0;
+      padding: 10px 20px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+    }
+
+    #membersPage .ch-admin input {
+      background: rgba(0, 0, 0, .35);
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color-scheme: dark;
     }
 
     /* change a password (audit 3.7) */
@@ -8755,6 +8759,43 @@
       font-weight: 700;
     }
 
+    /* the trophy race (user request 2026-12-05): what you paid against what it's worth, someone else's piece, the weekly rise */
+    .tr-buy small {
+      font-size: 11.5px;
+      color: #d9ccb0;
+      text-align: right;
+    }
+
+    .tr-buy small .up {
+      color: #5ee08a;
+      font-weight: 700;
+    }
+
+    .tr-taken {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ff9f7a;
+      text-align: right;
+    }
+
+    .tr-row.taken {
+      opacity: .72;
+    }
+
+    .tr-grow {
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(94, 224, 138, .35);
+      background: rgba(94, 224, 138, .07);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .tr-grow b {
+      color: #5ee08a;
+    }
+
     /* rivalry trophies: the list (with show / hide) and a visitor's view of the wall */
     .tr-row.rv {
       grid-template-columns: 64px 1fr auto;
@@ -8998,6 +9039,12 @@
   <div id="membersPage">
     <div class="mb-box">
       <div class="mb-head"><b>👑 Members</b><span id="mbSum"></span><button class="mb-close" id="mbClose">Close (Esc)</button></div>
+      <!-- the admin's money (user request, 2026-11-20): only for the admin profile, for testing what costs a lot. On this
+           page since 2026-12-05 (user request: no Admin button in the clubhouse, everything on the P page) -->
+      <div class="ch-admin" id="chAdmin"><b>👑 Your career</b><span>Add money:</span><button data-add="1000">+$1,000</button><button
+          data-add="10000">+$10,000</button><button data-add="100000">+$100,000</button><button data-add="1000000">+$1,000,000</button><input
+          id="chAdminAmt" type="number" min="1" max="10000000" step="1" placeholder="Other amount"><button id="chAdminGo">Add</button><span
+          class="ch-admin-rep">Reputation:</span><button data-rep="10">+10</button><button data-rep="50">+50</button><button data-rep="200">+200</button><span id="chAdminMsg"></span></div>
       <div class="mb-season" id="mbSeason"></div>
       <div class="mb-recs" id="mbRecs"></div>
       <div class="mb-list"><table class="mb-table">
@@ -9019,7 +9066,7 @@
       <div id="hmWho">
         <div class="hm-h">Who's playing?</div>
         <!-- (user request 2026-12-05: the career leaderboard is the money in the bank: the profiles in that order) -->
-        <div class="hm-rank">💰 The money list · ranked by cash in the bank</div>
+        <div class="hm-rank">💰 The money list · ranked by cash in the bank plus the trophy room</div>
         <div class="hm-roster" id="hmRoster"></div>
         <div class="hm-newform">
           <div class="hm-h2">New profile</div>
@@ -9480,13 +9527,8 @@
           <button data-go="bagroom"><b>🎒 Your bag</b><i>Every club, every number</i></button>
         </div>
         <div class="ch-msg" id="chMsg"></div>
-        <div class="ch-foot"><button id="chLeave">Leave career</button><button id="chSwitch">Switch player</button><button id="chPw">Change password</button><button id="chAdminBtn" title="Show or hide the admin tools">👑 Admin</button><button id="chRetire">Retire (start over)</button><span
+        <div class="ch-foot"><button id="chLeave">Leave career</button><button id="chSwitch">Switch player</button><button id="chPw">Change password</button><button id="chRetire">Retire (start over)</button><span
             id="chSync">J opens the clubhouse any time</span></div>
-        <!-- the admin's money (user request, 2026-11-20): only for the admin profile, for testing what costs a lot -->
-        <div class="ch-admin" id="chAdmin"><b>👑 Admin</b><span>Add money:</span><button data-add="1000">+$1,000</button><button
-            data-add="10000">+$10,000</button><button data-add="100000">+$100,000</button><button data-add="1000000">+$1,000,000</button><input
-            id="chAdminAmt" type="number" min="1" max="10000000" step="1" placeholder="Other amount"><button id="chAdminGo">Add</button><span
-            class="ch-admin-rep">Reputation:</span><button data-rep="10">+10</button><button data-rep="50">+50</button><button data-rep="200">+200</button><span id="chAdminMsg"></span></div>
         <!-- change a profile's password (audit 3.7) -->
         <div class="ch-pw" id="chPwForm"><input id="chPwOld" type="password" maxlength="128" placeholder="Current password" autocomplete="current-password"><input
             id="chPwNew" type="password" maxlength="128" placeholder="New password" autocomplete="new-password"><button id="chPwGo">Change it (Enter)</button><span id="chPwMsg"></span></div>
@@ -16534,7 +16576,7 @@
         // scorecards, rounds, wall, trophies, titles, results seen, shots learned, stats). The round being played keeps
         // its own match / entry / friend card whatever the server has (audit 2.4).
         const base0 = sync.base, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-        const OWN_RULE = new Set(['cash', 'saveIds', 'history', 'cards', 'rounds', 'showcase', 'trophies', 'titles', 'pvpSeen', 'unlocks', 'stats', 'stamp', 'name', 'v']);
+        const OWN_RULE = new Set(['cash', 'saveIds', 'history', 'cards', 'rounds', 'showcase', 'trophies', 'troPaid', 'titles', 'pvpSeen', 'unlocks', 'stats', 'stamp', 'name', 'v']);
         const live = round.on ? ['match', 'tour', 'pvpCard'] : [];
         if (base0) {
           for (const k of new Set([...Object.keys(srv), ...Object.keys(career)])) {
@@ -16548,8 +16590,11 @@
           for (const k of new Set([...Object.keys(ss), ...Object.keys(ls)])) if (k !== 'destroyed' && same(ls[k], bs[k]) && !same(ss[k], bs[k])) out[k] = ss[k];
           if (career.showcase || srv.showcase) career.showcase = out;
         }
-        // what only ever grows: pieces bought, titles won, results seen, shots learned, stat levels
-        career.trophies = [...new Set([...(career.trophies || []), ...(srv.trophies || [])])];
+        // the trophy room's pieces: the server's word (the race, 2026-12-05: only the server buys and sells them, so a piece
+        // sold back mustn't come back from this PC's copy)
+        career.trophies = [...(srv.trophies || [])];
+        if (srv.troPaid) career.troPaid = JSON.parse(JSON.stringify(srv.troPaid)); else delete career.troPaid;
+        // what only ever grows: titles won, results seen, shots learned, stat levels
         const tk = new Set((career.titles || []).map((x) => `${x.id}|${x.date}`));
         career.titles = [...(career.titles || []), ...(srv.titles || []).filter((x) => !tk.has(`${x.id}|${x.date}`))].sort((a, b) => a.date - b.date);
         career.pvpSeen = [...new Set([...(career.pvpSeen || []), ...(srv.pvpSeen || [])])].slice(-40);
@@ -16747,7 +16792,6 @@
         setText('chWho', career.name);
         $('chPw').style.display = session && !adminOk ? '' : 'none';
         $('chAdmin').classList.toggle('on', !!session && adminOk);      // (the server says who the admin is, never the browser)
-        $('chAdminBtn').classList.toggle('on', !!session && adminOk);
         if (!session) $('chPwForm').classList.remove('on');
         setText('chMedal', career.name.slice(0, 2).toUpperCase());
         const colv = collectionOf(career.trophies).value;
@@ -17098,10 +17142,6 @@
           return;
         }
         const typing = e.target === $('chName') || e.target === $('siPw');
-        if (e.target === $('chAdminAmt')) {                                   // the admin's amount box: Enter adds it, the rest types
-          if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); adminAddMoney($('chAdminAmt').value); }
-          return;
-        }
         if (e.target === $('chPwOld') || e.target === $('chPwNew')) {         // the change-password form: its own keys
           if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); changePassword(); }
           else if (e.code === 'Escape') { e.preventDefault(); togglePwForm(false); }
@@ -17913,15 +17953,15 @@
         // cash you have right now: the server's figure for you is as of your last save). It was the friends you've
         // played the most first. Each friend's record against you is from your history, so it outlasts the list.
         const others = fr.players.filter((p) => p.name.toLowerCase() !== me), mine = fr.players.find((p) => p.name.toLowerCase() === me);
-        const self = { ...(mine || { name: session.name, handicap: handicapOf(career), tierMax: career.tierMax || career.tier || 1, rounds: 0, trophies: career.trophies }), cash: career.cash, me: true };
+        const self = { ...(mine || { name: session.name, handicap: handicapOf(career), tierMax: career.tierMax || career.tier || 1, rounds: 0 }), cash: career.cash, trophies: career.trophies || [], me: true };
         const ranked = moneyList(others.length ? [...others, self] : []), myPlace = (ranked.find((p) => p.me) || {}).place || 0;
         const pl = ranked.filter((p) => !p.me).map((p) => ({ ...p, rec: h2h(p.name.toLowerCase()) }));
         const recText = (r) => `${r.w}–${r.l}–${r.h}`;
         const plInfo = (p) => `<i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`;
         const players = ranked.map((q) => {
-          if (q.me) return `<div class="fr-pl me" data-place="${q.place}"><div>${placeHTML(q.place)}<b>${q.name}</b><span class="fr-you">You</span><em class="fr-cash">${money(q.cash)}</em>${plInfo(q)}</div><div class="fr-btns"></div></div>`;
+          if (q.me) return `<div class="fr-pl me" data-place="${q.place}"><div>${placeHTML(q.place)}<b>${q.name}</b><span class="fr-you">You</span><em class="fr-cash">${worthHTML(q, '')}</em>${plInfo(q)}</div><div class="fr-btns"></div></div>`;
           const p = pl.find((x) => x.name === q.name);
-          return `<div class="fr-pl" data-place="${p.place}"><div>${placeHTML(p.place)}<span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><em class="fr-cash">${money(p.cash)}</em>${plInfo(p)}`
+          return `<div class="fr-pl" data-place="${p.place}"><div>${placeHTML(p.place)}<span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><em class="fr-cash">${worthHTML(p, '')}</em>${plInfo(p)}`
           + `${p.rec.n ? `<i>You vs ${p.name}: ${recText(p.rec)} (won–lost–halved) · <span class="${p.rec.money > 0 ? 'won' : p.rec.money < 0 ? 'lost' : ''}">${p.rec.money > 0 ? '+' : p.rec.money < 0 ? '−' : '±'}${money(Math.abs(p.rec.money))}</span></i>` : ''}</div>`
           + `<div class="fr-btns"><button data-act="visit" data-to="${p.name.toLowerCase()}" title="See ${p.name}'s collection and rivalry wall">🏆 Trophy room</button>`
           + `<button data-act="live" data-to="${p.name.toLowerCase()}" class="live" ${p.online ? `title="Play ${p.name} live, now"` : `disabled title="${p.name} isn't online: send a 1v1 instead"`}>⚡ Live</button>`
@@ -18690,7 +18730,6 @@
         const on = devOn();
         document.body.classList.toggle('dev', on);
         /*<tour>*/$('chAdmin').classList.toggle('on', !!session && adminOk && !!career);   // (the admin's money: also when the rights arrive late)
-        $('chAdminBtn').classList.toggle('on', !!session && adminOk && !!career);
         /*</tour>*/// Outside a career (and a round), the range, the chipping green and the putting green play the arcade's game:
         // its bag and its stats, all 8 (user request, 2026-11-21: they were the base clubs at a standard 5 unless the
         // practice was started from the home screen). In a career it's your own gear and stats. The admin's developer
@@ -18786,12 +18825,17 @@
       // The players in order of their career's cash, the most first (level on cash: by name). Each copy gets its place:
       // players level on cash share one (1, 2, 2, 4); a profile with no career yet has none (0) and comes last. The cash
       // is the one the server's summaries already carry for both lists: no new request, nothing new stored.
+      // (the trophy race, user request 2026-12-05: the pieces "add to your wealth as well". worth = the cash plus the
+      // trophy room at this week's prices, troPrice; the list is in order of worth, and the place goes by it)
       function moneyList(players) {
         const has = (p) => Number.isFinite(p.cash);
-        const S = players.map((p) => ({ ...p })).sort((a, b) => has(b) - has(a) || (b.cash || 0) - (a.cash || 0) || a.name.localeCompare(b.name));
-        S.forEach((p, i) => { p.place = !has(p) ? 0 : i && S[i - 1].cash === p.cash ? S[i - 1].place : i + 1; });
+        const S = players.map((p) => ({ ...p, col: collectionOf(p.trophies).value })).map((p) => ({ ...p, worth: has(p) ? p.cash + p.col : 0 }))
+          .sort((a, b) => has(b) - has(a) || b.worth - a.worth || a.name.localeCompare(b.name));
+        S.forEach((p, i) => { p.place = !has(p) ? 0 : i && S[i - 1].worth === p.worth ? S[i - 1].place : i + 1; });
         return S;
       }
+      // a player's worth, with what it's made of on hover
+      const worthHTML = (p, cls) => `<b class="${cls}" title="${money(p.cash)} cash${p.col ? ` + ${money(p.col)} trophy room (this week's prices)` : ''}">${money(p.worth)}</b>`;
       // (a medal for the first three)
       const placeHTML = (n) => `<span class="mny-place${n && n <= 3 ? ' top' : ''}" title="${n ? `${ordinal(n).toLowerCase()} on the money list` : 'No career yet'}">${!n ? '–' : n <= 3 ? ['🥇', '🥈', '🥉'][n - 1] : n}</span>`;
       function renderRoster() {
@@ -18804,7 +18848,7 @@
           return `<div class="hm-p${on ? ' on' : ''}" data-id="${id}" data-place="${p.place}">${placeHTML(p.place)}${avatarHTML(p.name)}<div><b>${p.name}</b>${p.admin ? '<span class="crown" title="admin">👑</span>' : ''}`
             + `<i>${fresh ? 'New · no career yet' : `Handicap ${p.handicap === null || p.handicap === undefined ? '—' : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${p.rounds || 0} round${p.rounds === 1 ? '' : 's'}`}`
             + `${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)}` : ''}${id === last ? ' · last on this PC' : ''}</i></div>`
-            + `<div class="hm-hcp${fresh ? ' none' : ''}"><span>In the bank</span><b>${fresh ? '—' : money(p.cash)}</b></div>`
+            + `<div class="hm-hcp${fresh ? ' none' : ''}"><span>${p.col ? 'Cash + trophies' : 'In the bank'}</span>${fresh ? '<b>—</b>' : worthHTML(p, '')}</div>`
             + `<div class="hm-pw"><input type="password" placeholder="${p.name}'s password" autocomplete="current-password"><button class="go" data-signin="${id}">Sign in</button></div></div>`;
         }).join('') || `<div class="hm-note">${roster.err || (roster.loaded ? 'No profiles yet: make the first one.' : 'Loading players…')}</div>`;
         if (roster.err && L.length) setText('hmErr', roster.err);
@@ -18935,6 +18979,7 @@
       function openAdmin() {
         if (!session || !adminOk) return;
         adminOpen = true; $('membersPage').classList.add('on');
+        $('chAdmin').classList.toggle('on', !!career); setText('chAdminMsg', '');   // (your own career's money and reputation)
         setAdminMsg('Online = active in the last 2½ minutes. Type an amount and press Gift, then Gift again to confirm.');
         loadAdmin();
         // (a refresh a minute, and none while the tab is hidden: each one reads every member, about 3 Upstash commands a
@@ -19043,6 +19088,10 @@
       // keys while it's open: Esc closes it, Enter in a row's boxes presses its Gift, and the rest only type
       function adminKey(e) {
         if (e.code === 'Escape') { e.preventDefault(); closeAdmin(); return; }
+        if (e.target === $('chAdminAmt')) {                                   // your career's amount box: Enter adds it, the rest types
+          if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) { e.preventDefault(); adminAddMoney($('chAdminAmt').value); }
+          return;
+        }
         if ((e.code === 'Enter' || e.code === 'NumpadEnter') && e.target instanceof HTMLInputElement && e.target.closest('#mbRows')) {
           e.preventDefault(); const b = e.target.closest('tr').querySelector('.mb-give'); if (b && !e.repeat) adminGift(b);
         }
@@ -19816,10 +19865,30 @@
       // the top shelf: the trophies above, then one for each invitational won (career.titles)
       const earnedList = () => [...EARNED, ...TOURS.map((T) => ({ id: `t-${T.id}`, name: `${T.short} champion`, art: T.art, how: `Win ${T.name.replace(/^The /, 'the ')}`,
         got: (c) => (c.titles || []).some((x) => x.id === T.id) }))];
-      // a collection (a list of ids, e.g. from another player's profile): how many pieces, and what they're worth
+      // THE TROPHY RACE (user request 2026-12-05: the pieces count toward your wealth on the money list, "appreciate in
+      // value ... compound regardless of whether you bought them or whether they're in the for sale category still", and
+      // "only one player can own them. That way it's kind of a race. You buy them early, so you get them before someone
+      // else does, and they compound longer"). The user's choices: 10% a week, compounding, for 13 weeks; an owner can sell
+      // one back for 75% of that week's price, and it goes back on sale; season 1 counts its weeks from Monday 7 December.
+      // A piece's price (t.price is week 0's) is the same on sale and in a case. The server keeps who owns what and sells
+      // them (api/profile.js buytrophy / selltrophy); the same numbers are in api/_career.js TROPHY_BASE / TRO: keep both alike.
+      const TRO = { rate: 0.10, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
+      const troNow = () => Date.now() + (window.__troClock || 0);        // (the tests move it, with the dev server's /__clock)
+      const troStart = () => (season && season.no > 1 && season.start > 0 ? season.start : TRO.s1);
+      const troWeek = (now = troNow()) => Math.max(0, Math.min(TRO.weeks, Math.floor((now - troStart()) / TRO.week)));
+      const troPrice = (t, now = troNow()) => Math.round((t.price * (1 + TRO.rate) ** troWeek(now)) / 10) * 10;
+      const troSell = (t, now = troNow()) => Math.round((troPrice(t, now) * TRO.sell) / 10) * 10;
+      const troPaid = (t) => (career && career.troPaid && career.troPaid[t.id]) || t.price;      // (one bought before the race: its old price)
+      // who owns which piece this season, from the server ({ <piece>: [names] }; null until asked)
+      const troOwn = { owners: null, at: 0 };
+      async function loadTroOwners(force = false) {
+        if (!session || (!force && troOwn.owners && Date.now() - troOwn.at < 15000)) return;
+        try { const r = await profileApi('trophies'); if (r.status === 200 && r.data.owners) { troOwn.owners = r.data.owners; troOwn.at = Date.now(); } } catch { /* offline: as it was */ }
+      }
+      // a collection (a list of ids, e.g. from another player's profile): how many pieces, and what they're worth this week
       function collectionOf(ids) {
         const own = TROPHIES.filter((t) => (ids || []).includes(t.id));
-        return { n: own.length, value: own.reduce((s, t) => s + t.price, 0) };
+        return { n: own.length, value: own.reduce((s, t) => s + troPrice(t), 0) };
       }
       // one piece's picture, drawn around (x, y) at size s (the drawings are made in a 100 × 100 box)
       function trophyArt(kind, x, y, s) {
@@ -19933,6 +20002,7 @@
         $('chScene').innerHTML = chScene('trophy'); setText('chRoomName', 'The Trophy Room');
         if (session) {                                       // your settled challenges, to view the scorecards (Friends' list; your framed ones from your wall)
           if (!fr.loaded) loadFriends(true).then(() => { if (!trophyView && $('clubhouse').classList.contains('trophy')) renderTrophies(); });
+          loadTroOwners(true).then(() => { if (!trophyView && $('clubhouse').classList.contains('trophy')) renderTrophies(); });     // (who owns which piece)
           profileApi('showcase', { name: session.id }).then((r) => {
             if (r.status === 200 && r.data.player) { ownWallCards = r.data.player.cards || {}; if (!trophyView && $('clubhouse').classList.contains('trophy')) renderTrophies(); }
           }).catch(() => { /* fine: no view buttons */ });
@@ -19965,7 +20035,7 @@
         $('trTabs').innerHTML = visiting ? '' : [['trophies', '🏆 Trophies'], ['cards', `📋 Scorecards (${nCards})`]].map(([k, l]) => `<button data-trtab="${k}" class="${trTab === k ? 'on' : ''}">${l}</button>`).join('');
         if (!visiting && trTab === 'cards') return renderCardHistory();
         setText('trIntro', visiting ? `${C.name}'s collection, the trophies they've earned, and their record against their friends, as they choose to show it.`
-          : 'Rare clubs, old balls and silverware for the cases. They don\'t help your game one bit: they\'re for showing off. Your collection\'s worth shows on your profile for everyone to see.');
+          : 'Rare clubs, old balls and silverware for the cases, one of each in the whole game. They don\'t help your game one bit, but they go up in value every week, and what they\'re worth counts toward your place on the money list.');
         let h = `<div class="tr-sum"><div><b>${col.n} / ${TROPHIES.length}</b>pieces</div><div><b>${money(col.value)}</b>collection</div><div><b>${earned} / ${earnedList().length}</b>trophies earned</div><div><b>${shownRivals(C).length}</b>rivalry trophies</div></div>`;
         if (visiting) {                                     // read-only: what they have, and the rivalry wall as they show it
           const rv = shownRivals(C), cards = C.cards || {};
@@ -19976,7 +20046,7 @@
             + `${it.kind === 'card' && cards[it.ch] ? `<button data-viewcard="${escH(it.ch)}">View card</button>` : ''}`
             + `${it.price ? `<button data-buyshow="${escH(it.key)}" class="no">Buy & destroy · ${money(it.price)}</button>` : ''}</div></div>`; }).join('')
             : '<div class="fr-empty">Nothing on the wall yet.</div>';
-          h += '<div class="sh-cat">In the cases</div>' + (TROPHIES.filter((t) => own.includes(t.id)).map((t) => `<div class="tr-row own"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div><div class="tr-buy"><div class="cd-price">${money(t.price)}</div></div></div>`).join('') || '<div class="fr-empty">The cases are empty.</div>');
+          h += '<div class="sh-cat">In the cases · what each is worth this week</div>' + (TROPHIES.filter((t) => own.includes(t.id)).map((t) => `<div class="tr-row own"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div><div class="tr-buy"><div class="cd-price">${money(troPrice(t))}</div></div></div>`).join('') || '<div class="fr-empty">The cases are empty.</div>');
           h += '<div class="sh-cat">Earned</div>' + (earnedList().filter((t) => t.got(C)).map((t) => `<div class="tr-row earned"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}</b><i>${t.how}</i></div><span class="tr-own">✓</span></div>`).join('') || '<div class="fr-empty">None yet.</div>');
           $('trList').innerHTML = h;
           return;
@@ -19998,10 +20068,24 @@
         const past = (career.past || []).filter((x) => x && Number.isInteger(x.season)).slice().reverse();
         if (past.length) h += `<div class="sh-cat">Past seasons · you're in season ${seasonOf(career)}: every career started over when it began</div>` + past.map((p) => `<div class="tr-row earned"><div class="tr-art"></div><div><b>Season ${p.season}</b>`
           + `<i>${escH(pastLine(p))}${p.handicap !== null && p.handicap !== undefined ? ` · handicap ${fmtHcp(p.handicap)}` : ''} · ${+p.trophies || 0} trophies${p.end ? ` · ended ${frDate(p.end)}` : ''}</i></div><span class="tr-own">${money(+p.cash || 0)}</span></div>`).join('');
-        h += '<div class="sh-cat">For sale</div>' + TROPHIES.map((t) => {
-          const mine = own.includes(t.id);
-          return `<div class="tr-row${mine ? ' own' : ''}"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div>`
-            + `<div class="tr-buy"><div class="cd-price">${money(t.price)}</div>${mine ? '<span class="tr-own">✓ In your case</span>' : `<button data-buytr="${t.id}" class="go" ${career.cash < t.price ? 'disabled' : ''}>Buy</button>`}</div></div>`;
+        // the race: one of each, the price up 10% every week; yours with what you paid and the shop's offer, others' by name
+        const w = troWeek(), nx = w < TRO.weeks ? new Date(troStart() + (w + 1) * TRO.week) : null;
+        const nxDay = nx && nx.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+        h += '<div class="sh-cat">The collection · one of each: whoever buys a piece first owns it</div>'
+          + `<div class="tr-grow">📈 Prices rise <b>${Math.round(TRO.rate * 100)}% every week</b>, compounding, for ${TRO.weeks} weeks of the season, whether a piece is on sale or in someone's case: `
+          + `${w >= TRO.weeks ? '<b>they\'ve peaked</b> for this season.' : `week ${w} of ${TRO.weeks}, next rise ${nxDay}.`} Your pieces count toward your worth on the money list. `
+          + `Sell one back to the shop for ${Math.round(TRO.sell * 100)}% of its price and it goes back on sale.${session ? '' : ' <b>Sign in to a profile to collect:</b> the server keeps who owns each piece.'}</div>`;
+        h += TROPHIES.map((t) => {
+          const mine = own.includes(t.id), p = troPrice(t), who = !mine && troOwn.owners && troOwn.owners[t.id];
+          let act;
+          if (mine) {
+            const paid = troPaid(t), up = p - paid;
+            act = `<small>Paid ${money(paid)}${up > 0 ? ` · <span class="up">+${money(up)}</span>` : ''}</small><span class="tr-own">✓ In your case</span>`
+              + (session ? `<button data-selltr="${t.id}" title="The shop pays ${Math.round(TRO.sell * 100)}% of this week's price, and it goes back on sale">Sell back · ${money(troSell(t))}</button>` : '');
+          } else if (who && who.length) act = `<span class="tr-taken">Owned by ${who.map(escH).join(' and ')}</span>`;
+          else act = `<button data-buytr="${t.id}" class="go" ${!session || career.cash < p ? 'disabled' : ''} ${session ? '' : 'title="Sign in to a profile to collect"'}>Buy</button>`;
+          return `<div class="tr-row${mine ? ' own' : who && who.length ? ' taken' : ''}"><div class="tr-art">${artSvg(t.art)}</div><div><b>${t.name}<small>${t.era}</small></b><i>${t.note}</i></div>`
+            + `<div class="tr-buy"><div class="cd-price">${money(p)}</div>${act}</div></div>`;
         }).join('');
         h += '<div class="sh-cat">Earned, not bought</div>' + earnedList().map((t) => {
           const got = t.got(career);
@@ -20125,17 +20209,30 @@
           $('chScene').innerHTML = chScene('trophy');
           return;
         }
-        const b = e.target.closest('button[data-buytr]');
+        // the race (TRO): a piece is bought from the server, which keeps who owns each one, and sold back the same way
+        const b = e.target.closest('button[data-buytr], button[data-selltr]');
         if (!b || b.disabled || trophyView) return;
         b.blur();
-        const t = TROPHIES.find((x) => x.id === b.dataset.buytr);
+        const sell = !!b.dataset.selltr, t = TROPHIES.find((x) => x.id === (b.dataset.buytr || b.dataset.selltr));
         if (liveMatch()) return setText('trMsg', liveMatchMsg());
-        if (!t || (career.trophies || []).includes(t.id) || career.cash < t.price) return;
-        if (t.price >= 25000 && !confirm(`Buy the ${t.name} for ${money(t.price)}? It's for show only.`)) return;
-        career.cash -= t.price; career.trophies = [...(career.trophies || []), t.id];
-        setText('trMsg', `${t.name} is in your case (${money(t.price)}). Not that you'll ever use it.`);
-        careerSave(); updateCareerUI(); renderTrophies();
-        $('chScene').innerHTML = chScene('trophy');                // it appears in the case
+        if (!t) return;
+        if (!session) return setText('trMsg', 'Sign in to a profile to collect: each piece has one owner, and the server keeps the list.');
+        const price = sell ? troSell(t) : troPrice(t), has = (career.trophies || []).includes(t.id);
+        if (sell ? !has : has || career.cash < price) return;
+        if (sell ? !confirm(`Sell the ${t.name} back to the shop for ${money(price)} (${Math.round(TRO.sell * 100)}% of this week's ${money(troPrice(t))})? It goes back on sale for anyone to buy.`)
+          : price >= 25000 && !confirm(`Buy the ${t.name} for ${money(price)}? Its price goes up ${Math.round(TRO.rate * 100)}% a week, and it's yours until you sell it back.`)) return;
+        b.disabled = true; setText('trMsg', sell ? 'Selling…' : 'Buying…');
+        if (sync.dirty && !sync.busy) await syncNow();     // (the server pays from its copy of your cash: this PC's winnings first)
+        let r;
+        try { r = await profileApi(sell ? 'selltrophy' : 'buytrophy', { id: t.id, price }); } catch { r = { status: 0, data: {} }; }
+        if (r.status === 401) return signInExpired();
+        await loadTroOwners(true);
+        if (r.status !== 200) { renderTrophies(); return setText('trMsg', (r.data && r.data.error) || 'Can\'t reach the server'); }
+        await syncLoad();                                    // (the server moved the money and the piece)
+        setText('trMsg', sell ? `The shop paid ${money(r.data.price)} for the ${t.name}. It's back on sale.`
+          : `${t.name} is in your case (${money(r.data.price)}). It's yours alone, and its price goes up every week.`);
+        updateCareerUI(); renderTrophies();
+        $('chScene').innerHTML = chScene('trophy');                // it appears in (or leaves) the case
       }
 
       // =====================================================================================================
@@ -23613,12 +23710,6 @@
         $('siTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { b.blur(); siMode = b.dataset.si; renderSignIn(); } });
         $('chSwitch').addEventListener('click', (e) => { e.currentTarget.blur(); switchPlayer(); });
         $('chPw').addEventListener('click', (e) => { e.currentTarget.blur(); togglePwForm(); });
-        $('chAdminBtn').addEventListener('click', (e) => {     // show / hide the admin tools (hidden to start with)
-          e.currentTarget.blur();
-          const open = !$('chAdmin').classList.contains('open');
-          $('chAdmin').classList.toggle('open', open); $('chAdminBtn').classList.toggle('open', open);
-          if (!open) setText('chAdminMsg', '');
-        });
         $('chAdmin').addEventListener('click', (e) => {
           const b = e.target.closest('button[data-add], button[data-rep]');
           if (!b) return;
@@ -24734,6 +24825,8 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,     // (the sound of the strike: tools/test/sfx.js)
+        /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
+        /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
         fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
