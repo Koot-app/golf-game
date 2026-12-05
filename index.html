@@ -2249,6 +2249,55 @@
       box-shadow: 0 0 6px #5ee08a;
     }
 
+    /* THE MONEY LIST (moneyList): a player's place, on the sign-in screen and the Friends list */
+    .mny-place {
+      display: inline-grid;
+      place-items: center;
+      min-width: 24px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mny-place.top {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .fr-pl .mny-place {
+      margin-right: 6px;
+      vertical-align: -2px;
+    }
+
+    .fr-cash {
+      margin-left: 10px;
+      font-style: normal;
+      font-size: 14px;
+      font-weight: 800;
+      color: #5ee08a;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fr-pl.me,
+    #clubhouse .fr-pl.me {
+      border-color: rgba(94, 224, 138, .5);
+      background: rgba(94, 224, 138, .08);
+    }
+
+    .fr-you {
+      margin-left: 8px;
+      padding: 1px 7px;
+      border-radius: 9px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #0e2a17;
+      background: #5ee08a;
+      vertical-align: 1px;
+    }
+
     .fr-pickhint {
       margin: 0 0 8px;
       padding: 8px 12px;
@@ -5694,9 +5743,15 @@
       padding-right: 6px;
     }
 
+    .hm-rank {
+      margin: -4px 0 10px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
     .hm-p {
       display: grid;
-      grid-template-columns: 44px 1fr auto;
+      grid-template-columns: 26px 44px 1fr auto;
       align-items: center;
       gap: 12px;
       padding: 10px 14px;
@@ -5763,6 +5818,10 @@
       font-size: 10px;
       letter-spacing: .12em;
       text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    .hm-hcp.none b {
       color: var(--dim);
     }
 
@@ -8889,6 +8948,8 @@
       <!--<tour>-->
       <div id="hmWho">
         <div class="hm-h">Who's playing?</div>
+        <!-- (user request 2026-12-05: the career leaderboard is the money in the bank: the profiles in that order) -->
+        <div class="hm-rank">💰 The money list · ranked by cash in the bank</div>
         <div class="hm-roster" id="hmRoster"></div>
         <div class="hm-newform">
           <div class="hm-h2">New profile</div>
@@ -17701,16 +17762,25 @@
             return R(c, c.status === 'done' && mine && !pvpSeen(c.id) ? 'hot' : '', `${(c.result && c.result.line) || c.status}${money_} · ${frDate(c.finished || c.created)}`,
               c.status === 'done' ? B('view', c.id, 'View card') : '');
         });
-        // each friend's record against you (from your history, so it outlasts the list), the ones you've played first
-        const pl = fr.players.filter((p) => p.name.toLowerCase() !== me)
-          .map((p) => ({ ...p, rec: h2h(p.name.toLowerCase()) }))
-          .sort((a, b) => b.rec.n - a.rec.n || a.name.localeCompare(b.name));
+        // THE MONEY LIST (moneyList; user request 2026-12-05: the Friends tab "sorts people by how much money they have"):
+        // everyone in order of the cash in their bank, each with their place, and you among them (your own row, with the
+        // cash you have right now: the server's figure for you is as of your last save). It was the friends you've
+        // played the most first. Each friend's record against you is from your history, so it outlasts the list.
+        const others = fr.players.filter((p) => p.name.toLowerCase() !== me), mine = fr.players.find((p) => p.name.toLowerCase() === me);
+        const self = { ...(mine || { name: session.name, handicap: handicapOf(career), tierMax: career.tierMax || career.tier || 1, rounds: 0, trophies: career.trophies }), cash: career.cash, me: true };
+        const ranked = moneyList(others.length ? [...others, self] : []), myPlace = (ranked.find((p) => p.me) || {}).place || 0;
+        const pl = ranked.filter((p) => !p.me).map((p) => ({ ...p, rec: h2h(p.name.toLowerCase()) }));
         const recText = (r) => `${r.w}–${r.l}–${r.h}`;
-        const players = pl.map((p) => `<div class="fr-pl"><div><span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${money(p.cash)}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`
+        const plInfo = (p) => `<i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`;
+        const players = ranked.map((q) => {
+          if (q.me) return `<div class="fr-pl me" data-place="${q.place}"><div>${placeHTML(q.place)}<b>${q.name}</b><span class="fr-you">You</span><em class="fr-cash">${money(q.cash)}</em>${plInfo(q)}</div><div class="fr-btns"></div></div>`;
+          const p = pl.find((x) => x.name === q.name);
+          return `<div class="fr-pl" data-place="${p.place}"><div>${placeHTML(p.place)}<span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><em class="fr-cash">${money(p.cash)}</em>${plInfo(p)}`
           + `${p.rec.n ? `<i>You vs ${p.name}: ${recText(p.rec)} (won–lost–halved) · <span class="${p.rec.money > 0 ? 'won' : p.rec.money < 0 ? 'lost' : ''}">${p.rec.money > 0 ? '+' : p.rec.money < 0 ? '−' : '±'}${money(Math.abs(p.rec.money))}</span></i>` : ''}</div>`
           + `<div class="fr-btns"><button data-act="visit" data-to="${p.name.toLowerCase()}" title="See ${p.name}'s collection and rivalry wall">🏆 Trophy room</button>`
           + `<button data-act="live" data-to="${p.name.toLowerCase()}" class="live" ${p.online ? `title="Play ${p.name} live, now"` : `disabled title="${p.name} isn't online: send a 1v1 instead"`}>⚡ Live</button>`
-          + `<button data-act="challenge" data-to="${p.name.toLowerCase()}" class="go" title="Each of you plays on your own time, within 7 days">📅 1v1</button></div></div>`).join('');
+          + `<button data-act="challenge" data-to="${p.name.toLowerCase()}" class="go" title="Each of you plays on your own time, within 7 days">📅 1v1</button></div></div>`;
+        }).join('');
         // the mode picked up top (live or 1v1): which friends can take it, and the button to press
         for (const m of $('frModes').children) m.classList.toggle('on', m.dataset.mode === fr.pick);
         const nOn = pl.filter((p) => p.online).length;
@@ -17734,7 +17804,7 @@
         const live = groups.filter(([, items]) => items.length);
         $('frList').innerHTML = (live.length ? live.map(([t, items]) => `<div class="sh-cat">${t}</div>${items.join('')}`).join('')
           : `<div class="sh-cat">Your rounds</div><div class="fr-empty">${fr.loaded ? 'No rounds on the go. Pick a way to play above, then a friend below.' : fr.err || 'Loading…'}</div>`)
-          + `<div class="sh-cat">Friends${all.n ? ` · your record vs friends ${recText(all)}, ${all.money >= 0 ? '+' : '−'}${money(Math.abs(all.money))}` : ''}</div>${pickHint}${players ||`<div class="fr-empty">${fr.loaded ? 'Nobody else has a profile yet. Get a friend to make one (Switch player → New profile on their PC).' : fr.err || 'Loading players…'}</div>`}`;
+          + `<div class="sh-cat">Friends · 💰 the money list${myPlace ? ` · you're ${ordinal(myPlace).toLowerCase()} of ${ranked.length}` : ''}${all.n ? ` · your record vs friends ${recText(all)}, ${all.money >= 0 ? '+' : '−'}${money(Math.abs(all.money))}` : ''}</div>${pickHint}${players ||`<div class="fr-empty">${fr.loaded ? 'Nobody else has a profile yet. Get a friend to make one (Switch player → New profile on their PC).' : fr.err || 'Loading players…'}</div>`}`;
       }
       async function friendsClick(e) {
         const b = e.target.closest('button[data-act]');
@@ -18522,12 +18592,18 @@
       }
       /*<tour>*/async function loadRoster() {
         roster.err = '';
+        const first = !roster.loaded;
         try {
           const r = await profileApi('roster');
           if (r.status === 200) { roster.list = r.data.players || []; roster.loaded = true; }
           else roster.err = r.data.error || `The profile server said ${r.status}`;
         } catch { roster.err = 'Can\'t reach the profile server (it runs on the deployed site). You can still play as a guest.'; }
-        if (homeOpen && !homeSigned()) renderRoster();
+        if (homeOpen && !homeSigned()) {
+          renderRoster();
+          // (the list is in money order now, so the profile last used on this PC may be far down it: bring it into view, once)
+          const last = lsGet('golfLastProfile') || '', mine = first && roster.loaded && !homeSel && [...$('hmRoster').children].find((c) => c.dataset.id === last);
+          if (mine) mine.scrollIntoView({ block: 'nearest' });
+        }
       }
       /*</tour>*/function renderHome() {
         /*<tour>*/const home = $('home'), signed = homeSigned();
@@ -18559,17 +18635,30 @@
         $('hmReauth').style.display = session && sync.state === 'signedout' ? '' : 'none';
         /*</tour>*/
       }
-      /*<tour>*/function renderRoster() {
+      /*<tour>*/// THE MONEY LIST (user request 2026-12-05: "I want the career leaderboard to be based on how much money you have in
+      // the bank ... on the login screen, it sorts people by how much money they have. And ... the Friends tab as well").
+      // The players in order of their career's cash, the most first (level on cash: by name). Each copy gets its place:
+      // players level on cash share one (1, 2, 2, 4); a profile with no career yet has none (0) and comes last. The cash
+      // is the one the server's summaries already carry for both lists: no new request, nothing new stored.
+      function moneyList(players) {
+        const has = (p) => Number.isFinite(p.cash);
+        const S = players.map((p) => ({ ...p })).sort((a, b) => has(b) - has(a) || (b.cash || 0) - (a.cash || 0) || a.name.localeCompare(b.name));
+        S.forEach((p, i) => { p.place = !has(p) ? 0 : i && S[i - 1].cash === p.cash ? S[i - 1].place : i + 1; });
+        return S;
+      }
+      // (a medal for the first three)
+      const placeHTML = (n) => `<span class="mny-place${n && n <= 3 ? ' top' : ''}" title="${n ? `${ordinal(n).toLowerCase()} on the money list` : 'No career yet'}">${!n ? '–' : n <= 3 ? ['🥇', '🥈', '🥉'][n - 1] : n}</span>`;
+      function renderRoster() {
         const last = lsGet('golfLastProfile') || '';
-        const L = [...roster.list].sort((a, b) => (b.name.toLowerCase() === last) - (a.name.toLowerCase() === last) || a.name.localeCompare(b.name));
+        const L = moneyList(roster.list);
         const typed = homeSel && $('hmRoster').querySelector('.hm-p.on input');
         const keep = typed ? typed.value : '';
         $('hmRoster').innerHTML = L.map((p) => {
-          const id = p.name.toLowerCase(), on = homeSel === id;
-          return `<div class="hm-p${on ? ' on' : ''}" data-id="${id}">${avatarHTML(p.name)}<div><b>${p.name}</b>${p.admin ? '<span class="crown" title="admin">👑</span>' : ''}`
-            + `<i>${p.cash === null || p.cash === undefined ? 'New' : `${money(p.cash)} · ${CAREER.tiers[p.tierMax || 1]} · ${p.rounds || 0} round${p.rounds === 1 ? '' : 's'}`}`
+          const id = p.name.toLowerCase(), on = homeSel === id, fresh = !p.place;
+          return `<div class="hm-p${on ? ' on' : ''}" data-id="${id}" data-place="${p.place}">${placeHTML(p.place)}${avatarHTML(p.name)}<div><b>${p.name}</b>${p.admin ? '<span class="crown" title="admin">👑</span>' : ''}`
+            + `<i>${fresh ? 'New · no career yet' : `Handicap ${p.handicap === null || p.handicap === undefined ? '—' : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${p.rounds || 0} round${p.rounds === 1 ? '' : 's'}`}`
             + `${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)}` : ''}${id === last ? ' · last on this PC' : ''}</i></div>`
-            + `<div class="hm-hcp"><span>Handicap</span><b>${p.handicap === null || p.handicap === undefined ? '—' : fmtHcp(p.handicap)}</b></div>`
+            + `<div class="hm-hcp${fresh ? ' none' : ''}"><span>In the bank</span><b>${fresh ? '—' : money(p.cash)}</b></div>`
             + `<div class="hm-pw"><input type="password" placeholder="${p.name}'s password" autocomplete="current-password"><button class="go" data-signin="${id}">Sign in</button></div></div>`;
         }).join('') || `<div class="hm-note">${roster.err || (roster.loaded ? 'No profiles yet: make the first one.' : 'Loading players…')}</div>`;
         if (roster.err && L.length) setText('hmErr', roster.err);
@@ -24498,7 +24587,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
