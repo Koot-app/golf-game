@@ -11688,11 +11688,11 @@
       }
 
       const stockCache = new Map();
-      function stockFlightOf(ci, su, bs = 1, track = false, flat = false) {
+      function stockFlightOf(ci, su, bs = 1, track = false, flat = false, wind = null) {
         const club = CLUBS[ci], teed = isTeed(club);
         const r = computeImpact({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 },
           su, club, { lie: state.lie, slope: flat ? 'flat' : state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
-        const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, teed ? 0.04 : 0);
+        const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, wind || { x: 0, z: 0 }, teed ? 0.04 : 0);
         const pts = track ? [{ x: 0, z: 0 }] : null;
         for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % 10 === 0) pts.push({ x: f.p.x, z: f.p.z }); }
         if (track) pts.push({ x: f.p.x, z: f.p.z });
