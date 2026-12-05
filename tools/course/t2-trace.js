@@ -3,7 +3,7 @@
 // scorecard yardage, and writes the block into index.html.
 //   node tools/course/t2-trace.js          (rewrites HOLES_T2 in index.html)
 //   node tools/course/t2-trace.js --print  (prints it instead)
-const { kidney, egg, peanut, build } = require('./trace-lib');
+const { kidney, egg, peanut, build, teeWall } = require('./trace-lib');
 const H = [
   { yds: 315, par: 4, hcp: 13, desc: 'Straight down a tree-lined chute', ob: 36, wind: [6, 20], stimp: 11, halfWidth: 17, firstCut: 8,
     terrain: { rise: [20, 0.8], roll: 0.2, note: 'flat and open; up into the green from 10-20 yds short' },
@@ -14,8 +14,17 @@ const H = [
     surface: '{ tilt: { x: -0.006, z: -0.010 }, bumps: [{ x: -4, z: 3, amp: 4, sigma: 4 }, { x: 4, z: -5, amp: -3, sigma: 4 }] }',
     bunkers: [{ c: [455, 322], rx: 10, rz: 6, rot: 0.1, type: 'bunker', depth: 3.5, note: 'behind the green' },
       { c: [568, 770], rx: 5, rz: 5, rot: 0, type: 'fbunker', depth: 2.5, note: 'right edge of the landing zone' }] },
-  { yds: 467, par: 5, hcp: 9, desc: 'Dogleg left, then right between the ponds', ob: 45, wind: [9, 200], stimp: 11, halfWidth: 20, firstCut: 8,
-    terrain: { tee: [3.5, 80], rise: [50, 0.8], roll: 0.3, note: 'elevated tee down a chute, the fairway flat, a little up the last 50 yds' },
+  // (user request 2026-12-05: "very tall trees you can't go over lining the tee box, so you have to shoot between these
+  //  two trees, and it's quite narrow ... the tee box to be raised about 10 or 20 feet up above the fairway. So kind of
+  //  like a tabletop tee box ... realistically hitting a driver or a 3-wood ... there's no way you're getting over the
+  //  trees". The tee 4.5 m (15 ft) up, level on top with a bank falling away in front of it (it was 3.5 m, falling
+  //  gently over 80 yds); a horseshoe of 30-34 m trees round the front of it, teeWall, with one gap 8 degrees either
+  //  side of the app's own line to the corner (38 degrees left): about 10 yds between the two gateposts, 36 yds out.
+  //  The gap looks down the chute, so the drive over the inside of the dogleg is gone. teeAim: the aim offered from
+  //  the tee stays inside the gap)
+  { yds: 467, par: 5, hcp: 9, desc: 'Off a raised tee through a gap in the tall trees, then right between the ponds', ob: 45, wind: [9, 200], stimp: 11, halfWidth: 20, firstCut: 8,
+    terrain: { tee: [4.5, 36], rise: [50, 0.8], roll: 0.3, note: 'a tabletop tee 15 ft above the chute, the fairway flat, a little up the last 50 yds' },
+    trees: teeWall({ deg: -38, half: 8 }), teeAim: [-42, -34],
     ref: [[432, 1535], [92, 1100], [220, 605], [463, 381]],
     path: [[432, 1535], [270, 1380], [140, 1260], [105, 1100], [130, 950], [180, 790], [222, 610], [340, 490], [463, 381]],
     stations: [[[150, 1290], 12, 12], [[135, 1250], 50, 50], [[105, 1100], 70, 75], [[130, 950], 80, 85], [[180, 790], 65, 70], [[210, 670], 45, 55], [[219, 628], 26, 30], [[223, 604], 7, 7],

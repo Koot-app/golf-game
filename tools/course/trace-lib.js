@@ -13,6 +13,10 @@
 //   surface   the greenSurface, as source text
 //   bunkers   [{ c, rx, rz, rot, type, depth, note }]
 //   water / groves / fescue   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
+//             (a tree may give r, its canopy's radius in metres, in place of 0.3 x h: a tall slender one; and
+//             at: [x, z] yards from the tee, +x right and -z up the hole, in place of c: what teeWall() makes)
+//   teeAim    [lo, hi] degrees: from the tee the aim the game offers stays between these bearings (0 = straight up
+//             the screenshot, negative = left): a tee shut in by trees with one gap, teeWall()
 //   tallTrees [{ c, rx, rz, rot, k }]: the trees in that ellipse k times as tall (no wider)
 //   treeGap   metres between the first cut and the tree line (default 7)
 //   lanes     [{ pts: [point, ...], w }]: a second route to the green, fairway w yards either side of its line
@@ -32,6 +36,32 @@ const inShape = (g, x, z) => {                               // inEllipse with t
   let R = 1; for (const [k, a, ph] of g.shape) R += a * Math.cos(k * th - ph * Math.PI / 180);
   return (u * u + v * v) / (R * R);
 };
+// A tee shut in by trees, with one gap to play through (Cedar Hollow's 2nd, user request 2026-12-05: "very tall trees
+// you can't go over lining the tee box, so you have to shoot between these two trees, and it's quite narrow"). A
+// horseshoe round the front of the tee, in two rings: an outer ring of very tall slender trees, which a wood, a hybrid
+// or a long iron is still far below when it gets there, and an inner ring of small ones, whose canopies fill the space
+// under the tall ones' (a tree's canopy starts 28% of the way up: without them a low ball flies through between the
+// trunks). Neighbours' canopies overlap; the gap is `half` degrees either side of the bearing `deg`, measured to the
+// canopies' edges, and the two tall trees beside it are the gateposts. Returns `trees` entries (at: yards from the tee).
+//   deg, half   the gap: its middle's bearing (0 = straight up the screenshot, negative = left) and its half-width
+//   span        how far round each side the wall runs, degrees from the gap's middle
+//   tall, low   { d: metres from the tee, h: [from, to] metres tall, r: the canopy's radius in metres }
+// (a cone's canopy narrows to its tip, so two neighbours leave a notch between their tops: with the centres 1.2 radii
+//  apart it opens 57% of the way up, 17-19 m above the ground for these, higher than a 6 iron hit High 2 is by then.
+//  At 1.4 radii and 5.5 m a 6 iron at full power got through one; tools/test/tee-wall.js)
+function teeWall({ deg, half, span = 100, tall = { d: 33, h: [30, 34], r: 6 }, low = { d: 26, h: [10, 12], r: 3.2 } }) {
+  const YD = 0.9144, D = Math.PI / 180, out = [], frac = (v) => v - Math.floor(v), rnd = (i, k) => frac(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453);
+  [tall, low].forEach((ring, ri) => {
+    const first = half + Math.asin(ring.r / ring.d) / D, step = 2 * Math.asin(0.6 * ring.r / ring.d) / D;      // (centres 1.2 radii apart)
+    for (const side of [-1, 1]) for (let a = first, i = 0; a <= span; a += step, i++) {
+      const post = i === 0, k = i * 2 + (side > 0 ? 1 : 0) + ri * 50;
+      const d = ring.d + (post ? 0 : (rnd(k, 1) - 0.5) * 1.6), b = (deg + side * a) * D;                       // (the rest stand a little in or out)
+      const h = post && ri === 0 ? ring.h[1] : ring.h[0] + (ring.h[1] - ring.h[0]) * rnd(k, 2);                // (the gateposts the tallest)
+      out.push({ at: [Math.round(d * Math.sin(b) / YD * 10) / 10, Math.round(-d * Math.cos(b) / YD * 10) / 10], h: Math.round(h * 2) / 2, r: ring.r });
+    }
+  });
+  return out;
+}
 // opts.width: every fairway half-width x this (a course set up tighter than it was traced)
 function build(name, H, opts = {}) {
   const W = opts.width || 1;
@@ -56,6 +86,7 @@ function build(name, H, opts = {}) {
     if (h.gaps) L.push(`${I}  fairwayGaps: [${h.gaps.map(([a, b]) => `[[${P(a).join(', ')}], [${P(b).join(', ')}]]`).join(', ')}],`);
     if (h.lanes) L.push(`${I}  lanes: [${h.lanes.map((l) => `{ pts: [${l.pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}], w: ${l.w}${l.rough ? ', rough: true' : ''} }`).join(', ')}],${h.lanes[0].note ? `        // ${h.lanes.map((l) => l.note).join('; ')}` : ''}`);
     const arr = (v) => (Array.isArray(v) ? `[${v.map(arr).join(', ')}]` : v);
+    if (h.teeAim) L.push(`${I}  teeAim: [${h.teeAim.join(', ')}],        // from the tee the aim offered stays inside the gap in the trees`);
     if (h.terrain) L.push(`${I}  terrain: { ${Object.entries(h.terrain).filter(([k]) => k !== 'note').map(([k, v]) => `${k}: ${arr(v)}`).join(', ')} },${h.terrain.note ? `        // ${h.terrain.note}` : ''}`);
     L.push(`${I}  green: { x: ${g[0]}, z: ${g[1]}, rx: ${h.green.rx}, rz: ${h.green.rz}, rot: ${h.green.rot}, shape: ${shapeStr(h.green.shape)} }, pin: [${g[0] + h.pinOff[0]}, ${g[1] + h.pinOff[1]}],`);
     L.push(`${I}  greenSurface: ${h.surface},`);
@@ -63,7 +94,7 @@ function build(name, H, opts = {}) {
     for (const b of h.bunkers) { const c = P(b.c); L.push(`${I}    { x: ${c[0]}, z: ${c[1]}, rx: ${b.rx}, rz: ${b.rz}, rot: ${b.rot}, type: '${b.type}', depth: ${b.depth} },        // ${b.note}`); }
     L.push(`${I}  ],`);
     L.push(`${I}  hardpan: [], water: [${(h.water || []).map(el).join(', ')}],${h.groves ? ` groves: [${h.groves.map(el).join(', ')}],` : ''}`
-      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h} }`; }).join(', ')}],` : ''}`
+      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = t.at || P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h}${t.r ? `, r: ${t.r}` : ''} }`; }).join(', ')}],` : ''}`
       + `${h.tallTrees ? ` tallTrees: [${h.tallTrees.map((t) => el(t).replace(/ }$/, `, k: ${t.k} }`)).join(', ')}],` : ''}`);
     L.push(`${I}},`);
     out.push(L.join('\n'));
@@ -78,4 +109,4 @@ function build(name, H, opts = {}) {
   fs.writeFileSync(file, src.slice(0, a) + block.replace(/\n/g, src.includes('\r\n') ? '\r\n' : '\n') + src.slice(b + endLine.length));
   console.error(`${name} written to index.html`);
 }
-module.exports = { kidney, egg, peanut, build };
+module.exports = { kidney, egg, peanut, build, teeWall };

@@ -8132,6 +8132,156 @@
       color: #dcc9a4;
     }
 
+    /* the desk's level headings (Putter deals, Club deals, Staff deals): big enough to break the list up, with what
+       opens the level and what it asks on a line of their own (user request 2026-12-05: the small ones were hard to see) */
+    #clubhouse .sh-cat.model.sp-lv {
+      margin: 24px 0 10px;
+      padding-bottom: 7px;
+      font-size: 19px;
+      line-height: 1.2;
+    }
+
+    #clubhouse #spList .sh-cat.model.sp-lv:first-child {
+      margin-top: 20px;                                /* (collapses with the streak box's own margin above it) */
+    }
+
+    /* the contract: signing and buying out are asked on the payoff screen's paper card, with the maker's crest, the
+       terms in rows and a line to sign on (user request 2026-12-05: the browser's box looked like a Windows warning) */
+    #spAsk {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(ellipse at center, rgba(52, 34, 12, .7) 0%, rgba(8, 5, 2, .94) 75%);
+    }
+
+    #spAsk.on {
+      display: flex;
+      animation: ocIn .25s ease-out;
+    }
+
+    .oc-card.sp-ask {
+      width: min(580px, calc(100vw - 32px));
+      padding-top: 20px;
+    }
+
+    .sp-ask .cd-face {
+      width: 60px;
+      height: 60px;
+      margin: 12px auto 8px;
+      font-size: 19px;
+      box-shadow: 0 3px 10px rgba(60, 40, 8, .35);
+    }
+
+    .sp-ask .oc-big {
+      font-size: 32px;
+    }
+
+    .sp-ask .oc-rows {
+      margin-top: 14px;
+    }
+
+    .sp-ask .oc-rows td {
+      padding: 7px 8px;
+      vertical-align: top;
+      line-height: 1.35;
+    }
+
+    .sp-ask .oc-rows td:first-child {
+      width: 128px;
+      padding-top: 9px;
+      font-family: Georgia, "Palatino Linotype", serif;
+      font-size: 11px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #8a6a30;
+    }
+
+    .sp-ask .oc-rows td:last-child {
+      text-align: left;
+      font-weight: 700;
+      white-space: normal;
+    }
+
+    .sp-ask .oc-rows small {
+      display: block;
+      margin: 1px 0 0;
+      font-size: 12px;
+      font-weight: 400;
+    }
+
+    .sp-ask .oc-rows tr.good td:last-child {
+      color: #1e7a3c;
+    }
+
+    .sp-ask .oc-rows tr.bad td:last-child {
+      color: #8a1c22;
+    }
+
+    .sp-sig {
+      position: relative;
+      width: min(300px, 80%);
+      height: 44px;
+      margin: 16px auto 0;
+      border-bottom: 1.5px solid #6a5a38;
+      text-align: left;
+    }
+
+    .sp-sig::before {
+      content: '✕';
+      position: absolute;
+      left: 2px;
+      bottom: 3px;
+      font-size: 13px;
+      color: #8a6a30;
+    }
+
+    .sp-sig i {
+      position: absolute;
+      left: 24px;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      font-family: "Segoe Script", "Lucida Handwriting", "Brush Script MT", cursive;
+      font-size: 24px;
+      line-height: 1.5;
+      color: #1c2f6a;
+      clip-path: inset(0 100% 0 0);
+    }
+
+    .sp-ask.signed .sp-sig i {
+      clip-path: inset(0 0 0 0);
+      transition: clip-path .5s ease-out;
+    }
+
+    .sp-sig-l {
+      margin-top: 4px;
+      font-size: 10.5px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: #8a6a30;
+    }
+
+    .oc-btns button.out {
+      background: #8a1c22;
+      border-color: #8a1c22;
+      color: #fff0dc;
+    }
+
+    #clubhouse .sh-cat.model.sp-lv span {
+      display: block;
+      margin-top: 4px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: .01em;
+      text-transform: none;
+      color: #e6d5ae;
+    }
+
     .sp-kit .sh-item {
       grid-template-columns: 1fr 220px;
     }
@@ -9368,6 +9518,8 @@
     </div>
     <!-- the payoff: a match or an invitational has just settled (user request) -->
     <div id="outcome"><div id="ocFx"></div><div class="oc-card" id="ocCard"></div></div>
+    <!-- the sponsors' desk asks on a contract of the game's own paper, not the browser's box (user request 2026-12-05) -->
+    <div id="spAsk"><div class="oc-card sp-ask" id="spAskCard"></div></div>
     <!-- LIVE 1v1 (user request 2026-12-02): an invitation to you, or yours waiting for an answer; and the bar during one -->
     <div id="liveBox"><h3 id="lbxTitle"></h3><div id="lbxBody"></div><div class="lb-btns" id="lbxBtns"></div></div>
     <div id="liveBar"><span id="lvTxt"></span><button id="lvClaim" style="display:none"></button></div>
@@ -11698,12 +11850,13 @@
           hardpan: [], water: [],
         },
         {
-          name: 'Hole 2', par: 5, si: 5, desc: 'Dogleg left, then right between the ponds', ob: 45, wind: { mph: 9, from: 200 }, stimp: 11,
+          name: 'Hole 2', par: 5, si: 5, desc: 'Off a raised tee through a gap in the tall trees, then right between the ponds', ob: 45, wind: { mph: 9, from: 200 }, stimp: 11,
           path: [[0, 0], [-54, -52], [-98, -92], [-110, -146], [-101, -196], [-84, -250], [-70, -310], [-31, -350], [10, -387]],          // 470 yds along the fairway, 387 from tee to green
           halfWidth: 20, firstCut: 8,
           fairway: [[-94, -82, 4, 4], [-100, -95, 17, 17], [-110, -146, 23.5, 25], [-101, -196, 27, 28.5], [-84, -250, 22, 23.5], [-74, -290, 15, 18.5], [-71, -304, 8.5, 10], [-70, -312, 2.5, 2.5], [-57, -327, 2.5, 2.5], [-52, -332, 6.5, 6.5], [-31, -350, 12.5, 12.5], [-11, -369, 12, 11.5], [3, -380, 8.5, 8]],
           fairwayGaps: [[[-70, -313], [-57, -326]]],
-          terrain: { tee: [3.5, 80], rise: [50, 0.8], roll: 0.3 },        // elevated tee down a chute, the fairway flat, a little up the last 50 yds
+          teeAim: [-42, -34],        // from the tee the aim offered stays inside the gap in the trees
+          terrain: { tee: [4.5, 36], rise: [50, 0.8], roll: 0.3 },        // a tabletop tee 15 ft above the chute, the fairway flat, a little up the last 50 yds
           green: { x: 10, z: -387, rx: 13.5, rz: 11.5, rot: 0, shape: [[2, -0.08, 130], [3, -0.08, 15]] }, pin: [13, -384],
           greenSurface: { tilt: { x: 0.007, z: -0.006 }, tiers: [{ x: 0, z: 0, ang: -0.7, rise: 4, width: 5 }], bumps: [{ x: 5, z: 3, amp: -3, sigma: 4 }] },
           bunkers: [
@@ -11712,7 +11865,7 @@
             { x: -137, z: -209, rx: 4, rz: 6, rot: 0.1, type: 'fbunker', depth: 2.5 },        // left of the fairway
             { x: -141, z: -183, rx: 3.5, rz: 4.5, rot: 0, type: 'fbunker', depth: 2.5 },        // left of the fairway, the second
           ],
-          hardpan: [], water: [{ x: -86, z: -357, rx: 14, rz: 24 }, { x: -31, z: -301, rx: 24, rz: 17 }],
+          hardpan: [], water: [{ x: -86, z: -357, rx: 14, rz: 24 }, { x: -31, z: -301, rx: 24, rz: 17 }], trees: [{ x: -30.1, z: -19.9, h: 34, r: 6 }, { x: -33.8, z: -13, h: 31.5, r: 6 }, { x: -35.3, z: -5.3, h: 34, r: 6 }, { x: -36.4, z: 2.6, h: 32.5, r: 6 }, { x: -34.6, z: 10.3, h: 32.5, r: 6 }, { x: -30.8, z: 17.1, h: 31.5, r: 6 }, { x: -27.1, z: 24.1, h: 33, r: 6 }, { x: -12.1, z: -34, h: 34, r: 6 }, { x: -4.4, z: -35.7, h: 31.5, r: 6 }, { x: 3.5, z: -36.5, h: 32, r: 6 }, { x: 11.2, z: -34.3, h: 32.5, r: 6 }, { x: 18.4, z: -31.1, h: 32.5, r: 6 }, { x: 24.8, z: -26.5, h: 33.5, r: 6 }, { x: 29.6, z: -20.3, h: 31, r: 6 }, { x: -22.7, z: -17.1, h: 11.5, r: 3.2 }, { x: -24.8, z: -13.4, h: 11, r: 3.2 }, { x: -26, z: -9.5, h: 11, r: 3.2 }, { x: -27.5, z: -5.6, h: 12, r: 3.2 }, { x: -28.6, z: -1.5, h: 10.5, r: 3.2 }, { x: -28.3, z: 2.7, h: 12, r: 3.2 }, { x: -28.4, z: 7, h: 11, r: 3.2 }, { x: -25.7, z: 10.6, h: 11.5, r: 3.2 }, { x: -23.8, z: 14.2, h: 11, r: 3.2 }, { x: -22, z: 18, h: 11.5, r: 3.2 }, { x: -19.2, z: 21.2, h: 11, r: 3.2 }, { x: -11.1, z: -26.2, h: 11, r: 3.2 }, { x: -7.1, z: -27.5, h: 10.5, r: 3.2 }, { x: -3, z: -29, h: 11.5, r: 3.2 }, { x: 1.2, z: -28.1, h: 11.5, r: 3.2 }, { x: 5.4, z: -28.1, h: 12, r: 3.2 }, { x: 9.3, z: -26.5, h: 12, r: 3.2 }, { x: 13.7, z: -25.8, h: 10.5, r: 3.2 }, { x: 17.1, z: -23.2, h: 11.5, r: 3.2 }, { x: 20.6, z: -20.8, h: 10.5, r: 3.2 }, { x: 22.7, z: -16.9, h: 11.5, r: 3.2 }, { x: 25, z: -13.4, h: 11.5, r: 3.2 }],
         },
         {
           name: 'Hole 3', par: 4, si: 3, desc: 'Dogleg right', ob: 50, wind: { mph: 8, from: 300 }, stimp: 11.5,
@@ -12237,7 +12390,12 @@
         // (HOLES_T3) fescue: patches of tall grass. trees: single trees { x, z, h metres }. treeGap: metres from the first
         // cut to the tree line (7 unless the hole says: the country club's trees stand closer)
         h.fescue = (def.fescue || []).map(el);
-        h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h }));
+        h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h, r: t.r || 0 }));
+        // (HOLES_T2's 2nd, user request 2026-12-05: "very tall trees you can't go over lining the tee box, so you have to
+        //  shoot between these two trees") a tree may give r, its canopy's radius in metres, in place of 0.3 × its height:
+        //  a tall slender one. teeAim: [lo, hi] degrees: the tee is shut in by trees with one gap, and from the tee the
+        //  aim the game offers (holeAim) stays between these bearings, inside the gap
+        h.teeAim = def.teeAim || null;
         // (HOLES_T2's 3rd, user request 2026-12-05: "make the trees taller near the tee box ... almost impossible to get
         //  over the trees and cut them on this hole") tallTrees: [{ x, z, rx, rz, rot, k }]: the trees in that ellipse k
         //  times as tall (no wider), on top of the course's own treeTall
@@ -12936,9 +13094,9 @@
         let placed = 0;
         // (treeTall, a course's: its trees that much taller, no wider, so the corridors stay as they were; a specimen
         // tree keeps the height it was given)
-        const plant = (x, z, rr, tall = 0) => {
+        const plant = (x, z, rr, tall = 0, wide = 0) => {       // (wide: a specimen's own canopy radius, m)
           const zk = tall ? 1 : hole.tallTrees.reduce((k, e) => (inEllipse(e, x, z) < 1 ? Math.max(k, e.k || 1) : k), 1);     // (a hole's tallTrees)
-          const h0 = tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);     // (HILLS: on the ground)
+          const h0 = wide ? wide / 0.3 : tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);     // (HILLS: on the ground)
           trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
@@ -12955,7 +13113,7 @@
           plant(x, z, r);
         }
         for (const [x, z] of groveAt) plant(x, z, rg);
-        for (const t of hole.specimens) plant(t.x, t.z, rg, t.h);                                // (a single feature tree)
+        for (const t of hole.specimens) plant(t.x, t.z, rg, t.h, t.r);                           // (a single feature tree)
         trees.count = placed; trees.frustumCulled = false; holeCourseG.add(trees); holeTreeMesh = trees;
         holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3626 }), Math.max(1, placed));
         holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, t.y, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
@@ -13028,7 +13186,7 @@
         if (h.fwShaped) band(h.fw, h.from, '#5cae48', true); else strip(h.halfW, h.from, '#5cae48', true);
         (h.lanes || []).forEach((l) => { if (!l.rough) lane(l, l.w, '#5cae48'); });
         (h.groves || []).forEach((gv) => blob(gv, '#1f4d22'));                                    // (a stand of trees)
-        (h.specimens || []).forEach((t) => { g.fillStyle = '#1f4d22'; g.beginPath(); g.arc(X(t.x, t.z), Y(t.x, t.z), Math.max(2, t.h * 0.3 * k), 0, 7); g.fill(); });      // (a feature tree)
+        (h.specimens || []).forEach((t) => { g.fillStyle = '#1f4d22'; g.beginPath(); g.arc(X(t.x, t.z), Y(t.x, t.z), Math.max(2, (t.r || t.h * 0.3) * k), 0, 7); g.fill(); });      // (a feature tree)
         (h.water || []).forEach((w) => blob(w, '#2f6f9e'));                                      // (WATER)
         blob(h.green, '#5cae48', 1.3); blob(h.green, '#9be67f');
         h.bunkers.forEach((b) => blob(b, '#e9dcaa'));
@@ -14205,14 +14363,24 @@
         for (let s = Math.max(s0, s0 + (st.carryMid * 0.97 - 8) * YD); s <= b; s += 2) { const p = pathPoint(s); if (surfaceAt(p.x, p.z) === 'water') return true; }
         return false;
       }
+      // (user request 2026-12-05, Cedar Hollow's 2nd: a tee shut in by trees with one gap, teeAim. The gap looks down
+      // the chute, and a long club through it runs out of fairway at the dogleg and on out of bounds. From that tee a
+      // club whose stock shot through the gap, or one 8 yds longer (the tee is high, and a good one goes on), finishes
+      // off the fairway isn't the one offered: as wetOnLine, a lay-up)
+      function gapRunsOut(i) {
+        if (!hole.teeAim || !hp.onTee) return false;
+        const keep = state.club; state.club = i; const a = holeAim() * Math.PI / 180; state.club = keep;
+        const st = lieRead(i), on = (d) => surfaceAt(hp.ball.x + d * YD * Math.sin(a), hp.ball.z - d * YD * Math.cos(a)) === 'fairway';
+        return !on(st.totalMid) || !on(st.totalMid + 8);
+      }
       function suggestClub() {
-        if (hp.onTee && HOLE.par > 3 && canUseClub(0) && !wetOnLine(0)) return 0;
+        if (hp.onTee && HOLE.par > 3 && canUseClub(0) && !wetOnLine(0) && !gapRunsOut(0)) return 0;
         // a bad lie rules out the long clubs: nothing longer than a 6 iron from heavy rough, a 4 iron from fairway sand,
         // a 9 iron from a greenside bunker, a hybrid from the first cut
         const d = pinDist() / YD;
         // (BUNKER: nor one that can't clear the bunker's face in front of the ball)
         const getsOut = (i) => { const keep = state.club; state.club = i; const a = holeAim(); state.club = keep; const fr = fullFaceRead(i, a); return !fr || (!fr.stays && !fr.just); };
-        for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i) && !wetOnLine(i)) return i;      // longest club that suits the lie, does not fly the pin, and stays dry
+        for (let i = 1; i <= CI_LW; i++) if (canUseClub(i) && clubFit(CLUBS[i], state.lie, false).s <= 0.02 && lieRead(i).carryMid <= d + 4 && getsOut(i) && !wetOnLine(i) && !gapRunsOut(i)) return i;      // longest club that suits the lie, does not fly the pin, and stays dry (and, through a gap off the tee, on the fairway)
         const w = usableClub(CI_LW, CI_SW, CI_GW, CI_PW);
         // (user request 2026-12-02: right under a bunker's face, where no club gets out at this height, the most lofted
         // wedge played higher, as high as it takes and the player has learned; escapeHeight puts the height back after)
@@ -14236,7 +14404,10 @@
         const st = lieRead(state.club);
         if (toPin || pinDist() <= st.totalMid * YD + 12) return bearingTo(hole.pin.x, hole.pin.z);
         const t = pathPoint(Math.min(hole.length, pathNear(hp.ball.x, hp.ball.z).s + st.carryMid * YD * 0.97));
-        return bearingTo(t.x, t.z);
+        const a = bearingTo(t.x, t.z);
+        // (a tee shut in by trees with one gap, Cedar Hollow's 2nd: from the tee the aim offered stays inside the gap;
+        //  a long club's own line, at the fairway over the inside of the dogleg, is straight into the trees)
+        return hole.teeAim && hp.onTee ? clamp(a, hole.teeAim[0], hole.teeAim[1]) : a;
       }
 
       function enterHole() {
@@ -16648,6 +16819,7 @@
       }
       // while the clubhouse is open it takes the keys (typing a name goes to the box)
       function clubKey(e) {
+        if (spAsk) return spAskKey(e);                         // the sponsors' contract card is up: Enter agrees, Esc puts it away
         if ($('scorecard').classList.contains('arch') && $('scorecard').classList.contains('on')) {     // an archived card over the trophy room
           if (['Escape', 'Enter', 'NumpadEnter', 'Space', 'KeyN', 'KeyK'].includes(e.code)) { e.preventDefault(); if (!e.repeat) closeArchivedCard(); }
           return;
@@ -21183,7 +21355,7 @@
         const iron = (S) => S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat));
         let h = '', at = 0;
         for (const S of SPONSORS) {
-          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat">${SPONSOR.level[at]} · ${at === 1 ? 'win an invitational' : `win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : 'you play most of a bag of theirs'}</div>`; }
+          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat model sp-lv">${SPONSOR.level[at]}<span>${at === 1 ? 'Win an invitational' : `Win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : 'you play most of a bag of theirs'}</span></div>`; }
           const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier), fit = fits.includes(S);
           const perks = (fit ? '<em class="fit" title="Every club this deal covers is already one of theirs in your bag: signing changes nothing">✓ Your bag qualifies · no clubs to change</em>' : '')
             + sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
@@ -21259,15 +21431,79 @@
         if (b.dataset.sign) {
           const S = sponsorById(b.dataset.sign);
           if (!S || sponsorLevel() < S.lv || (cur && S.lv <= cur.lv)) return;
-          if (!confirm(`Sign with ${S.brand} for ${SPONSOR.term} matches?\n\nYou'll play their clubs and nobody else's until it's up:\n${sponsorKit(S).join('\n')}\n\n${(() => { const ch = sponsorSwaps(S); return ch.length ? `They supply them free. It changes your ${ch.map((k) => SP_KIND_WORD[k]).join(', ')}: your own wait in the locker.` : 'Your bag qualifies as it is: no clubs change.'; })()}${cur ? `\n\nYour contract with ${cur.brand} ends, at no cost.` : ''}`)) return;
-          sponsorSign(S.id);
+          sponsorAskSign(S);
         } else if (b.dataset.out && cur) {
           const cost = SPONSOR.buyOut * sponsorFee(cur, career.tierMax || 1);
           if (career.cash < cost) return setText('spMsg', `Buying out of the ${cur.brand} contract costs ${money(cost)}: you have ${money(career.cash)}.`);
-          if (!confirm(`Buy out of your contract with ${cur.brand} for ${money(cost)}? The fees stop, and your bag is your own again. Their clubs stay with you.`)) return;
+          sponsorAskOut(cur, cost);
+        }
+      }
+      // ---- the contract card (user request 2026-12-05: the browser's confirm box looked like a Windows warning, out of
+      //      the game's style). Signing and buying out are asked on the payoff screen's paper: the maker's crest, the
+      //      terms in rows, and for a signature a line the player's name is written on. Enter or the button agrees;
+      //      Esc, "Not now" or a click outside the card puts it away.
+      let spAsk = null;                                        // { yes(), sign, busy } while the card is up
+      const sponsorMark = (S) => S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      function openSpAsk(html, yes, sign = false) {
+        $('spAskCard').className = 'oc-card sp-ask';
+        $('spAskCard').innerHTML = html;
+        spAsk = { yes, sign, busy: false };
+        $('spAsk').classList.add('on');
+        $('spAskYes').onclick = () => closeSpAsk(true);
+        $('spAskNo').onclick = () => closeSpAsk(false);
+        $('spAskYes').focus();
+      }
+      function closeSpAsk(agree) {
+        const a = spAsk;
+        if (!a || a.busy) return;
+        const done = () => { spAsk = null; $('spAsk').classList.remove('on'); $('spAskCard').innerHTML = ''; if (agree) a.yes(); };
+        if (agree && a.sign) { a.busy = true; $('spAskCard').classList.add('signed'); setTimeout(done, 700); }   // (the name is written on the line first)
+        else done();
+      }
+      function spAskKey(e) {
+        if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) closeSpAsk(false); }
+        else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (!e.repeat) closeSpAsk(document.activeElement !== $('spAskNo')); }
+      }
+      const spAskRows = (rows) => `<table class="oc-rows">${rows.filter(Boolean).map(([k, v, cls]) => `<tr${cls ? ` class="${cls}"` : ''}><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
+      function sponsorAskSign(S) {
+        const cur = sponsorOf(), ch = sponsorSwaps(S), fee = sponsorFee(S, career.tier);
+        const soft = S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat)) && (career.tierMax || 1) < 3;
+        const list = ch.map((k) => SP_KIND_WORD[k]).join(', ').replace(/, ([^,]*)$/, ' and $1');
+        openSpAsk(`<div class="oc-kick">Sponsorship contract</div><div class="cd-face sp">${sponsorMark(S)}</div><div class="oc-big">${S.brand}</div>`
+          + `<div class="oc-sub">Their ${sponsorWord(S)}, for ${SPONSOR.term} matches</div>`
+          + spAskRows([
+            ['They pay', `${money(fee)} for every match you finish<small>On the ${CAREER.tiers[career.tier]} circuit, rival matches and invitationals. By circuit: ${[1, 2, 3, 4].map((t) => money(sponsorFee(S, t))).join(' · ')}</small>`],
+            ['You play', `${sponsorKit(S).join('<br>')}<small>Theirs and nobody else's, until the ${SPONSOR.term} matches are up.</small>`],
+            ch.length ? ['Your bag', `Your ${list} change${ch.length === 1 && ['putter', 'driver'].includes(ch[0]) ? 's' : ''}<small>They supply theirs free. Your own wait in the locker.</small>`]
+              : ['Your bag', '✓ Qualifies as it is<small>You play their clubs already: nothing changes.</small>', 'good'],
+            ['Renewal', `Win an invitational before it's up<small>If you don't, the deal lapses and your streak starts again.</small>`],
+            cur ? [cur.brand, 'That contract ends, at no cost'] : null,
+            soft ? ['Mind', `⚠ ${TIERS[3].course} asks for players' irons to join<small>These aren't: you couldn't join there under this contract.</small>`, 'bad'] : null,
+          ])
+          + `<div class="sp-sig"><i>${escH(career.name)}</i></div><div class="sp-sig-l">Player's signature</div>`
+          + '<div class="oc-btns"><button id="spAskNo">Not now (Esc)</button><button id="spAskYes" class="go">✍ Sign the contract (Enter)</button></div>',
+        () => {
+          if (liveMatch()) return setText('spMsg', liveMatchMsg());
+          if (tourLive()) return setText('spMsg', 'Finish your invitational first.');
+          sponsorSign(S.id);
+        }, true);
+      }
+      function sponsorAskOut(cur, cost) {
+        const sp = career.sponsor, n = sp.left;
+        openSpAsk(`<div class="oc-kick">Buying out</div><div class="cd-face sp">${sponsorMark(cur)}</div><div class="oc-big">Leave ${cur.brand}?</div>`
+          + `<div class="oc-sub">${n} match${n === 1 ? '' : 'es'} of ${SPONSOR.term} left on the contract</div>`
+          + spAskRows([
+            ['It costs', `${money(cost)}<small>${SPONSOR.buyOut} appearance fees at your top circuit. Your cash: ${money(career.cash)} → ${money(career.cash - cost)}</small>`, 'bad'],
+            ['You lose', `${money(sponsorFee(cur, career.tier))} for every match you finish<small>${money(sp.paid || 0)} paid to you so far.</small>`],
+            ['You keep', `Their clubs<small>They stay yours to play, but not to sell.</small>`],
+            ['Your bag', `Your own again<small>Any maker's clubs, and other sponsors can sign you.</small>`, 'good'],
+          ])
+          + `<div class="oc-btns"><button id="spAskNo">Keep the contract (Esc)</button><button id="spAskYes" class="go out">Buy out · ${money(cost)} (Enter)</button></div>`,
+        () => {
+          if (sponsorOf() !== cur || career.cash < cost || liveMatch() || tourLive()) return;
           career.cash -= cost; career.sponsor = null;
           sponsorChanged(`You bought out of the ${cur.brand} contract (${money(cost)}). Your bag is your own again.`);
-        }
+        });
       }
       // =====================================================================================================
       //  THE HUSTLER ON THE COURSE (chunk 3, user request): his shots are played out, turn by turn. His score on each hole
@@ -23236,6 +23472,7 @@
         $('trBack').addEventListener('click', (e) => { e.currentTarget.blur(); if (trophyView) openFriends(); else openClubhouse(); });     // (visiting: back to Friends)
         $('cdBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('spList').addEventListener('click', sponsorsClick);
+        $('spAsk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSpAsk(false); });   // (a click outside the card)
         $('spBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('coBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });
         $('shBack').addEventListener('click', (e) => { e.currentTarget.blur(); openClubhouse(); });

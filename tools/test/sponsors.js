@@ -114,8 +114,18 @@
   say(g.sponsorSign('sp-mizuno-i') === false && g.sponsorSign('sp-lab-p') === true && !C().spKeep, 'the renewal opens putter deals only, and signing uses it up');
   // ---- buying out
   const c0 = C().cash; g.openSponsors(); await sleep(200);
+  // (asked on the game's own contract card, not the browser's confirm box: user request 2026-12-05)
+  const ask = () => $('spAsk').classList.contains('on'), askText = () => $('spAskCard').innerText.replace(/\s+/g, ' ');
+  const key = (c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c, key: c, bubbles: true }));
+  let asked = 0; window.confirm = () => { asked++; return true; };
   document.querySelector('#spList [data-out]').click(); await sleep(200);
-  say(!cur() && c0 - C().cash === 3 * g.sponsorFee(S('sp-lab-p'), C().tierMax), `buying out of LAB Golf costs three fees: ${c0 - C().cash}`);
+  const outCost = 3 * g.sponsorFee(S('sp-lab-p'), C().tierMax);
+  say(ask() && !!cur() && C().cash === c0 && /Leave LAB Golf\?/.test(askText()) && askText().includes(`Buy out · $${outCost}`), `the buy-out is asked on a card, and nothing has happened yet: "${askText().slice(0, 70)}"`);
+  key('Escape'); await sleep(200);
+  say(!ask() && !!cur() && C().cash === c0, 'Esc puts the card away: still under contract, nothing paid');
+  document.querySelector('#spList [data-out]').click(); await sleep(200);
+  $('spAskYes').click(); await sleep(200);
+  say(!ask() && !cur() && c0 - C().cash === outCost, `buying out of LAB Golf costs three fees: ${c0 - C().cash}`);
   // ---- two in a row: a club deal (the irons, as a whole set)
   C().spRun = 2;
   say(g.sponsorSign('sp-mizuno-i') === true && [4, 5, 6, 7, 8, 9, 10].every((i) => C().bag[i] === 'i-jpxhm'), 'signed with Mizuno: the whole set of their irons is in the bag');
@@ -130,6 +140,15 @@
   say(document.querySelectorAll('#spList [data-sign]').length === 3 && [...document.querySelectorAll('#spList [data-sign]')].every((b) => /Move up/.test(b.textContent)), 'the desk: the three staff deals can be signed (moving up), the rest are under contract');
   say(fitRows().length === 1 && /LAB Golf/.test(fitRows()[0].textContent) && !/Mizuno/.test(fitTop()), `the bag qualifies for LAB Golf's putter deal too (its putter is still in play); your own sponsor isn't listed: "${fitTop().trim().slice(0, 60)}"`);
   document.querySelector('#spList [data-sign="sp-cal"]').click(); await sleep(300);
+  say(ask() && cur() === S('sp-mizuno-i') && /Sponsorship contract/i.test(askText()) && /Callaway/.test(askText()) && /Your driver, woods and hybrids, irons and wedges change/.test(askText()) && /Mizuno That contract ends/i.test(askText()),
+    `signing is asked on a contract card that says what changes: "${(askText().match(/Your driver.*?locker\./) || [''])[0]}"`);   // (innerText gives the row labels in capitals)
+  $('spAskNo').click(); await sleep(200);
+  say(!ask() && cur() === S('sp-mizuno-i'), '"Not now" puts it away: still with Mizuno');
+  document.querySelector('#spList [data-sign="sp-cal"]').click(); await sleep(300);
+  key('Enter'); await sleep(300);
+  say(ask() && $('spAskCard').classList.contains('signed') && cur() === S('sp-mizuno-i'), 'Enter signs: the name is written on the line first');
+  key('Enter'); await sleep(900);                         // (a second Enter while it's being written does nothing)
+  say(!ask() && cur() === S('sp-cal') && asked === 0, 'then the card shuts and the contract is on; the browser\'s confirm box was never used');
   const b = C().bag;
   say(cur() === S('sp-cal') && b[0] === 'd-maxd' && b[3] === 'f-maxd' && [4, 5, 6, 7, 8, 9, 10].every((i) => b[i] === 'i-ai200') && b[12] === 'w-cb12' && C().sponsor.left === g.SPONSOR.term,
     `Callaway: ${g.CLUB_MODELS[b[0]].name} driver, ${g.CLUB_MODELS[b[3]].name}, ${g.CLUB_MODELS[b[7]].name} irons, ${g.CLUB_MODELS[b[12]].name} sand wedge`);
