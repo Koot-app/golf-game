@@ -8094,6 +8094,48 @@
       color: #ffcf9a;
     }
 
+    /* a deal's row opens a tile of its clubs, as the pro shop's cards (user request 2026-12-05) */
+    #spList .cd-row {
+      cursor: pointer;
+    }
+
+    #spList .cd-row:hover {
+      border-color: rgba(233, 196, 106, .6);
+    }
+
+    #spList .cd-row.open {
+      margin-bottom: 0;
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+      border-bottom-color: transparent;
+    }
+
+    .sp-more {
+      display: inline-block;
+      margin-top: 7px;
+      font-size: 11.5px;
+      text-decoration: none;
+      color: #9fd6ff;
+    }
+
+    .sp-kit {
+      margin: 0 0 8px;
+      padding: 9px 12px 3px;
+      border: 1px solid rgba(216, 180, 90, .3);
+      border-top: 0;
+      border-radius: 0 0 10px 10px;
+      background: rgba(0, 0, 0, .25);
+    }
+
+    .sp-kit-h {
+      font-size: 12px;
+      color: #dcc9a4;
+    }
+
+    .sp-kit .sh-item {
+      grid-template-columns: 1fr 220px;
+    }
+
     /* a deal your bag already qualifies for, as it is (user request 2026-12-05) */
     .cd-perks em.fit {
       background: rgba(94, 224, 138, .26);
@@ -19767,12 +19809,15 @@
         $('shList').innerHTML = h;
       }
       // (user request 2026-12-04: the club categories stand out more: .sh-cat.model is larger than the other screens' headings)
+      // a model's four bars and its bias line (the shop's cards, and the sponsors' desk's)
+      const shopBarsHTML = (m, s) => `${barRow('Distance', shopBar(m.kind, 'carry', s.carry))}${barRow('Stopping', shopBar(m.kind, 'roll', s.roll, true))}${barRow('Forgiveness', shopBar(m.kind, 'forgive', s.forgive))}${barRow('Shaping', shopBar(m.kind, 'shape', s.shape))}`;
+      const shopBias = (s) => (s.bias ? 'some clubs push or pull' : s.offset >= 0.8 ? 'draw bias' : s.offset <= -0.3 ? 'fade bias' : s.offset >= 0.4 ? 'slight draw bias' : 'neutral');
       const LUX_CAT = (cat) => cat === 'Luxury' ? '<div class="sh-cat model lux">✦ Luxury · the members\' cabinet <span>plays like the best of the rest · for showing off</span></div>' : `<div class="sh-cat model">${cat}</div>`;
       function shopItemHTML(id, m) {
         const s = shopStats(id), slots = SHOP.slots[m.kind];
         const ownedAt = slots.filter((i) => career.bag[i] === id), owned = ownedAt.length > 0;
         const spareSlots = slots.filter((i) => spareAt(i, id)), spare = spareSlots.length > 0;     // (in your locker)
-        const bias = s.bias ? 'some clubs push or pull' : s.offset >= 0.8 ? 'draw bias' : s.offset <= -0.3 ? 'fade bias' : s.offset >= 0.4 ? 'slight draw bias' : 'neutral';
+        const bias = shopBias(s);
         const forSale = m.price > 0;
         // SPONSORS: a kind your sponsor covers takes only their models (the rest are locked), and theirs are free
         const locked = !sponsorAllows(id), van = sponsorFree(id);
@@ -19795,7 +19840,7 @@
         return `<div class="sh-item${owned ? ' owned' : ''}${m.lux ? ' lux' : ''}">
           <div><div class="sh-name"><b>${m.lux ? '✦ ' : ''}${m.brand} ${m.name}</b>${where ? `<span>${where}</span>` : van ? '<em>free · your sponsor</em>' : forSale ? `<em>${money(m.price)}${m.kind === 'iron' ? ' the set' : m.kind === 'wedge' || m.kind === 'wood' ? ' each' : ''}</em>` : ''}</div>
             <div class="sh-note">${m.note}</div><div class="sh-tag">${bias}</div></div>
-          <div class="sh-bars">${barRow('Distance', shopBar(m.kind, 'carry', s.carry))}${barRow('Stopping', shopBar(m.kind, 'roll', s.roll, true))}${barRow('Forgiveness', shopBar(m.kind, 'forgive', s.forgive))}${barRow('Shaping', shopBar(m.kind, 'shape', s.shape))}</div>
+          <div class="sh-bars">${shopBarsHTML(m, s)}</div>
           <div class="sh-btns">${btns}</div></div>`;
       }
       /*</tour>*/
@@ -20095,14 +20140,16 @@
         $('brList').innerHTML = h;
       }
       // ---- try before you buy: one club (or a putter) on the range / putting green, free; gone when you leave
-      function startDemo(id) {
+      // (from: 'sponsor' = tried from the sponsors' desk, so Esc goes back there, not to the shop)
+      const demoBack = () => (demo && demo.from === 'sponsor' ? 'the sponsors\' desk' : 'the shop');
+      function startDemo(id, from = '') {
         const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind];
-        demo = { idx: i, model: id, on: true };
+        demo = { idx: i, model: id, on: true, from };
         applyCareerClubs(); careerToRange();
         if (state.practice) togglePractice();          // (user request 2026-12-04: a demo is never a practice swing; P left it on)
         state.club = i; refreshShotType(); renderBag();
         const key = CLUB_KEYS[bagOrder().indexOf(i)];
-        toast(`Trying the ${modelName(id)} ${CLUBS[i].name}\nFree on the range${demoCanSwap() ? ` · ${key ? `${key} again` : 'Click the bag'} swaps to your own` : ''} · Esc back to the shop`, 3200);
+        toast(`Trying the ${modelName(id)} ${CLUBS[i].name}\nFree on the range${demoCanSwap() ? ` · ${key ? `${key} again` : 'Click the bag'} swaps to your own` : ''} · Esc back to ${demoBack()}`, 3200);
       }
       /*</tour>*/
       // ---- the PUTTER CARD (user request): the putting green's bag, top right. The putters you can use here (in a career
@@ -20138,17 +20185,19 @@
         syncPanel();
       }
       /*<tour>*/
-      function startPutterDemo(id) {
-        demo = { putter: id };
+      function startPutterDemo(id, from = '') {
+        demo = { putter: id, from };
         careerToRange(); setMode('putt');
         if (state.practice) togglePractice();          // (the same for a putter)
         state.putter = id; syncPanel();
-        toast(`Trying the ${PUTTERS[id].name}\nOn the putting green · Esc back to the shop`, 2600);
+        toast(`Trying the ${PUTTERS[id].name}\nOn the putting green · Esc back to ${demoBack()}`, 2600);
       }
-      // done trying it: straight back to the pro shop, on the tab you tried it from (opening the clubhouse ends the demo)
+      // done trying it: straight back to the pro shop, on the tab you tried it from (opening the clubhouse ends the demo);
+      // or to the sponsors' desk, with the deal's clubs still open
       function backToShop() {
+        const desk = !!demo && demo.from === 'sponsor';
         openClubhouse();
-        if (clubOpen && career) openShop();
+        if (clubOpen && career) { if (desk) openSponsors(); else openShop(); }
       }
       function clearDemo() {
         if (!demo) return;
@@ -21088,6 +21137,28 @@
         return out;
       }
       const sponsorWord = (S) => (S.lv === 1 ? 'putter deal' : S.lv === 3 ? 'staff deal' : S.wedge ? 'wedge deal' : S.iron ? 'irons deal' : 'driver and woods deal');
+      // A DEAL'S CLUBS (user request, 2026-12-05: "clicking on a sponsorship option tile should bring up another tile
+      // showing that club's attributes, just like we do in the store"): under the deal you click, a card for each model
+      // it would put in your bag, as the pro shop shows them (the note, the bias, the four bars), with the shop's free
+      // try on the range or the putting green. One deal's tile open at a time (spOpenId).
+      let spOpenId = '';
+      function sponsorKitHTML(S) {
+        const card = (id) => {
+          if (!CLUB_MODELS[id]) {                             // a putter
+            const p = PUTTERS[id], using = career.putter === id, owned = career.putters.includes(id);
+            return `<div class="sh-item${using ? ' owned' : ''}"><div><div class="sh-name"><b>${p.name}</b>${using ? '<span>✓ in your bag</span>' : owned ? '<span>in your locker</span>' : ''}</div>`
+              + `<div class="sh-note">${SHOP.putters[id].note}</div></div><div class="sh-bars">${putterBarsHTML(p)}</div>`
+              + `<div class="sh-btns"><button data-tryputter="${id}">Try it on the putting green</button></div></div>`;
+          }
+          const m = CLUB_MODELS[id], s = shopStats(id), at = SHOP.slots[m.kind].filter((i) => career.bag[i] === id);
+          return `<div class="sh-item${at.length ? ' owned' : ''}"><div><div class="sh-name"><b>${m.brand} ${m.name}</b>${at.length ? `<span>✓ ${m.kind === 'iron' ? 'in your bag' : at.map(SLOT_NAME).join(', ')}</span>` : ''}</div>`
+            + `<div class="sh-note">${m.note}</div><div class="sh-tag">${shopBias(s)}</div></div><div class="sh-bars">${shopBarsHTML(m, s)}</div>`
+            + `<div class="sh-btns"><button data-try="${id}">Try it on the range</button></div></div>`;
+        };
+        const head = { driver: 'Driver', wood: 'Fairway woods and hybrid', iron: 'Irons · the set, 4–PW', wedge: 'Wedges', putter: 'Putter' };
+        return `<div class="sp-kit"><div class="sp-kit-h">What you'd be playing with ${S.brand}. The bars compare each club with the others of its kind in the pro shop.</div>`
+          + SP_KINDS.filter((k) => S[k]).map((k) => `<div class="sh-cat">${head[k]}${S[k].length > 1 ? ' · your pick of these' : ''}</div>${S[k].map(card).join('')}`).join('') + '</div>';
+      }
       function openSponsors() {
         clearDemo();
         const ch = $('clubhouse');
@@ -21122,9 +21193,11 @@
             : cur && S.lv <= cur.lv ? `<span class="cd-lock">Under contract with ${cur.brand}</span>`
             : open ? `<button data-sign="${S.id}" class="go">${cur ? 'Move up · sign' : 'Sign'}</button>`
             : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} invitationals in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
-          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
-            + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div></div>`
-            + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`;
+          const kit = spOpenId === S.id;                       // (its clubs' tile is open under it)
+          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}${kit ? ' open' : ''}" data-deal="${S.id}" title="${kit ? 'Click to hide their clubs' : 'Click to see their clubs and what they do'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
+            + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div><u class="sp-more">${kit ? '▾ Hide their clubs' : '▸ See their clubs and what they do'}</u></div>`
+            + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`
+            + (kit ? sponsorKitHTML(S) : '');
         }
         $('spList').innerHTML = h;
       }
@@ -21167,8 +21240,19 @@
       }
       function sponsorsClick(e) {
         const b = e.target.closest('button');
-        if (!b || b.disabled) return;
+        if (!b) {                                              // a deal's row: its clubs' tile opens under it (or shuts)
+          const row = e.target.closest('.cd-row[data-deal]');
+          if (!row) return;
+          spOpenId = spOpenId === row.dataset.deal ? '' : row.dataset.deal;
+          renderSponsors();
+          const el = spOpenId && $('spList').querySelector(`.cd-row[data-deal="${spOpenId}"]`);
+          if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          return;
+        }
+        if (b.disabled) return;
         b.blur();
+        if (b.dataset.try && CLUB_MODELS[b.dataset.try]) return startDemo(b.dataset.try, 'sponsor');          // (free, as in the shop; Esc comes back here)
+        if (b.dataset.tryputter && PUTTERS[b.dataset.tryputter]) return startPutterDemo(b.dataset.tryputter, 'sponsor');
         if (liveMatch()) return setText('spMsg', liveMatchMsg());
         if (tourLive()) return setText('spMsg', 'Finish your invitational first.');
         const cur = sponsorOf();

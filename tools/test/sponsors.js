@@ -42,6 +42,29 @@
   say(rows().length === g.SPONSORS.length && !document.querySelector('#spList [data-sign]'), `the desk lists ${rows().length} deals, none to sign`);
   say(/Win an invitational to get a deal/.test($('chSpLine').textContent), `the lobby's sign: "${$('chSpLine').textContent}"`);
   say(g.SPONSORS.every((s) => g.sponsorSwaps(s).length) && !document.querySelector('#spList .fit, #spNow .sp-fit'), 'the starter bag qualifies for no deal as it is: nothing is marked');
+  // ---- a deal's row opens a tile of its clubs, as the pro shop shows them (user request 2026-12-05)
+  const row = (id) => document.querySelector(`#spList .cd-row[data-deal="${id}"]`), kits = () => [...document.querySelectorAll('#spList .sp-kit')];
+  row('sp-cal').querySelector('b').click(); await sleep(200);
+  const cards = kits().length === 1 ? [...kits()[0].querySelectorAll('.sh-item')] : [];
+  say(cards.length === 7 && cards.every((c) => c.querySelectorAll('.sh-bar').length === 4 && c.querySelector('.sh-note').textContent.length > 10) && row('sp-cal').nextElementSibling === kits()[0],
+    `clicking Callaway's deal opens its clubs under it: ${cards.length} cards (${cards.map((c) => c.querySelector('.sh-name b').textContent.replace('Callaway ', '')).join(', ')}), four bars each`);
+  row('sp-ping-p').querySelector('i').click(); await sleep(200);
+  say(kits().length === 1 && row('sp-ping-p').nextElementSibling === kits()[0] && kits()[0].querySelectorAll('.sh-item').length === 1 && /PLD Anser/.test(kits()[0].textContent) && /Stability/.test(kits()[0].textContent),
+    'clicking another deal moves the tile there: Ping\'s putter, with the putter bars');
+  row('sp-ping-p').querySelector('i').click(); await sleep(200);
+  say(kits().length === 0, 'clicking it again shuts the tile');
+  row('sp-tm-p').querySelector('b').click(); await sleep(200);
+  kits()[0].querySelector('[data-tryputter]').click(); await sleep(700);
+  const trying = !$('clubhouse').classList.contains('on') && g.state.mode === 'putt' && g.state.putter === 'p-spider';
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); await sleep(600);
+  say(trying && $('clubhouse').classList.contains('sponsor') && kits().length === 1 && row('sp-tm-p').nextElementSibling === kits()[0] && g.state.putter === C().putter,
+    'Try it: the Spider on the putting green, free; Esc comes back to the desk with the deal\'s clubs still open, and your own putter back');
+  row('sp-mizuno-i').querySelector('b').click(); await sleep(200);
+  kits()[0].querySelector('[data-try]').click(); await sleep(700);
+  const hitting = !$('clubhouse').classList.contains('on') && g.state.mode === 'range' && g.CLUBS[g.state.club].model === 'i-jpxhm';
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); await sleep(600);
+  say(hitting && $('clubhouse').classList.contains('sponsor') && g.CLUBS[7].model !== 'i-jpxhm', `Try it: Mizuno's 7 iron on the range, then back to the desk with your own irons (${g.CLUBS[7].model})`);
+  row('sp-mizuno-i').querySelector('b').click(); await sleep(200);
   // ---- the fees
   const fees = (id) => [1, 2, 3, 4].map((t) => g.sponsorFee(S(id), t)).join('/');
   say(fees('sp-ping-p') === '25/100/400/1200' && fees('sp-cal') === '150/600/2400/7200', `fees by circuit: Ping putter ${fees('sp-ping-p')} · Callaway staff ${fees('sp-cal')}`);
