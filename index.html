@@ -8094,6 +8094,21 @@
       color: #ffcf9a;
     }
 
+    /* a deal your bag already qualifies for, as it is (user request 2026-12-05) */
+    .cd-perks em.fit {
+      background: rgba(94, 224, 138, .26);
+      color: #d6ffe2;
+      box-shadow: inset 0 0 0 1px #6fbf7f;
+    }
+
+    .cd-row.fit:not(.mine) {
+      border-left: 3px solid #6fbf7f;
+    }
+
+    .sp-fit b {
+      color: #9be8b0;
+    }
+
     .ch-spots .ch-menu [data-go=trophy] {
       left: 92%;
       top: 82%;
@@ -21059,6 +21074,20 @@
         if (S.putter) out.push(`Putter: ${names(S.putter)}`);
         return out;
       }
+      // YOUR BAG AGAINST A DEAL (user request, 2026-12-05: "indicate what sponsorships you're currently eligible for based
+      // on the equipment in your bag ... I can just pick up the sponsorship without changing clubs"): the kinds of club
+      // that signing would change, as sponsorSign does it (a club of yours that isn't theirs is replaced; the irons come
+      // as a whole set; the putter in play must be theirs). None: the bag qualifies as it is.
+      const SP_KIND_WORD = { driver: 'driver', wood: 'woods and hybrids', iron: 'irons', wedge: 'wedges', putter: 'putter' };
+      function sponsorSwaps(S) {
+        const out = [];
+        for (const kind of ['driver', 'wood', 'iron', 'wedge']) {
+          if (S[kind] && SHOP.slots[kind].some((i) => { const has = career.bag[i]; return has ? !S[kind].includes(has) : kind === 'iron'; })) out.push(kind);
+        }
+        if (S.putter && !S.putter.includes(career.putter)) out.push('putter');
+        return out;
+      }
+      const sponsorWord = (S) => (S.lv === 1 ? 'putter deal' : S.lv === 3 ? 'staff deal' : S.wedge ? 'wedge deal' : S.iron ? 'irons deal' : 'driver and woods deal');
       function openSponsors() {
         clearDemo();
         const ch = $('clubhouse');
@@ -21074,20 +21103,26 @@
         if (cur) now += `<div class="sp-deal"><b>💼 Signed with ${cur.brand}</b> · ${plural(sp.left)} of ${SPONSOR.term} left · ${money(sponsorFee(cur, career.tier))} a match at ${TIERS[career.tier].course} · ${money(sp.paid || 0)} paid so far<br>`
           + `${sp.title ? '✓ You won an invitational under this contract: the renewal is yours when it\'s up.' : 'Win an invitational before it\'s up to earn the renewal. If you don\'t, the deal lapses and your streak starts again.'}</div>`;
         else if (!lv) now += '<div class="sp-deal">No deals on the table yet. Win an invitational and the putter makers will call.</div>';
+        // the deals your bag already qualifies for, as it is (a lock: the streak hasn't opened that one yet)
+        const canSign = (S) => lv >= S.lv && (!cur || S.lv > cur.lv);
+        const fits = SPONSORS.filter((S) => S !== cur && !sponsorSwaps(S).length);
+        if (fits.length) now += `<div class="sp-deal sp-fit"><b>✓ Your bag already qualifies:</b> ${fits.map((S) => `${S.brand}'s ${sponsorWord(S)}${canSign(S) ? '' : ' 🔒'}`).join(' · ')}. `
+          + `You play their clubs already, so signing wouldn't change one.${fits.some((S) => !canSign(S)) ? ' (🔒 not open to you yet.)' : ''}</div>`;
         $('spNow').innerHTML = now;
         const iron = (S) => S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat));
         let h = '', at = 0;
         for (const S of SPONSORS) {
           if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat">${SPONSOR.level[at]} · ${at === 1 ? 'win an invitational' : `win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : 'you play most of a bag of theirs'}</div>`; }
-          const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier);
-          const perks = sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
+          const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier), fit = fits.includes(S);
+          const perks = (fit ? '<em class="fit" title="Every club this deal covers is already one of theirs in your bag: signing changes nothing">✓ Your bag qualifies · no clubs to change</em>' : '')
+            + sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
             + `<em title="The appearance fee for a finished match or invitational, by the circuit it's played on: ${[1, 2, 3, 4].map((t) => `${CAREER.tiers[t]} ${money(sponsorFee(S, t))}`).join(' · ')}">by circuit: ${[1, 2, 3, 4].map((t) => money(sponsorFee(S, t))).join(' · ')}</em>`
             + (iron(S) && (career.tierMax || 1) < 3 ? `<em class="warn" title="Joining the country clubs asks for players' irons (in-between or blades)">⚠ ${TIERS[3].course} asks for players' irons to join</em>` : '');
           const btn = mine ? `<span class="cd-on">✓ Your sponsor · ${plural(sp.left)} left</span><button data-out="1" class="no">Buy out · ${money(SPONSOR.buyOut * sponsorFee(S, career.tierMax || 1))}</button>`
             : cur && S.lv <= cur.lv ? `<span class="cd-lock">Under contract with ${cur.brand}</span>`
             : open ? `<button data-sign="${S.id}" class="go">${cur ? 'Move up · sign' : 'Sign'}</button>`
             : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} invitationals in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
-          h += `<div class="cd-row${mine ? ' mine' : ''}${open || mine ? '' : ' locked'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
+          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
             + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div></div>`
             + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`;
         }
@@ -21106,6 +21141,7 @@
       function sponsorSign(id) {
         const S = sponsorById(id), cur = sponsorOf();
         if (!S || cur === S || sponsorLevel() < S.lv || (cur && S.lv <= cur.lv)) return false;
+        const asIs = !sponsorSwaps(S).length;                  // (your bag qualifies already: nothing changes)
         career.sponsor = { id: S.id, left: SPONSOR.term, title: false, at: Date.now(), paid: 0 };
         career.spKeep = 0;                                     // (a renewal earned is used by this signature)
         const old = [], waiting = [];
@@ -21126,7 +21162,7 @@
           if (!career.putters.includes(p)) career.putters.push(p);
           career.putter = p; state.putter = p;
         }
-        sponsorChanged(`Signed with ${S.brand} for ${SPONSOR.term} matches: ${money(sponsorFee(S, career.tier))} every time you finish one at ${TIERS[career.tier].course}. Their clubs are in your bag.${lockerNote(old, waiting)}${cur ? ` Your contract with ${cur.brand} is over.` : ''}`);
+        sponsorChanged(`Signed with ${S.brand} for ${SPONSOR.term} matches: ${money(sponsorFee(S, career.tier))} every time you finish one at ${TIERS[career.tier].course}. ${asIs ? 'You play their clubs already: your bag stays as it is.' : 'Their clubs are in your bag.'}${lockerNote(old, waiting)}${cur ? ` Your contract with ${cur.brand} is over.` : ''}`);
         return true;
       }
       function sponsorsClick(e) {
@@ -21139,7 +21175,7 @@
         if (b.dataset.sign) {
           const S = sponsorById(b.dataset.sign);
           if (!S || sponsorLevel() < S.lv || (cur && S.lv <= cur.lv)) return;
-          if (!confirm(`Sign with ${S.brand} for ${SPONSOR.term} matches?\n\nYou'll play their clubs and nobody else's until it's up:\n${sponsorKit(S).join('\n')}\n\nThey supply them free, and your own wait in the locker.${cur ? `\n\nYour contract with ${cur.brand} ends, at no cost.` : ''}`)) return;
+          if (!confirm(`Sign with ${S.brand} for ${SPONSOR.term} matches?\n\nYou'll play their clubs and nobody else's until it's up:\n${sponsorKit(S).join('\n')}\n\n${(() => { const ch = sponsorSwaps(S); return ch.length ? `They supply them free. It changes your ${ch.map((k) => SP_KIND_WORD[k]).join(', ')}: your own wait in the locker.` : 'Your bag qualifies as it is: no clubs change.'; })()}${cur ? `\n\nYour contract with ${cur.brand} ends, at no cost.` : ''}`)) return;
           sponsorSign(S.id);
         } else if (b.dataset.out && cur) {
           const cost = SPONSOR.buyOut * sponsorFee(cur, career.tierMax || 1);
@@ -24104,7 +24140,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },

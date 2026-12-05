@@ -41,6 +41,7 @@
   g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(300);
   say(rows().length === g.SPONSORS.length && !document.querySelector('#spList [data-sign]'), `the desk lists ${rows().length} deals, none to sign`);
   say(/Win an invitational to get a deal/.test($('chSpLine').textContent), `the lobby's sign: "${$('chSpLine').textContent}"`);
+  say(g.SPONSORS.every((s) => g.sponsorSwaps(s).length) && !document.querySelector('#spList .fit, #spNow .sp-fit'), 'the starter bag qualifies for no deal as it is: nothing is marked');
   // ---- the fees
   const fees = (id) => [1, 2, 3, 4].map((t) => g.sponsorFee(S(id), t)).join('/');
   say(fees('sp-ping-p') === '25/100/400/1200' && fees('sp-cal') === '150/600/2400/7200', `fees by circuit: Ping putter ${fees('sp-ping-p')} · Callaway staff ${fees('sp-cal')}`);
@@ -73,6 +74,13 @@
   r = await match(true);
   say(!cur() && C().sponsor === null && g.invRun() === 0 && g.sponsorLevel() === 0 && /lapses/.test(r.msg), `the last match of a contract with no title: "${r.msg.split('\n').pop()}"`);
   say(g.sponsorSign('sp-ping-p') === false, '...and signing again needs a new win');
+  // ---- the bag as it is: their putter is still in it, so that deal is marked (user request 2026-12-05)
+  g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(300);
+  const fitRows = () => [...document.querySelectorAll('#spList .cd-row.fit')], fitTop = () => (document.querySelector('#spNow .sp-fit') || { textContent: '' }).textContent;
+  say(g.sponsorSwaps(S('sp-ping-p')).length === 0 && g.sponsorSwaps(S('sp-tm-p')).join() === 'putter' && g.sponsorSwaps(S('sp-ttl')).join() === 'iron,wedge,putter',
+    `what signing would change: Ping's putter deal nothing, TaylorMade's the ${g.sponsorSwaps(S('sp-tm-p')).join()}, Titleist's staff deal ${g.sponsorSwaps(S('sp-ttl')).join(', ')}`);
+  say(fitRows().length === 1 && /^P\s*Ping/.test(fitRows()[0].textContent.trim()) && /no clubs to change/.test(fitRows()[0].textContent) && /Ping's putter deal 🔒/.test(fitTop()),
+    `the desk marks the one deal the bag qualifies for: "${fitTop().trim().slice(0, 90)}"`);
   // ---- a title under contract earns the renewal
   tour('muniopen', true); g.sponsorSign('sp-sc-p');
   r = tour('muniopen', true);
@@ -97,6 +105,7 @@
   // ---- three in a row: a staff deal replaces it
   C().spRun = 3; g.openSponsors(); await sleep(200);
   say(document.querySelectorAll('#spList [data-sign]').length === 3 && [...document.querySelectorAll('#spList [data-sign]')].every((b) => /Move up/.test(b.textContent)), 'the desk: the three staff deals can be signed (moving up), the rest are under contract');
+  say(fitRows().length === 1 && /LAB Golf/.test(fitRows()[0].textContent) && !/Mizuno/.test(fitTop()), `the bag qualifies for LAB Golf's putter deal too (its putter is still in play); your own sponsor isn't listed: "${fitTop().trim().slice(0, 60)}"`);
   document.querySelector('#spList [data-sign="sp-cal"]').click(); await sleep(300);
   const b = C().bag;
   say(cur() === S('sp-cal') && b[0] === 'd-maxd' && b[3] === 'f-maxd' && [4, 5, 6, 7, 8, 9, 10].every((i) => b[i] === 'i-ai200') && b[12] === 'w-cb12' && C().sponsor.left === g.SPONSOR.term,
