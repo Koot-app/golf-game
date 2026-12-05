@@ -18860,15 +18860,32 @@
       const ctLast = { key: '', fig: '' };
       function updateCaddieTalk(scouting) {
         const el = $('caddieTalk'), c = caddieOn() ? caddieOf() : null;
-        if (!(c && scouting && hp.on && !hp.done && state.slope !== 'flat' && SLOPES[state.slope])) {
+        if (!(c && scouting && hp.on && !hp.done)) {
           if (ctLast.key) { ctLast.key = ''; el.classList.remove('on'); }
           return;
         }
         const su = setup(), club = CLUBS[state.club];
-        const key = [c.id, state.club, club.model || '', slopeKey(), state.lie, JSON.stringify(su), state.power, state.dex].join('|');
+        const key = [c.id, state.club, club.model || '', slopeKey(), state.lie, hp.onTee ? 1 : 0, state.lieSeed, JSON.stringify(su), state.power, state.dex, state.perception].join('|');
         if (key === ctLast.key) return;
         ctLast.key = key;
         if (ctLast.fig !== c.id) { ctLast.fig = c.id; $('ctFig').innerHTML = caddieFigSvg(c); }
+        // a flat lie (user 2026-12-04, "I don't see the caddy tips": sloped lies are only 1 in 10 on most courses, so
+        // the caddie reads every full shot): the kind of lie, what it does, and this club's carry from it
+        if (state.slope === 'flat' || !SLOPES[state.slope]) {
+          const r = lieRead(state.club), name = club.name, carry = `The ${name} carries ${r.carryTxt}.`;
+          const FLAT = {
+            fairway: hp.onTee ? ['On the tee', `Teed up, nothing to allow for. ${carry}`] : ['Good lie, flat', `Nothing to allow for. ${carry}`],
+            light: ['Light rough', `Less spin: it'll come out hot and run. ${carry}`],
+            heavy: ['Heavy rough', `It comes out slow and low. ${club.loft < 30 ? `A long club won't get through this; get it back in play.` : 'Take more club.'} ${carry}`],
+            hardpan: ['Tight lie', `Pick it clean, ball first. ${carry}`],
+            fbunker: ['Fairway bunker', `Ball first, stay quiet below the waist. ${carry}`],
+            bunker: ['In the sand', `Ball first, stay quiet below the waist. ${carry}`],
+          };
+          const [head, line] = FLAT[state.lie] || FLAT.fairway;
+          setText('ctWho', `🧢 ${c.short}`); setText('ctHead', head); setText('ctLine', line);
+          el.classList.add('on');
+          return;
+        }
         // this club's stock shot off this lie, against the same swing off a flat one (yds)
         const s = stockShot(state.club), { f } = stockFlightOf(state.club, su, 1, false, true);
         const dC = Math.round(s.carry - f.carry / YD), dT = Math.round(s.total - Math.hypot(f.p.x, f.p.z) / YD), dS = Math.round(s.side - f.p.x / YD);
@@ -18892,7 +18909,7 @@
         // the other way the ground runs, when it's enough to matter
         if ((cat === 'up' || cat === 'down') && Math.abs(dS) >= 3) line += ` It'll drift ${drift(dS)} too.`;
         else if ((cat === 'above' || cat === 'below') && Math.abs(sd.up) >= 2 && Math.abs(dC) >= 3) line += sd.up > 0 ? ` Uphill too: ${Math.abs(dC)} yds shorter.` : ' Downhill too: it\'ll run.';
-        setText('ctWho', `🧢 ${c.short}`);
+        setText('ctWho', `🧢 ${c.short}${state.lie !== 'fairway' && LIES[state.lie] ? ` · ${LIES[state.lie].name}` : ''}`);
         setText('ctHead', `${head}, ${how}`);
         setText('ctLine', line);
         el.classList.add('on');
