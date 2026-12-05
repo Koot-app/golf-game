@@ -12253,6 +12253,10 @@
         }
         if (c === 'BracketLeft') return setClub(0, -1);
         if (c === 'BracketRight') return setClub(0, 1);
+        if ((c === 'KeyW' || c === 'KeyS') && (!isChip() || (state.view === 'address' && !isPeeking()))) {
+          if (!e.repeat) setHeight(state.height + (c === 'KeyW' ? -1 : 1));
+          return;
+        }
         if (state.view !== 'address' || isPeeking()) return;
         const tw = 0;
         const before = { face: state.face, stance: state.stance, ballPos: state.ballPos };
@@ -12260,8 +12264,6 @@
         if (c === 'KeyE') { state.face = step(state.face, 0.5, -(tw || 10), tw || 10, 0.5); telemetry = null; }
         if (c === 'KeyA') { state.ballPos = step(state.ballPos, -0.1, -1, 1, 0.1); telemetry = null; }
         if (c === 'KeyD') { state.ballPos = step(state.ballPos, 0.1, -1, 1, 0.1); telemetry = null; }
-        if (c === 'KeyW' && !e.repeat) setHeight(state.height - 1);
-        if (c === 'KeyS' && !e.repeat) setHeight(state.height + 1);
         if (c === 'KeyZ') { state.stance = step(state.stance, -0.5, -(tw || 15), tw || 15, 0.5); telemetry = null; }
         if (c === 'KeyC') { state.stance = step(state.stance, 0.5, -(tw || 15), tw || 15, 0.5); telemetry = null; }
         if ((c === 'KeyA' || c === 'KeyD') && heightCapBallPos()) { state.ballPos = before.ballPos; if (!e.repeat) lockedToast(c === 'KeyA' ? 'stinger' : 'high'); }
@@ -12747,8 +12749,8 @@
         else if (chip && state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> chip it again · <kbd>N</kbd> new chip · <kbd>T</kbd> clear trails';
         else if (chip && !swing.active && peek) hint = 'Looking at your landing spot — swing is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move it';
         else if (chip && !swing.active) hint = 'Hold <kbd>Left-Click</kbd>: pull the ring back into the <b>LANDING</b> band, swing it back through the ball · <kbd>1</kbd>–<kbd>4</kbd> shot type · tweak: <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>W</kbd><kbd>S</kbd> height · <kbd>B</kbd> spin · <kbd>X</kbd> preset · <kbd>Shift</kbd> peek · <kbd>Space</kbd> back';
-        else if (state.view === 'scout' && hp.on) hint = `<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>G</kbd> green read${apBeads && apBeads.visible ? ' · hold <kbd>Shift</kbd> look at the green' : ''} · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave`;
-        else if (state.view === 'scout') hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> next pin · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>Space</kbd> step in to the ball · <kbd>C</kbd> chipping green';
+        else if (state.view === 'scout' && hp.on) hint = `<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> aim at the pin / down the fairway · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>W</kbd> lower / <kbd>S</kbd> higher · <kbd>G</kbd> green read${apBeads && apBeads.visible ? ' · hold <kbd>Shift</kbd> look at the green' : ''} · <kbd>Space</kbd> step in to the ball · <kbd>H</kbd> leave`;
+        else if (state.view === 'scout') hint = '<kbd>A</kbd><kbd>D</kbd> aim · <kbd>Tab</kbd> next pin · <kbd>1</kbd>–<kbd>=</kbd> or <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>F</kbd> shape · <kbd>B</kbd> spin · <kbd>W</kbd> lower / <kbd>S</kbd> higher · <kbd>Space</kbd> step in to the ball · <kbd>C</kbd> chipping green';
         else if (state.view === 'flight') hint = `<kbd>R</kbd> ${hp.on ? 'walk to the ball' : 'next shot'} · <kbd>V</kbd> camera: ${flightCamName()} → ${flightCamName(FLIGHT_CAMS[(FLIGHT_CAMS.findIndex(([k]) => k === state.flightCam) + 1) % FLIGHT_CAMS.length][0])} · <kbd>T</kbd> clear trails`;
         else if (swing.active) {
           const tjTxt = state.height || state.spinCtl ? ` · <b>${[state.height && heightName(state.height), state.spinCtl && SPIN_CTL[state.spinCtl]].filter(Boolean).join(', ')}</b> set` : '';
