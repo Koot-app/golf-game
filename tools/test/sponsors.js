@@ -162,7 +162,7 @@
   say(!!van && C().bag[11] === 'w-opus' && C().cash === c1 && C().issued.includes('11:w-opus'), 'a Callaway gap wedge from the tour van: free, and flagged as theirs');
   say(!document.querySelector('#shList [data-buy]'), 'no wedge is for sale while Callaway covers them');
   g.openClubhouse(); await sleep(300);
-  say(/Callaway · 10 matches left/.test($('chSpLine').textContent) && /💼 Callaway/.test($('chRank').textContent), `the lobby: "${$('chSpLine').textContent}" · "${$('chRank').textContent}"`);
+  say(/Callaway · 10 matches left/.test($('chSpLine').textContent) && /Callaway.*10 matches left/.test($('chTeam').querySelector('[data-go=sponsor]').textContent), `the lobby: "${$('chSpLine').textContent}" · "${$('chTeam').querySelector('[data-go=sponsor]').textContent}"`);
   // ---- on a bigger circuit the same deal pays more
   C().tierMax = 3; C().tier = 3; C().rep = 300; C().cash = 50000;
   r = await match(true);

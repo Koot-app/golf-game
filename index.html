@@ -7564,7 +7564,7 @@
     .ch-rank {
       font-family: Georgia, serif;
       font-style: italic;
-      font-size: 13px;
+      font-size: 15px;
       color: #e9c46a;
     }
 
@@ -7585,6 +7585,72 @@
 
     #clubhouse .ch-kpis b {
       font-size: 16px;
+    }
+
+    /* the caddie, the sponsor and the trophy room under the name: a tile each, a click opens the room */
+    #clubhouse .ch-team {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 0 0 2px;
+    }
+
+    #clubhouse .ch-team button {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      column-gap: 9px;
+      align-items: center;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, .25);
+      border: 1px solid rgba(216, 180, 90, .35);
+      color: #fbefd2;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    #clubhouse .ch-team button:hover {
+      border-color: #e9c46a;
+      background: rgba(233, 196, 106, .1);
+    }
+
+    #clubhouse .ch-team .ic {
+      grid-row: 1 / 4;
+      font-size: 28px;
+      line-height: 1;
+    }
+
+    #clubhouse .ch-team i {
+      font-style: normal;
+      font-size: 10px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--dim);
+    }
+
+    #clubhouse .ch-team b,
+    #clubhouse .ch-team small {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    #clubhouse .ch-team b {
+      font-size: 18px;
+      color: #e9c46a;
+    }
+
+    #clubhouse .ch-team small {
+      font-size: 12px;
+      color: #d9ccb0;
+    }
+
+    #clubhouse .ch-team .none b {
+      font-size: 15px;
+      color: var(--dim);
     }
 
     #clubhouse .ch-tiers {
@@ -9397,6 +9463,7 @@
             <div><i>Circuit</i><b id="chTier"></b></div>
             <div id="chHcpBox"><i>Handicap</i><b id="chHcp"></b></div>
           </div>
+          <div class="ch-team" id="chTeam"></div>
         </div>
         <div class="ch-season" id="chSeason"></div>
         <div class="ch-stats" id="chStats"></div>
@@ -16684,10 +16751,19 @@
         if (!session) $('chPwForm').classList.remove('on');
         setText('chMedal', career.name.slice(0, 2).toUpperCase());
         const colv = collectionOf(career.trophies).value;
-        setText('chRank', `${rankOf(career.rep || 0)} · ${CAREER.tiers[career.tier]} circuit${caddieOf() ? ` · 🧢 ${caddieOf().short}` : ''}${sponsorOf() ? ` · 💼 ${sponsorOf().brand}` : ''}${colv ? ` · 🏆 ${money(colv)}` : ''}`);
+        setText('chRank', `${rankOf(career.rep || 0)} · ${CAREER.tiers[career.tier]} circuit`);
         {   // the sponsors' sign in the lobby: your contract, or whether a deal is on the table
           const S = sponsorOf(), n = S ? career.sponsor.left : 0;
           setText('chSpLine', S ? `${S.brand} · ${n} match${n === 1 ? '' : 'es'} left` : sponsorLevel() ? 'A deal is on the table' : 'Win an invitational to get a deal');
+          // your caddie, your sponsor and your trophy room, each a tile of its own under the name (user request
+          // 2026-12-05: they were a small line beside the rank, "make that stuff a little bit bigger"); a click opens the room
+          const cd = caddieOf(), nT = collectionOf(career.trophies).n;
+          const tile = (go, ic, cap, val, sub, none) => `<button data-go="${go}" class="${none ? 'none' : ''}" title="${escH(cap)}: ${escH(val)} · ${escH(sub)}"><span class="ic">${ic}</span><i>${cap}</i><b>${escH(val)}</b><small>${escH(sub)}</small></button>`;
+          $('chTeam').innerHTML = [
+            cd ? tile('caddie', '🧢', 'Caddie', cd.short, `${money(cd.loop)} a match`) : tile('caddie', '🧢', 'Caddie', 'None yet', 'Hire one at the shack', true),
+            S ? tile('sponsor', '💼', 'Sponsor', S.brand, `${n} match${n === 1 ? '' : 'es'} left`) : tile('sponsor', '💼', 'Sponsor', 'None yet', sponsorLevel() ? 'A deal is on the table' : 'Win an invitational', true),
+            nT ? tile('trophy', '🏆', 'Trophy room', money(colv), `${nT} piece${nT === 1 ? '' : 's'}`) : tile('trophy', '🏆', 'Trophy room', 'Empty', 'Buy your first piece', true),
+          ].join('');
         }
         $('chCash').innerHTML = career.debt ? `${money(career.cash)} <span class="owe">owe ${money(career.debt)}</span>` : money(career.cash);
         $('chCash').title = career.debt ? `You owe ${money(career.debt)}: it comes out of your cash when your next match or invitational is settled` : '';
@@ -23563,6 +23639,7 @@
         $('chLeave').addEventListener('click', (e) => { e.currentTarget.blur(); leaveCareer(); });
         $('chRetire').addEventListener('click', (e) => { e.currentTarget.blur(); retireCareer(); });
         $('clubhouse').querySelector('.ch-menu').addEventListener('click', (e) => { const b = e.target.closest('button[data-go]'); if (b) { b.blur(); clubhouseGo(b.dataset.go); } });
+        $('chTeam').addEventListener('click', (e) => { const b = e.target.closest('button[data-go]'); if (b) { b.blur(); clubhouseGo(b.dataset.go); } });
         updateCareerUI();
         /*</tour>*/$('riStart').addEventListener('click', (e) => { e.currentTarget.blur(); introStart(); });
         $('riCancel').addEventListener('click', (e) => { e.currentTarget.blur(); introCancel(); });
