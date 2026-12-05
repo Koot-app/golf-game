@@ -18831,28 +18831,41 @@
       //  1,000. A country club rival match's stakes are $1,500–5,000 and its green fee $300; the Tour's $4,000–12,000.
       // =====================================================================================================
       const CADDIES = [
-        { id: 'scooter', short: 'Scooter', name: 'Scooter Briggs', tier: 1, rep: 0, hire: 750, loop: 25, comp: 0, per: 1, calm: 0,
+        { id: 'scooter', short: 'Scooter', name: 'Scooter Briggs', tier: 1, rep: 0, hire: 750, loop: 25, comp: 0, per: 1, calm: 0, read: 1,
           bio: 'The muni\'s summer kid. Knows where every sprinkler head is, and how far to the front edge.', say: 'Shake it off, boss.',
           look: { cap: '#d63a44', skin: '#f1c9a5', shirt: '#3b6fb6' } },
-        { id: 'lefty', short: 'Lefty', name: '“Lefty” Doyle', tier: 1, rep: 40, hire: 3000, loop: 60, comp: 1, per: 1, calm: 0,
+        { id: 'lefty', short: 'Lefty', name: '“Lefty” Doyle', tier: 1, rep: 40, hire: 3000, loop: 60, comp: 1, per: 1, calm: 0, read: 2,
           bio: 'Forty years of loops. Says almost nothing, then points at the right club.', say: 'Next one.',
           look: { cap: '#3d4a3a', skin: '#e2b48e', shirt: '#7a6f5c', hair: '#cfcfcf' } },
-        { id: 'marisol', short: 'Marisol', name: 'Marisol Vega', tier: 2, rep: 80, hire: 8000, loop: 150, comp: 1, per: 2, calm: 1,
+        { id: 'marisol', short: 'Marisol', name: 'Marisol Vega', tier: 2, rep: 80, hire: 8000, loop: 150, comp: 1, per: 2, calm: 1, read: 3, readGreen: 4,
           bio: 'Reads the Cedar Hollow greens like a book, and walks off a bad hole with you.', say: 'That hole\'s gone. This one\'s ours.',
           look: { cap: '#0f7a5a', skin: '#c98f66', shirt: '#e9e6dc', hair: '#2b1a12' } },
-        { id: 'walt', short: 'Big Walt', name: '“Big Walt” Okafor', tier: 3, rep: 120, hire: 15000, loop: 400, comp: 3, per: 1, calm: 2,
+        { id: 'walt', short: 'Big Walt', name: '“Big Walt” Okafor', tier: 3, rep: 120, hire: 15000, loop: 400, comp: 3, per: 1, calm: 2, read: 4,
           bio: 'Nothing rattles him, so nothing rattles you. Every hole starts fresh.', say: 'Breathe. New hole, new day.',
           look: { cap: '#1e2430', skin: '#6e4a33', shirt: '#2c4a7a' } },
         // the top of the shack (user request): two caddies at the same price, the same help with your head, and one extra:
         // Finch steadies your hands (+2 Dexterity), Dutch gets you swinging out of your shoes (+2 Power). Pick one.
-        { id: 'finch', short: 'Finch', name: 'Eleanor Finch', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, dex: 2, calm: 2,
+        { id: 'finch', short: 'Finch', name: 'Eleanor Finch', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, dex: 2, calm: 2, read: 5,
           bio: 'Twenty years on tour bags. Her yardages are gospel and her voice is a sedative. Your hands stop shaking.', say: 'Forget it. Commit to this one.',
           look: { cap: '#f3efe4', skin: '#f0caa9', shirt: '#5b3f8c', hair: '#a65a24' } },
-        { id: 'dutch', short: 'Dutch', name: '“Dutch” Van Rijn', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, pow: 2, calm: 2,
+        { id: 'dutch', short: 'Dutch', name: '“Dutch” Van Rijn', tier: 3, rep: 200, hire: 40000, loop: 1000, comp: 3, per: 3, pow: 2, calm: 2, read: 5,
           bio: 'A two-time long-drive champion who caddies now. He\'ll have you swinging out of your shoes.', say: 'Let it rip. I\'ll find it.',
           look: { cap: '#f07c12', skin: '#f2cfae', shirt: '#1f2a44' } },
       ];
       // (look: the caddie's cap, skin, shirt and hair in the figure the target view draws for their read of the lie)
+      // THE CADDIE'S READS (user request 2026-12-04: "make them more accurate in their reads and their advice, the more
+      // expensive the caddy is"). read 1–5 goes with the price (readGreen: on chips and putts, Marisol's greens); each
+      // number a caddie reads (the wind, the lie, the slope, the break, the pace) is off by up to CT_READ_ERR of itself,
+      // the way the player's own reads are by Perception: fixed for the shot (seeded by the caddie, the hole, the stroke
+      // and what is read), so it holds still while you set up and changes shot to shot. A 5 is exact.
+      const CT_READ_ERR = [0, 0.45, 0.3, 0.18, 0.08, 0];
+      const caddieReadLv = (c, onGreen = false) => (onGreen && c.readGreen) || c.read || 1;
+      function caddieErr(c, what, onGreen = false) {         // the share this read is off by, in ±CT_READ_ERR
+        let h = Math.imul(hp.holeIdx + 3, 2654435761) ^ Math.imul(hp.strokes + 1, 40503);
+        for (const ch of `${c.id}|${what}|${(courseV && courseV.course) || ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+        return CT_READ_ERR[caddieReadLv(c, onGreen)] * (rng32(h >>> 0)() * 2 - 1);
+      }
+      const caddieDots = (lv) => '●'.repeat(lv) + '○'.repeat(5 - lv);
       // a caddie's help, stat by stat (the career's stat keys)
       const caddieBonus = (c) => (c ? { power: c.pow || 0, dex: c.dex || 0, composure: c.comp || 0, perception: c.per || 0 } : { power: 0, dex: 0, composure: 0, perception: 0 });
       const caddieOf = () => (career && career.caddie && CADDIES.find((c) => c.id === career.caddie)) || null;
@@ -18902,31 +18915,50 @@
         const show = !!c && hp.on && !document.body.classList.contains('home-on');
         if (show && ctLast.fig !== c.id) { ctLast.fig = c.id; $('ctFig').innerHTML = caddieFigSvg(c); }
         if (show !== ctLast.show) { ctLast.show = show; el.classList.toggle('on', show); }
-        if (!(show && scouting && !hp.done)) {
+        // what to talk about: a full shot in the target view; a chip or a putt while you read it, before stepping in
+        // (user request 2026-12-04: "have the caddy give tips for chipping and putting as well")
+        const reading = state.view === 'scout' || (isPutt() && state.view === 'overhead');
+        const mode = !(show && !hp.done) ? '' : scouting ? 'full' : swing.active || !reading || !green ? '' : isPutt() ? 'putt' : isChip() ? 'chip' : '';
+        if (!mode || npcTurn) {
           if (ctLast.key) { ctLast.key = ''; el.classList.remove('talk'); }
           return;
         }
-        const su = setup(), club = CLUBS[state.club];
-        const key = [c.id, state.club, club.model || '', slopeKey(), state.lie, hp.onTee ? 1 : 0, state.lieSeed, JSON.stringify(su), state.power, state.dex, state.perception,
-          state.windMph, state.windDir, Math.round(state.aim), Math.round(pinDist() / YD)].join('|');
+        const su = setup(), club = CLUBS[state.club], g = green, b = (g && g.ball) || { x: 0, z: 0 };
+        const key = [mode, c.id, hp.holeIdx, hp.strokes, state.club, club.model || '', state.lie, state.power, state.dex, state.perception, state.windMph, state.windDir].join('|') + '|'
+          + (mode === 'full' ? [slopeKey(), hp.onTee ? 1 : 0, state.lieSeed, JSON.stringify(su), Math.round(state.aim), Math.round(pinDist() / YD)]
+            : [state.chipType, state.markDist.toFixed(2), state.aim.toFixed(1), b.x.toFixed(2), b.z.toFixed(2), g.distFt.toFixed(2)]).join('|');
         if (key === ctLast.key) return;
         ctLast.key = key;
-        const { wind, pin } = caddieShotTalk(su, club), [head, line] = caddieLieTalk(su, club, pin.startsWith('🚩'));
-        setText('ctWho', `🧢 ${c.short}${state.lie !== 'fairway' && LIES[state.lie] ? ` · ${LIES[state.lie].name}` : ''}`);
-        setText('ctHead', head); setText('ctLine', line);
-        setText('ctWind', wind); setText('ctPin', pin);
-        $('ctPin').style.display = pin ? '' : 'none';
+        let t;
+        if (mode === 'full') {
+          const { wind, pin } = caddieShotTalk(c, su, club), [head, line] = caddieLieTalk(c, su, club, pin.startsWith('🚩'));
+          t = { lie: state.lie !== 'fairway' && LIES[state.lie] ? LIES[state.lie].name : '', head, line, rows: [wind, pin] };
+        } else t = mode === 'putt' ? caddiePuttTalk(c) : caddieChipTalk(c);
+        if (!t) { el.classList.remove('talk'); return; }
+        setText('ctWho', `🧢 ${c.short} ${caddieDots(caddieReadLv(c, mode !== 'full'))}${t.lie ? ` · ${t.lie}` : ''}`);
+        setText('ctHead', t.head); setText('ctLine', t.line);
+        ['ctWind', 'ctPin'].forEach((id, i) => { setText(id, t.rows[i] || ''); $(id).style.display = t.rows[i] ? '' : 'none'; });
         el.classList.add('talk');
+      }
+      // the caddie's carry and total for club ci off this lie (yds): the lie's real average, off by their read; a
+      // fairway's numbers are known
+      function caddieClubRead(c, ci) {
+        const s = stockShot(ci);
+        if (state.lie === 'fairway') return { carry: s.carry, total: s.total };
+        const lf = lieFactor(ci), e = 1 + 0.5 * caddieErr(c, 'lie');
+        return { carry: s.carry * lf.carry * e, total: s.total * lf.total * e };
       }
       // THE CADDIE'S WIND AND CLUB (user 2026-12-04: "have the caddy comment on the wind direction and how it'll affect
       // the trajectory as well. Let's just make all around tips from the caddy"). The wind as you read it (windRead's
       // middle, so the caddie knows no more than the dial shows) on this club's stock shot off this lie, against the same
       // shot in still air: what it does to the flight, in yards. Then, going at the pin, whether the club gets there with
       // that wind; laying up, whether it reaches water. (No height of the green: the bag's carries don't have it either.)
+      // (Same day, the caddies' tiers: the wind and the lie are the caddie's own reads, caddieErr, not the dial's; a 5
+      // knows the true wind, a 1 can be well off it.)
       const CT_WIND_WORDS = ['Into you', 'Into, off the right', 'From the right', 'Helping, off the right', 'Helping', 'Helping, off the left', 'From the left', 'Into, off the left'];
-      function caddieShotTalk(su, club) {
-        const name = club.name, s = stockShot(state.club), r = lieRead(state.club), wr = windRead(), mph = wr.mid;
-        const rel = (((state.windDir - state.aim) % 360) + 360) % 360;
+      function caddieShotTalk(c, su, club) {
+        const name = club.name, s = stockShot(state.club), r = caddieClubRead(c, state.club);
+        const mph = Math.max(0, Math.round(state.windMph * (1 + caddieErr(c, 'wind')))), rel = (((state.windDir + 40 * caddieErr(c, 'windDir') - state.aim) % 360) + 360) % 360;
         let dC = 0, dT = 0, wind;
         if (!mph) wind = '💨 No wind to play.';
         else {
@@ -18942,7 +18974,7 @@
           if (Math.abs(dS) >= 4) wind += ` Aim ${dS < 0 ? 'right' : 'left'}.`;
           if (dC <= -6 && state.height >= 0) wind += ' Keep it low.';
         }
-        const P = Math.round(pinDist() / YD), carry = Math.round(r.carryMid + dC), total = Math.round(r.totalMid + dT);
+        const P = Math.round(pinDist() / YD), carry = Math.round(r.carry + dC), total = Math.round(r.total + dT);
         let pin = '';
         if (P <= total + 12) {           // going at it (holeAim's test, with the wind); judged on where it finishes, between carry and roll
           const off = Math.round((carry + total) / 2 - P);
@@ -18951,18 +18983,18 @@
         } else if (wetOnLine(state.club)) pin = `💧 Water's in reach with the ${name}. Lay back.`;
         else if (!(hp.onTee && HOLE.par > 3)) {         // short of it, and a club in the bag would get there
           let reach = false;
-          for (let i = 0; i < state.club && !reach; i++) reach = canUseClub(i) && clubFit(CLUBS[i], state.lie, isTeed(CLUBS[i])).s <= 0.02 && lieRead(i).totalMid + dT + 12 >= P;
+          for (let i = 0; i < state.club && !reach; i++) reach = canUseClub(i) && clubFit(CLUBS[i], state.lie, isTeed(CLUBS[i])).s <= 0.02 && caddieClubRead(c, i).total + dT + 12 >= P;
           if (reach) pin = `🚩 Pin ${P}: the ${name} carries about ${carry} from here${mph ? ' in this wind' : ''}. More club.`;
         }
         return { wind, pin };
       }
       // the lie: [head, line]. (pinTalk: the pin's line says the club, so the lie's line leaves out the carry and its own
       // more or less club, which the pin's line has counted)
-      function caddieLieTalk(su, club, pinTalk) {
+      function caddieLieTalk(c, su, club, pinTalk) {
         // a flat lie (user 2026-12-04, "I don't see the caddy tips": sloped lies are only 1 in 10 on most courses, so
         // the caddie reads every full shot): the kind of lie, what it does, and this club's carry from it
         if (state.slope === 'flat' || !SLOPES[state.slope]) {
-          const r = lieRead(state.club), name = club.name, carry = pinTalk ? '' : `The ${name} carries ${r.carryTxt}.`;
+          const r = caddieClubRead(c, state.club), name = club.name, carry = pinTalk ? '' : `The ${name} carries ${state.lie === 'fairway' ? '' : 'about '}${Math.round(r.carry)}.`;
           const FLAT = {
             fairway: hp.onTee ? ['On the tee', `Teed up, nothing to allow for. ${carry}`] : ['Good lie, flat', `Nothing to allow for. ${carry}`],
             light: ['Light rough', `Less spin: it'll come out hot and run. ${carry}`],
@@ -18975,8 +19007,8 @@
           return [head, line.trim()];
         }
         // this club's stock shot off this lie, against the same swing off a flat one (yds)
-        const s = stockShot(state.club), { f } = stockFlightOf(state.club, su, 1, false, true);
-        const dC = Math.round(s.carry - f.carry / YD), dT = Math.round(s.total - Math.hypot(f.p.x, f.p.z) / YD), dS = Math.round(s.side - f.p.x / YD);
+        const s = stockShot(state.club), { f } = stockFlightOf(state.club, su, 1, false, true), k = 1 + caddieErr(c, 'slope');     // (k: the caddie's read)
+        const dC = Math.round((s.carry - f.carry / YD) * k), dT = Math.round((s.total - Math.hypot(f.p.x, f.p.z) / YD) * k), dS = Math.round((s.side - f.p.x / YD) * k);
         const sd = state.slopeDeg || SLOPES[state.slope], cat = state.slope;
         const deg = Math.abs(cat === 'up' || cat === 'down' ? sd.up : sd.side), how = deg < 3 ? 'a little' : deg < 5 ? 'a fair bit' : 'steeply';
         const name = club.name, drift = (n) => `${Math.abs(n)} yds ${n < 0 ? 'left' : 'right'}`;
@@ -18999,6 +19031,114 @@
         else if ((cat === 'above' || cat === 'below') && Math.abs(sd.up) >= 2 && Math.abs(dC) >= 3) line += sd.up > 0 ? ` Uphill too: ${Math.abs(dC)} yds shorter.` : ' Downhill too: it\'ll run.';
         return [`${head}, ${how}`, line];
       }
+      // THE CADDIE ON A CHIP (user request 2026-12-04: "have the caddy give tips for chipping and putting as well"): this
+      // landing spot, club and chip, struck as stock, played through the real green (its slopes, the fringe, the
+      // flagstick) and the wind as the caddie reads it: where it finishes against the pin, and where to land it instead
+      // (the spot moved by the miss, a few times over). Their read of the finish and of the move is off by their greens
+      // read (caddieErr).
+      const CT_CHIP_LIE = {
+        light: 'Out of the rough it has less spin: it\'ll release.', heavy: 'Heavy rough: it comes out soft and dead.',
+        hardpan: 'Tight lie: nip it, ball first.', bunker: 'Hit the sand behind it and keep the club moving.', fbunker: 'Hit the sand behind it and keep the club moving.',
+      };
+      function caddieChipTalk(c) {
+        const g = green, cr = chipRead;
+        if (!cr || !g || !g.chip || !g.hole) return null;
+        const D = Math.hypot(g.hole.x, g.hole.z), ux = g.hole.x / D, uz = g.hole.z / D;
+        const K = chipScaleMax(), rows = chipTable(K), err = (w) => caddieErr(c, w, true);
+        const wind = windVector(state.windMph * (1 + err('wind')), state.windDir + 40 * err('windDir') - frameBeta());
+        const finish = (m, aim, w = wind) => {
+          const t = bsForCarry(rows, m);
+          if (!t.reach) return null;
+          const f = runChip(g, { ...chipLaunch(t.bs, K), dir: aim }, w), dx = f.p.x - g.hole.x, dz = f.p.z - g.hole.z;
+          return { long: dx * ux + dz * uz, side: dx * -uz + dz * ux, holed: f.holed, roll: Math.max(0, Math.hypot(f.p.x, f.p.z) - (f.carry || 0)) };
+        };
+        const lie = CHIP_NAME[g.surfAt(0, 0)] || '', name = CLUBS[state.club].name, now = finish(state.markDist, state.aim);
+        if (!now) return { lie, head: 'Not with this club', line: `The ${name} won't land it that far. Take more club, or land it shorter.`, rows: [] };
+        if (cr.face && cr.face.stays) return { lie, head: 'That stays in the bunker', line: 'Land it further on, past the lip, or play it higher.', rows: [CT_CHIP_LIE.bunker] };
+        // the spot that finishes at the hole: move the landing by the miss (by the share of the chip that's carry) and
+        // the line by its angle, keeping the closest
+        let best = { m: state.markDist, a: state.aim, r: now }, m = best.m, a = best.a, r = now;
+        for (let i = 0; i < 5 && !r.holed && Math.hypot(r.long, r.side) > 0.15; i++) {
+          m = clamp(m - r.long * m / Math.max(0.5, m + r.roll), 0.8, Math.max(8, D + 18)); a = clamp(a - Math.atan2(r.side, D) * R2D, -40, 40);
+          const r2 = finish(m, a);
+          if (!r2) break;
+          r = r2;
+          if (r.holed || Math.hypot(r.long, r.side) < Math.hypot(best.r.long, best.r.side)) best = { m, a, r };
+        }
+        const ft = (x) => Math.max(1, Math.round(Math.abs(x) / FT));
+        const long = now.long * (1 + err('long')) + 0.08 * D * err('long2'), side = now.side * (1 + err('side')) + 0.05 * D * err('side2');
+        const near = now.holed || Math.hypot(long, side) < 0.45;
+        const at = [Math.abs(long) >= 0.3 ? `${ft(long)} ft ${long > 0 ? 'past' : 'short'}` : '', Math.abs(side) >= 0.3 ? `${ft(side)} ft ${side > 0 ? 'right' : 'left'}` : ''].filter(Boolean);
+        const head = near ? `That's the spot` : `From there: ${at.join(', ') || 'close'}`;
+        let line, sugg = { m: state.markDist, a: state.aim };     // (sugg: where the caddie says to land it, for the tests)
+        if (near) line = `It lands and runs about ${Math.max(1, Math.round(now.roll / YD))} yds to the hole. Commit to it.`;
+        else {
+          // (off by their read: a share of the move, and a share of the chip's length, so a short move isn't read exact)
+          const dm = (best.m - state.markDist) * (1 + err('move')) + 0.06 * D * err('move2');
+          const dsFt = (Math.tan((best.a - state.aim) * D2R) * best.m * (1 + err('move')) + 0.03 * D * err('moveSide')) / FT, mv = [];
+          sugg = { m: state.markDist + dm, a: state.aim + Math.atan2(dsFt * FT, best.m) * R2D };
+          if (Math.abs(dm) >= 0.3) mv.push(`${Math.max(0.5, Math.round(Math.abs(dm) / YD * 2) / 2)} yd${Math.abs(dm) >= 1.2 * YD ? 's' : ''} ${dm < 0 ? 'shorter' : 'further'}`);
+          if (Math.abs(dsFt) >= 1) mv.push(`${Math.round(Math.abs(dsFt))} ft ${dsFt > 0 ? 'right' : 'left'}`);
+          line = mv.length ? `Land it ${mv.join(' and ')}.` : `Land it a touch ${long < 0 ? 'further' : 'shorter'}.`;
+          line += ` It runs about ${Math.max(1, Math.round(now.roll / YD))} yds after it lands.`;
+        }
+        const rowsOut = [CT_CHIP_LIE[state.lie] || ''];
+        if (state.windMph >= 5) {           // what the wind is worth on this chip (the caddie's wind against none)
+          const calm = finish(state.markDist, state.aim, { x: 0, z: 0 });
+          if (calm) {
+            const wl = now.long - calm.long, ws = now.side - calm.side;
+            if (Math.hypot(wl, ws) >= 1.5 * FT) rowsOut.push(`💨 The wind's worth about ${ft(Math.hypot(wl, ws))} ft ${Math.abs(wl) >= Math.abs(ws) ? (wl > 0 ? 'longer' : 'shorter') : ws > 0 ? 'right' : 'left'}.`);
+          }
+        }
+        return { lie, head, line, rows: rowsOut.filter(Boolean), sugg };
+      }
+      // THE CADDIE ON A PUTT: the line and pace that hole it (dying PUTT.diePastFt past), found by rolling it on the real
+      // green and correcting the aim by the miss at the hole and the pace by the miss in length; kept for the green and
+      // the ball. The caddie says the break at the cup and what it plays like (the marker's flat distance), off by their
+      // greens read, and how far the player's marker is from that.
+      const puttSolveCache = { key: '', v: null };
+      function puttSolve(g) {
+        const b = g.ball || { x: 0, z: 0 }, key = `${(g.surface && g.surface.seed) || 0}|${g.hole.x.toFixed(3)},${g.hole.z.toFixed(3)}|${b.x.toFixed(3)},${b.z.toFixed(3)}|${g.stimp}`;
+        if (puttSolveCache.key === key) return puttSolveCache.v;
+        const D = Math.hypot(g.hole.x, g.hole.z), ux = g.hole.x / D, uz = g.hole.z / D, want = D + PUTT.diePastFt * FT;
+        let aim = Math.atan2(g.hole.x, -g.hole.z) * R2D, flat = puttTarget(g).playsFt, best = null;
+        for (let i = 0; i < 16; i++) {
+          const q = createPutt(g, Math.sqrt(2 * g.decel * flat * FT), aim, PUTT.skidPureFt * clamp(flat / 20, 0.3, 2));
+          let atHole = null;
+          for (let n = 0; q.phase === 'roll' && n < 12000; n++) {
+            stepPutt(q, 1 / 120);
+            if (atHole === null && q.p.x * ux + q.p.z * uz >= D) atHole = q.p.x * -uz + q.p.z * ux;
+          }
+          const along = q.p.x * ux + q.p.z * uz, side = atHole ?? q.p.x * -uz + q.p.z * ux;
+          const miss = q.holed ? 0 : Math.abs(side) + 0.3 * Math.abs(along - want);
+          if (!best || miss < best.miss) best = { aim, flat, miss };
+          if (q.holed) break;
+          aim -= Math.atan2(side, D) * R2D;
+          flat = clamp(flat + (want - along) / FT, 0.5, 120);
+        }
+        puttSolveCache.key = key; puttSolveCache.v = best;
+        return best;
+      }
+      function caddiePuttTalk(c) {
+        const g = green;
+        if (!g || !g.hole || !g.decel) return null;
+        const s = puttSolve(g), D = Math.hypot(g.hole.x, g.hole.z), dist = D / FT, err = (w) => caddieErr(c, w, true);
+        const hd = Math.atan2(g.hole.x, -g.hole.z) * R2D, fmt = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+        const aimIn = Math.tan((s.aim - hd) * D2R) * D / INCH * (1 + err('break')) + 2 * err('break2');
+        const plays = Math.max(0.5, dist + (s.flat - (dist + PUTT.diePastFt)) * (1 + err('pace')) + 0.06 * dist * err('pace2'));
+        const up = plays - dist, cups = Math.abs(aimIn) / 4.25;
+        const head = `${Math.abs(aimIn) < 1.5 ? 'Straight' : `Breaks ${aimIn > 0 ? 'right to left' : 'left to right'}`}${Math.abs(up) >= 0.6 ? `, ${up > 0 ? 'uphill' : 'downhill'}` : ''}`;
+        let line = Math.abs(aimIn) < 1.5 ? 'Inside the cup: start it straight.' : `Aim ${Math.round(Math.abs(aimIn))} in ${aimIn > 0 ? 'right' : 'left'} of the cup${cups >= 1.5 ? ` (${Math.round(cups * 2) / 2} cups)` : ''}.`;
+        line += Math.abs(up) < 0.6 ? ' Pace: just the distance.' : ` It plays like ${fmt(plays)} ft.`;
+        // the player's marker against that read
+        const markIn = Math.tan((state.aim - hd) * D2R) * D / INCH, markFt = state.markDist / FT, dIn = aimIn - markIn, dFt = plays - markFt, mv = [];
+        if (Math.abs(dIn) >= 1.5) mv.push(`${Math.round(Math.abs(dIn))} in ${dIn > 0 ? 'right' : 'left'}`);
+        if (Math.abs(dFt) >= Math.max(0.5, 0.05 * dist)) mv.push(`${fmt(Math.abs(dFt))} ft ${dFt > 0 ? 'longer' : 'shorter'}`);
+        const rows = [mv.length ? `📍 Move your marker ${mv.join(' and ')}.` : `📍 Your marker's on it. Roll it.`];
+        if (g.stimp >= 12.5) rows.push('Quick green: let it die at the hole.');
+        else if (g.stimp <= 10.5) rows.push('Slow green: be firm with it.');
+        return { lie: '', head, line, rows, aimDeg: hd + Math.atan2(aimIn * INCH, D) * R2D, plays };     // (the read itself, for the tests)
+      }
       function openCaddies() {
         clearDemo();
         const ch = $('clubhouse');
@@ -19013,7 +19153,8 @@
           const open = (career.tierMax || 1) >= c.tier && (career.rep || 0) >= c.rep, mine = cur === c.id;
           // (past 10 it still helps, at half a point a point: statEff. User request 2026-12-04: not spelled out here)
           const b = caddieBonus(c), perk = (k, label) => (b[k] ? `<em class="${k === 'power' || k === 'dex' ? 'big' : ''}">+${b[k]} ${label}</em>` : '');
-          const perks = [perk('power', 'Power'), perk('dex', 'Dexterity'), perk('composure', 'Composure'), perk('perception', 'Perception'),
+          const perks = [`<em class="cd-read" title="How close their reads and advice are: the wind, the lie, the slope, the break and the pace">Reads ${caddieDots(c.read || 1)}${c.readGreen ? ` · greens ${caddieDots(c.readGreen)}` : ''}</em>`,
+            perk('power', 'Power'), perk('dex', 'Dexterity'), perk('composure', 'Composure'), perk('perception', 'Perception'),
             c.calm === 1 ? '<em>walks off one level of tilt each hole</em>' : c.calm === 2 ? '<em>every hole starts with no tilt</em>' : ''].filter(Boolean).join('');
           const reqs = [(career.tierMax || 1) < c.tier ? `${CAREER.tiers[c.tier]} circuit` : '', (career.rep || 0) < c.rep ? `reputation ${c.rep}` : ''].filter(Boolean).join(' · ');
           const btn = mine ? `<span class="cd-on">✓ On your bag</span><button data-release="1" class="no">Let go</button>`
@@ -23630,7 +23771,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
