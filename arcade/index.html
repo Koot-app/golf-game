@@ -1927,6 +1927,60 @@
     
 
     
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
     
 
     
@@ -11985,7 +12039,7 @@
       function landSpread(ci, fine = false, suIn = null) {
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
         const env0 = { lie: state.lie, slope: state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
-        const key = [ci, club.model || '', JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
+        const key = [ci, club.model || '', club.loft, JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
         for (let i = 0; i < n; i++) {
@@ -12054,7 +12108,7 @@
           const sg = SHOT_SHAPES[state.shotShape].sign;
           su = { ...su, ...(sg ? solveShape(ci, sg) : { face: 0, stance: 0 }), ballPos: 0 };
         }
-        const key = `${ci}|${club.model || ''}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
+        const key = `${ci}|${club.model || ''}@${club.loft}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
         if (!stockCache.has(key)) {
           const { r, f, pts } = stockFlightOf(ci, su, bs, bs === 1);
           if (stockCache.size > 600) stockCache.clear();
