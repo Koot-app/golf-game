@@ -17,8 +17,11 @@ const H = [
     green: { c: [456, 383], rx: 12.5, rz: 12, rot: 0, shape: kidney(40, 0.04, 0.05) }, pinOff: [-3, 2],
     terrain: { profile: [[0, 0], [1, 10]], roll: 0.2, note: 'uphill all the way, a steady, even climb from the tee to the green (twice as steep as first built: user direction 2026-12-03)' },
     surface: '{ tilt: { x: -0.006, z: -0.015 }, bumps: [{ x: 4, z: -3, amp: 3, sigma: 4 }, { x: -4, z: 4, amp: -3, sigma: 4 }] }',      // back to front, left to right
-    bunkers: [{ c: [478, 320], rx: 11, rz: 4.5, rot: 0.1, type: 'bunker', depth: 4, note: 'the sweeping bunker: round the back' },
-      { c: [525, 360], rx: 5, rz: 10, rot: -0.2, type: 'bunker', depth: 4.5, note: 'the sweeping bunker: down the right side' },
+    // (user request 2026-12-06: "It should be one big bunker that wraps around the green, pretty much 180 degrees ...
+    //  Right now it's basically two separate bunkers. And I want the backside of the green to slope steeply into that
+    //  large bunker". It was two ovals, round the back and down the right side; now one band of sand from back left,
+    //  round the back, to the right front, and no lip on its green side: the collar falls into it)
+    bunkers: [{ arc: [-55, 125], rx: 4.5, rz: 4.5, rot: 0, type: 'bunker', depth: 4.5, fall: 0.35, note: 'the sweeping bunker: one band round the back, from back left to the right front (user request)' },
       { c: [553, 312], rx: 3.5, rz: 3.5, rot: 0, type: 'bunker', depth: 3, note: 'tucked behind it, back right' }] },
   { yds: 350, back: 5, par: 4, hcp: 13, desc: 'Short and tight, bending left to a two-tier green', ob: 36, wind: [8, 280], stimp: 12, halfWidth: 15, firstCut: 5, treeGap: 2,
     ref: [[476, 1537], [648, 802], [466, 391]],
@@ -52,9 +55,15 @@ const H = [
     path: [[476, 1563], [515, 1440], [543, 1340], [568, 1200], [588, 1100], [605, 1000], [615, 930], [615, 800], [602, 700], [575, 600], [532, 518], [495, 455], [456, 391]],
     stations: [[[543, 1340], 40, 40], [[568, 1200], 42, 42], [[588, 1100], 42, 42], [[605, 1000], 44, 44], [[615, 930], 48, 48], [[615, 800], 48, 48], [[602, 700], 50, 50], [[575, 600], 50, 50], [[532, 518], 46, 46], [[498, 460], 34, 20], [[475, 425], 22, 14]],
     green: { c: [456, 391], rx: 10, rz: 18.5, rot: 0.43, shape: peanut(0.2) }, pinOff: [-3, -6],
-    terrain: { profile: [[0, 0], [0.5, -4], [1, 0]], roll: 0.2, note: 'downhill the first half, to the dogleg, then uphill the second half to the green' },
+    // (user request 2026-12-06: "I want the T box to be a tabletop about 10 feet in the air, shooting down onto the
+    //  fairway. And the fairway should slope downwards for the first ... 220 yards or so". The tee 3 m (10 ft) up, level
+    //  on top, a bank falling away in front of it; then the fairway falls on to its low point 220 yds out (it fell 4 m
+    //  to halfway), and climbs the second half to the green as before)
+    terrain: { tee: [3, 30], profile: [[0, 0], [0.52, -5], [1, 0]], roll: 0.2, note: 'a tabletop tee 10 ft up, then downhill to 220 yds out, the dogleg, then uphill the second half to the green' },
     surface: '{ tilt: { x: 0, z: -0.006 }, bumps: [{ x: -7, z: 0, amp: 5, sigma: 4.5 }, { x: 7, z: 0, amp: 5, sigma: 4.5 }, { x: 0, z: -10, amp: -4, sigma: 5 }, { x: 0, z: 10, amp: -4, sigma: 5 }] }',      // a saddle
-    bunkers: [{ c: [690, 902], rx: 5.5, rz: 8.5, rot: 0, type: 'fbunker', depth: 3, note: 'right edge of the landing zone' },
+    // (user request 2026-12-06: "move the ... first fairway bunker a little more into the fairway. It's kind of in the
+    //  rough right now": it sat just past the fairway's right edge, in the first cut; now it bites about 5 yds into it)
+    bunkers: [{ c: [654, 902], rx: 5.5, rz: 8.5, rot: 0, type: 'fbunker', depth: 3, note: 'right side of the landing zone, biting into the fairway (user request)' },
       { c: [438, 452], rx: 5, rz: 5, rot: 0, type: 'bunker', depth: 3.5, note: 'front left' },
       { c: [507, 442], rx: 4.5, rz: 6, rot: 0.4, type: 'bunker', depth: 4.5, note: 'front right: the one to avoid' },
       { c: [502, 385], rx: 4, rz: 7, rot: 0.4, type: 'bunker', depth: 4, note: 'right' }] },
@@ -84,7 +93,7 @@ const H = [
       [[441, 396], 20, 20], [[450, 350], 18, 18]],
     gaps: [[[425, 479], [441, 398]]],                           // the creek and the tall grass in front of the green
     green: { c: [459, 298], rx: 12, rz: 17, rot: 0, shape: egg(-90, 0.04) }, pinOff: [2, -6],
-    terrain: { profile: [[0, 0], [0.5, -6], [1, -6]], roll: 0.2, note: 'a long, steady descent off the tee through the first half, then fairly flat to the creek and the green' },
+    terrain: { profile: [[0, 0], [0.6, -8.5], [1, -8.5]], roll: 0.2, note: 'a long, steady descent off the tee through the first half, then fairly flat to the creek and the green (user direction 2026-12-04: "a little bit steeper and a little bit longer, so it flattens out later": was 6 m over the first half)' },
     surface: '{ tilt: { x: 0.002, z: -0.003 }, tiers: [{ x: 0, z: 1, ang: -Math.PI / 2, rise: 8, width: 9 }], bumps: [{ x: -5, z: 6, amp: -2, sigma: 4 }] }',      // flat at the back, then down to the front
     bunkers: [{ c: [418, 1075], rx: 5, rz: 7.5, rot: 0.1, type: 'fbunker', depth: 3, note: 'right edge of the landing zone' }],
     water: [{ c: [432, 440], rx: 26, rz: 3, rot: 0.15 }],        // the creek across the fairway

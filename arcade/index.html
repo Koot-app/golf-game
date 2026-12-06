@@ -6691,7 +6691,29 @@
         return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
       }
       const shapeR = (e, th) => { let r = 1; for (const [k, a, ph] of e.shape) r += a * Math.cos(k * th - ph * Math.PI / 180); return r; };
+      const arcMid = (e, b) => { const A = e.arc; return A.r + (A.g ? 1 / Math.sqrt(inEllipse(A.g, Math.sin(b), -Math.cos(b))) : 0); };
+      function arcLocal(e, x, z) {
+        const A = e.arc, D = Math.PI / 180, dx = x - e.x, dz = z - e.z, m = (A.a0 + A.a1) / 2 * D, h = (A.a1 - A.a0) / 2 * D;
+        const th = Math.atan2(dx, -dz); let del = th - m; del = Math.atan2(Math.sin(del), Math.cos(del));
+        if (Math.abs(del) <= h) return { t: (Math.hypot(dx, dz) - arcMid(e, th)) / e.rx, p: 0 };
+        const sg = Math.sign(del), b = m + sg * h, R = arcMid(e, b), ox = Math.sin(b), oz = -Math.cos(b), px = dx - R * ox, pz = dz - R * oz;
+        return { t: (px * ox + pz * oz) / e.rx, p: Math.max(0, sg * (px * Math.cos(b) + pz * Math.sin(b))) / e.rx };
+      }
+      function ringPt(e, q, u) {
+        if (!e.arc) { const a = u * Math.PI * 2, c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), U = Math.cos(a) * e.rx * q, V = Math.sin(a) * e.rz * q; return [e.x + U * c - V * s, e.z - (U * s + V * c)]; }
+        const A = e.arc, D = Math.PI / 180, W = e.rx, span = (A.a1 - A.a0) * D, rm = arcMid(e, (A.a0 + A.a1) / 2 * D);
+        const lo = (rm + W) * span, li = Math.max(1e-3, (rm - W) * span), lc = Math.PI * W;
+        let s = u * (lo + li + 2 * lc), b, t, p = 0;
+        if (s < lo) { b = A.a0 * D + span * s / lo; t = q; }
+        else if ((s -= lo) < lc) { const f = s / lc * Math.PI; b = A.a1 * D; t = q * Math.cos(f); p = q * Math.sin(f); }
+        else if ((s -= lc) < li) { b = A.a1 * D - span * s / li; t = -q; }
+        else { const f = Math.min(1, (s - li) / lc) * Math.PI; b = A.a0 * D; t = -q * Math.cos(f); p = -q * Math.sin(f); }
+        const rr = arcMid(e, b) + t * W;
+        return [e.x + rr * Math.sin(b) + p * W * Math.cos(b), e.z - rr * Math.cos(b) + p * W * Math.sin(b)];
+      }
+      const bunkerReach = (b, k = 1) => (b.arc ? b.arc.r + (b.arc.g ? 1.3 * Math.max(b.arc.g.rx, b.arc.g.rz) : 0) : 0) + Math.max(b.rx, b.rz) * k;
       function inEllipse(e, x, z, k = 1) {
+        if (e.arc) { const l = arcLocal(e, x, z); return (l.t * l.t + l.p * l.p) / (k * k); }
         const X = x - e.x, Y = -(z - e.z), c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0);
         const u = (X * c + Y * s) / (e.rx * k), v = (-X * s + Y * c) / (e.rz * k), q2 = u ** 2 + v ** 2;
         if (!e.shape || q2 > 4) return q2;
@@ -6699,6 +6721,7 @@
         return q2 / (R * R);
       }
       function outlinePts(e, k = 1, n = 72) {
+        if (e.arc) { const N = Math.max(n, 200); return Array.from({ length: N }, (_, i) => ringPt(e, k, i / N)); }
         const c = Math.cos(e.rot || 0), s = Math.sin(e.rot || 0), out = [];
         for (let i = 0; i < n; i++) {
           const a = i / n * Math.PI * 2, R = e.shape ? shapeR(e, a) : 1, u = Math.cos(a) * e.rx * k * R, v = Math.sin(a) * e.rz * k * R;
@@ -7780,8 +7803,7 @@
           green: { x: 15, z: -365, rx: 12.5, rz: 12, rot: 0, shape: [[2, -0.04, 80], [3, -0.05, 120]] }, pin: [12, -363],
           greenSurface: { tilt: { x: -0.006, z: -0.015 }, bumps: [{ x: 4, z: -3, amp: 3, sigma: 4 }, { x: -4, z: 4, amp: -3, sigma: 4 }] },
           bunkers: [
-            { x: 22, z: -385, rx: 11, rz: 4.5, rot: 0.1, type: 'bunker', depth: 4 },
-            { x: 37, z: -373, rx: 5, rz: 10, rot: -0.2, type: 'bunker', depth: 4.5 },
+            { x: 15, z: -365, rx: 4.5, rz: 4.5, rot: 0, type: 'bunker', depth: 4.5, arc: { a0: -55, a1: 125 }, fall: 0.35 },
             { x: 45, z: -388, rx: 3.5, rz: 3.5, rot: 0, type: 'bunker', depth: 3 },
           ],
           hardpan: [], water: [],
@@ -7824,11 +7846,11 @@
           path: [[0, 0], [16, -50], [26, -88], [36, -139], [43, -177], [49, -214], [53, -240], [53, -288], [48, -325], [38, -362], [22, -393], [9, -416], [-6, -440]],
           halfWidth: 12.5, firstCut: 5, treeGap: 3,
           fairway: [[26, -88, 11.5, 11.5], [36, -139, 12, 12], [43, -177, 12, 12], [49, -214, 12.5, 12.5], [53, -240, 14, 14], [53, -288, 14, 14], [48, -325, 14.5, 14.5], [38, -362, 14.5, 14.5], [22, -393, 13.5, 13.5], [10, -414, 10, 6], [1, -427, 6.5, 4]],
-          terrain: { profile: [[0, 0], [0.5, -4], [1, 0]], roll: 0.2 },
+          terrain: { tee: [3, 30], profile: [[0, 0], [0.52, -5], [1, 0]], roll: 0.2 },
           green: { x: -6, z: -440, rx: 10, rz: 18.5, rot: 0.43, shape: [[2, -0.2, 0]] }, pin: [-9, -446],
           greenSurface: { tilt: { x: 0, z: -0.006 }, bumps: [{ x: -7, z: 0, amp: 5, sigma: 4.5 }, { x: 7, z: 0, amp: 5, sigma: 4.5 }, { x: 0, z: -10, amp: -4, sigma: 5 }, { x: 0, z: 10, amp: -4, sigma: 5 }] },
           bunkers: [
-            { x: 81, z: -250, rx: 5.5, rz: 8.5, rot: 0, type: 'fbunker', depth: 3 },
+            { x: 68, z: -250, rx: 5.5, rz: 8.5, rot: 0, type: 'fbunker', depth: 3 },
             { x: -13, z: -417, rx: 5, rz: 5, rot: 0, type: 'bunker', depth: 3.5 },
             { x: 13, z: -421, rx: 4.5, rz: 6, rot: 0.4, type: 'bunker', depth: 4.5 },
             { x: 11, z: -442, rx: 4, rz: 7, rot: 0.4, type: 'bunker', depth: 4 },
@@ -8085,6 +8107,7 @@
         aheadM: 130,
         lipShare: 0.2, lipMaxFt: 1,
         lipOut: 1.2,
+        fallOut: 3,
         lipGreenFade: 0.6,
         faceFloor: 0.74, backFloor: 0.3,
         flopFaceDeg: 40,
@@ -8102,6 +8125,14 @@
           const gr = { rot: 0, ...h.green }, k = 1 + BUNKER.gapYd / Math.min(gr.rx, gr.rz);
           for (const b of h.bunkers) {
             if (b.type !== 'bunker') continue;
+            if (b.arc) {
+              const kk = 1 + BUNKER.gapYd / Math.min(gr.rx, gr.rz);
+              b.x = gr.x; b.z = gr.z; b.arc = { ...b.arc, g: { x: 0, z: 0, rx: gr.rx, rz: gr.rz, rot: gr.rot || 0, shape: gr.shape }, r: b.rx + BUNKER.gapYd };
+              const clearArc = () => { for (let i = 0; i < 240; i++) { const [x, z] = ringPt(b, 1, i / 240); if (inEllipse(gr, x, z, kk) < 1) return false; } return true; };
+              for (let i = 0; i < 600 && !clearArc(); i++) b.arc.r += 0.1;
+              b.arc.r = Math.round(b.arc.r * 10) / 10;
+              continue;
+            }
             const dx = b.x - gr.x, dz = b.z - gr.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
             const clear = () => {
               const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0);
@@ -8261,16 +8292,16 @@
           const fw = b.type === 'fbunker', t = fw ? playTarget(b.x, b.z) : green;
           const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz) || 1, R = Math.min(b.rx, b.rz);
           const D = (b.depth || (fw ? BUNKER.fairwayDepthFt : BUNKER.depthFt)) * depthMult * FT;
-          const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), u = (dx * c - dz * s) / d / b.rx, v = (-dx * s - dz * c) / d / b.rz, Rg = 1 / Math.hypot(u, v);
-          const L = Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
+          const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), u = (dx * c - dz * s) / d / b.rx, v = (-dx * s - dz * c) / d / b.rz, Rg = b.arc ? R : 1 / Math.hypot(u, v);
+          const L = b.fall ? -b.fall * D : Math.min(BUNKER.lipMaxFt * FT, BUNKER.lipShare * D);
           let ff = fw ? Math.max(BUNKER.faceFloor, 1 - BUNKER.fairwayFaceM / Rg) : BUNKER.faceFloor;
           const faceDeg = Math.min(faceMaxDeg || 90, BUNKER.flopFaceDeg);
-          ff = Math.max(0.15, Math.min(ff, 1 - (D + L) / Math.tan(faceDeg * D2R) / Math.min(Rg, R)));
+          ff = Math.max(0.15, Math.min(ff, 1 - (D + Math.abs(L)) / Math.tan(faceDeg * D2R) / Math.min(Rg, R)));
           return {
             ...b, gx: dx / d, gz: dz / d, D, L,
             faceFloor: ff,
             backFloor: fw ? Math.max(BUNKER.backFloor, 1 - BUNKER.fairwayBackM / Rg) : BUNKER.backFloor,
-            qOut: 1 + BUNKER.lipOut / R, reach2: (Math.max(b.rx, b.rz) + BUNKER.lipOut + 0.5) ** 2,
+            qOut: 1 + (b.fall ? BUNKER.fallOut : BUNKER.lipOut) / R, reach2: (bunkerReach(b) + (b.fall ? BUNKER.fallOut : BUNKER.lipOut) + 0.5) ** 2,
           };
         });
       }
@@ -8281,9 +8312,10 @@
         for (const d of dips) {
           const dx = x - d.x, dz = z - d.z;
           if (dx * dx + dz * dz > d.reach2) continue;
-          const q = Math.sqrt(inEllipse(d, x, z));
+          let q, a;
+          if (d.arc) { const l = arcLocal(d, x, z); q = Math.hypot(l.t, l.p); a = q > 1e-6 ? -l.t / q : 0; }
+          else { q = Math.sqrt(inEllipse(d, x, z)); const r = Math.hypot(dx, dz); a = r > 1e-6 ? (dx * d.gx + dz * d.gz) / r : 0; }
           if (q >= d.qOut) continue;
-          const r = Math.hypot(dx, dz), a = r > 1e-6 ? (dx * d.gx + dz * d.gz) / r : 0;
           const fw = smooth01(-0.35, 0.75, a * smooth01(0, 0.35, q));
           const qg = Math.sqrt(inEllipse(hole.green, x, z)), gR = Math.min(hole.green.rx, hole.green.rz);
           const L = d.L * fw * fw * smooth01(1, 1 + BUNKER.lipGreenFade / gR, qg);
@@ -8358,7 +8390,7 @@
           let w = smooth01(...(D ? HD.greenFlat : HILLS.greenFlat), rg), up = table ? 1 - smooth01(...HD.tableEdge, rg) : 0;
           for (const d of gb) {
             const dx = x - d.x, dz = z - d.z;
-            if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) {
+            if (dx * dx + dz * dz < bunkerReach(d, d.qOut + 2.5) ** 2) {
               const wb = smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)));
               w = Math.min(w, wb); up = Math.max(up, table ? 1 - wb : 0);
             }
@@ -8376,7 +8408,7 @@
         for (let again = true; again;) { again = false; for (const a of ponds) for (const b of ponds) if (a.snap && snapOk(b) && touch(a, b)) { b.y = G; b.snap = true; again = true; } }
         const keep = (x, z) => {
           let k = clamp(1 - (gEdge(x, z) - HD.pondBank[0]) / (HD.pondBank[1] - HD.pondBank[0]), 0, 1);
-          for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < (Math.max(d.rx, d.rz) * (d.qOut + 2.5)) ** 2) k = Math.max(k, 1 - smooth01(d.qOut + 0.9, d.qOut + 1.6, Math.sqrt(inEllipse(d, x, z)))); }
+          for (const d of gb) { const dx = x - d.x, dz = z - d.z; if (dx * dx + dz * dz < bunkerReach(d, d.qOut + 2.5) ** 2) k =Math.max(k, 1 - smooth01(d.qOut + 0.9, d.qOut + 1.6, Math.sqrt(inEllipse(d, x, z)))); }
           return k;
         };
         const pastBank = (w, x, z) => {
@@ -8477,11 +8509,11 @@
         return k === 'fairway' && inEllipse(hole.green, x, z, 1.3) < 1 ? GROUND_COL.collar : (GROUND_COL[k] ?? GROUND_COL.heavy);
       }
       function bowlMeshes(d) {
-        const qs = [], NS = 72, c = Math.cos(d.rot), s = Math.sin(d.rot);
+        const qs = [], NS = d.arc ? 200 : 72;
         for (let i = 0; i <= 30; i++) qs.push(i / 30);
         for (let i = 1; i <= 8; i++) qs.push(1 + (d.qOut - 1) * i / 8);
         const pos = [], fc = [], bc = [], idx = [], col = new THREE.Color(), rim = [];
-        const at = (q, a) => { const u = Math.cos(a) * d.rx * q, v = Math.sin(a) * d.rz * q; return [d.x + u * c - v * s, d.z - (u * s + v * c)]; };
+        const at = (q, a) => ringPt(d, q, a / (Math.PI * 2));
         for (let j = 0; j < NS; j++) { const [x, z] = at(d.qOut + 0.02, j / NS * Math.PI * 2); rim.push(groundColAt(x, z)); }
         qs.forEach((q) => {
           for (let j = 0; j < NS; j++) {
@@ -8593,7 +8625,7 @@
         const curve = new THREE.CatmullRomCurve3(def.path.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal');
         const N = 200, cl = curve.getSpacedPoints(N).map((p) => ({ x: p.x, z: p.z, s: 0 }));
         for (let i = 1; i <= N; i++) cl[i].s = cl[i - 1].s + Math.hypot(cl[i].x - cl[i - 1].x, cl[i].z - cl[i - 1].z);
-        const m = (o) => ({ ...o, x: o.x * YD, z: o.z * YD, rx: o.rx * YD, rz: o.rz * YD, rot: o.rot || 0 });
+        const m = (o) => ({ ...o, x: o.x * YD, z: o.z * YD, rx: o.rx * YD, rz: o.rz * YD, rot: o.rot || 0, ...(o.arc ? { arc: { ...o.arc, r: o.arc.r * YD, g: o.arc.g && { ...o.arc.g, rx: o.arc.g.rx * YD, rz: o.arc.g.rz * YD } } } : {}) });
         const grn = m(def.green), pin = { x: def.pin[0] * YD, z: def.pin[1] * YD }, gs = def.greenSurface;
         const surface = makeSurface({
           tilt: { ...gs.tilt },
@@ -8615,7 +8647,7 @@
         for (const p of cl) addPt(p.x, p.z);
         for (const l of hole.lanes) for (const p of l.cl) addPt(p.x, p.z, l.w);
         addPt(hole.green.x, hole.green.z, Math.max(hole.green.rx, hole.green.rz));
-        for (const b of hole.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
+        for (const b of hole.bunkers) addPt(b.x, b.z, bunkerReach(b));
         for (const w of hole.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }
         Object.assign(mapFullBounds, { u0: u0 - 22, u1: u1 + 30, v0: v0 - 42, v1: v1 + 42 });
         const T = makeTerrain(hole, idx, def);
@@ -8779,7 +8811,7 @@
         };
         const blob = (e, color, kk = 1) => {
           g.fillStyle = color; g.beginPath();
-          if (e.shape) outlinePts(e, kk, 60).forEach(([x, z], i) => (i ? g.lineTo(X(x, z), Y(x, z)) : g.moveTo(X(x, z), Y(x, z))));
+          if (e.shape || e.arc) outlinePts(e, kk, 60).forEach(([x, z], i) => (i ? g.lineTo(X(x, z), Y(x, z)) : g.moveTo(X(x, z), Y(x, z))));
           else g.ellipse(X(e.x, e.z), Y(e.x, e.z), e.rz * k * kk, e.rx * k * kk, -e.rot, 0, 7);
           g.fill();
         };
@@ -8842,7 +8874,7 @@
         const curve = new THREE.CatmullRomCurve3(def.path.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal');
         const N = 200, cl = curve.getSpacedPoints(N).map((p) => ({ x: p.x, z: p.z, s: 0 }));
         for (let i = 1; i <= N; i++) cl[i].s = cl[i - 1].s + Math.hypot(cl[i].x - cl[i - 1].x, cl[i].z - cl[i - 1].z);
-        const m = (o) => ({ ...o, x: o.x * YD, z: o.z * YD, rx: o.rx * YD, rz: o.rz * YD, rot: o.rot || 0 });
+        const m = (o) => ({ ...o, x: o.x * YD, z: o.z * YD, rx: o.rx * YD, rz: o.rz * YD, rot: o.rot || 0, ...(o.arc ? { arc: { ...o.arc, r: o.arc.r * YD, g: o.arc.g && { ...o.arc.g, rx: o.arc.g.rx * YD, rz: o.arc.g.rz * YD } } } : {}) });
         const g = {
           cl, length: cl[N].s, halfW: def.halfWidth * YD, cut: def.firstCut * YD, from: def.fairwayFrom * YD,
           green: m(def.green), pin: { x: def.pin[0] * YD, z: def.pin[1] * YD }, bunkers: def.bunkers.map(m), hardpan: def.hardpan.map(m),
@@ -8855,7 +8887,7 @@
         for (const p of cl) addPt(p.x, p.z);
         for (const l of g.lanes) for (const p of l.cl) addPt(p.x, p.z, l.w);
         addPt(g.green.x, g.green.z, Math.max(g.green.rx, g.green.rz));
-        for (const b of g.bunkers) addPt(b.x, b.z, Math.max(b.rx, b.rz));
+        for (const b of g.bunkers) addPt(b.x, b.z, bunkerReach(b));
         for (const w of g.water) { addPt(w.x - w.rx, w.z); addPt(w.x + w.rx, w.z); addPt(w.x, w.z - w.rz); addPt(w.x, w.z + w.rz); }
         g.bounds = { u0: u0 - 14, u1: u1 + 18, v0: v0 - 20, v1: v1 + 20 };
         return (holeGeomCache[idx] = g);
@@ -9323,7 +9355,7 @@
       function buildChipGround() {
         const b = green.bounds, step = 0.5, fade = 26;
         let ix0 = Math.min(b.xMin, -8) - 12, ix1 = Math.max(b.xMax, 8) + 12, iz0 = Math.min(b.zMin, -4) - 12, iz1 = Math.max(b.zMax, 10) + 12;
-        const dipsHere = hp.on && hole.dips && green.fromSurface ? hole.dips.map((d) => ({ d, c: green.fromSurface(d.x, d.z), R: Math.max(d.rx, d.rz) * d.qOut + 3 }))
+        const dipsHere = hp.on && hole.dips && green.fromSurface ? hole.dips.map((d) => ({ d, c: green.fromSurface(d.x, d.z), R: bunkerReach(d, d.qOut) + 3 }))
           .filter(({ c, R }) => c.x + R > ix0 - 20 && c.x - R < ix1 + 20 && c.z + R > iz0 - 20 && c.z - R < iz1 + 20) : [];
         for (const { c, R } of dipsHere) { ix0 = Math.min(ix0, c.x - R); ix1 = Math.max(ix1, c.x + R); iz0 = Math.min(iz0, c.z - R); iz1 = Math.max(iz1, c.z + R); }
         let hMin = 0;
@@ -9355,15 +9387,14 @@
       function buildChipBowls(dipsHere) {
         for (const m of chipBowls.children) { m.geometry.dispose(); m.material.dispose(); }
         chipBowls.clear();
-        const NS = 72, c = new THREE.Color();
+        const c = new THREE.Color();
         for (const { d } of dipsHere) {
-          const qs = [];
+          const qs = [], NS = d.arc ? 200 : 72;
           for (let i = 0; i <= 30; i++) qs.push(i / 30);
           for (let i = 1; i <= 8; i++) qs.push(1 + (d.qOut - 1) * i / 8);
-          const pos = [], col = [], idx = [], cr = Math.cos(d.rot), sr = Math.sin(d.rot);
+          const pos = [], col = [], idx = [];
           for (const q of qs) for (let j = 0; j < NS; j++) {
-            const a = j / NS * Math.PI * 2, u = Math.cos(a) * d.rx * q, v = Math.sin(a) * d.rz * q;
-            const X = d.x + u * cr - v * sr, Z = d.z - (u * sr + v * cr), p = green.fromSurface(X, Z), bh = bunkerH(X, Z);
+            const [X, Z] = ringPt(d, q, j / NS), p = green.fromSurface(X, Z), bh = bunkerH(X, Z);
             pos.push(p.x, green.h(p.x, p.z) + 0.012, p.z);
             const key = q < 0.999 ? 'bunker' : green.surfAt(p.x, p.z);
             c.setHex(CHIP_COL[key] || CHIP_COL.light).multiplyScalar(key === 'bunker' && bh < 0 ? lerp(1, 0.72, clamp(-bh / 1.8, 0, 1)) : 1);

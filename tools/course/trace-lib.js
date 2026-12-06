@@ -11,7 +11,11 @@
 //   gaps      [[from point, to point], ...]: no fairway between them
 //   green     { c, rx, rz, rot, shape }; pinOff [x, z] yards from its centre (+z = toward the tee)
 //   surface   the greenSurface, as source text
-//   bunkers   [{ c, rx, rz, rot, type, depth, note }]
+//   bunkers   [{ c, rx, rz, rot, type, depth, note }]; a greenside bunker that wraps round the green: { arc: [from,
+//             to], rx: rz: its half-width (yds), rot: 0, type: 'bunker', depth, fall } (no c: it goes round the green's
+//             middle, from bearing `from` to `to` in degrees, 0 = straight up the screenshot, + = clockwise; the game
+//             sets its radius so a collar clears the green: seatGreensideBunkers). fall: the collar falls into the sand
+//             by this share of the depth, in place of a lip (a ball off the green runs in)
 //   water / groves / fescue   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
 //             (a tree may give r, its canopy's radius in metres, in place of 0.3 x h: a tall slender one; and
 //             at: [x, z] yards from the tee, +x right and -z up the hole, in place of c: what teeWall() makes)
@@ -93,7 +97,11 @@ function build(name, H, opts = {}) {
     L.push(`${I}  green: { x: ${g[0]}, z: ${g[1]}, rx: ${h.green.rx}, rz: ${h.green.rz}, rot: ${h.green.rot}, shape: ${shapeStr(h.green.shape)} }, pin: [${g[0] + h.pinOff[0]}, ${g[1] + h.pinOff[1]}],`);
     L.push(`${I}  greenSurface: ${h.surface},`);
     L.push(`${I}  bunkers: [`);
-    for (const b of h.bunkers) { const c = P(b.c); L.push(`${I}    { x: ${c[0]}, z: ${c[1]}, rx: ${b.rx}, rz: ${b.rz}, rot: ${b.rot}, type: '${b.type}', depth: ${b.depth} },        // ${b.note}`); }
+    for (const b of h.bunkers) {
+      // (an arc bunker, arc: [from, to] bearings round the green, at its middle; fall: the collar falling into it)
+      const c = b.arc ? g : P(b.c), more = `${b.arc ? `, arc: { a0: ${b.arc[0]}, a1: ${b.arc[1]} }` : ''}${b.fall ? `, fall: ${b.fall}` : ''}`;
+      L.push(`${I}    { x: ${c[0]}, z: ${c[1]}, rx: ${b.rx}, rz: ${b.rz}, rot: ${b.rot}, type: '${b.type}', depth: ${b.depth}${more} },        // ${b.note}`);
+    }
     L.push(`${I}  ],`);
     L.push(`${I}  hardpan: [], water: [${(h.water || []).map(el).join(', ')}],${h.groves ? ` groves: [${h.groves.map(el).join(', ')}],` : ''}`
       + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = t.at || P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h}${t.r ? `, r: ${t.r}` : ''} }`; }).join(', ')}],` : ''}`

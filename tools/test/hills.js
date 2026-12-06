@@ -103,8 +103,10 @@
     const h = g.hole, T = h.terrT, D = g.HOLE.terrain, at = (s) => { const p = g.pathPoint(Math.max(0, s)); return h.terr(p.x, p.z); };
     // (the profile's points: as makeTerrain places them, f of the way to where the line comes into the green complex)
     const sF = h.cl.find((p) => Math.sqrt(g.inEllipse(h.green, p.x, p.z)) < (D.table ? 2.3 : 1.6)).s - 18;
-    const got = (D.profile || []).map(([f, m]) => [m, at(f * sF)]);
-    let fmax = 0; for (let s = h.from; s < sF; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z); fmax = Math.max(fmax, Math.hypot(gr.x, gr.z)); }
+    // (a raised tee, D.tee, the 4th since 2026-12-06: past its bank the ground is that much lower than the profile)
+    const got = (D.profile || []).map(([f, m]) => [m - (D.tee && f * sF > D.tee[1] * YD ? D.tee[0] : 0), at(f * sF)]);
+    if (D.tee && !(at(D.tee[1] * YD) < -0.8 * D.tee[0])) { hawOk = false; hnotes.push(`${i + 1}: the tee isn't up`); }
+    let fmax = 0; for (let s = Math.max(h.from, D.tee ? D.tee[1] * YD : 0); s < sF; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z); fmax = Math.max(fmax, Math.hypot(gr.x, gr.z)); }
     const [grn, pnd] = levels(h); let bnk = 0;
     for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) for (const d of h.dips) if (d.type === 'bunker') bnk = Math.max(bnk, slope(...pt(d, a, r)));
     const table = D.table ? T.green - at(sF - 10) : null;
