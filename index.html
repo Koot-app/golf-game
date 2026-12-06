@@ -13515,9 +13515,14 @@
             col.setHex(rim[j]); bc.push(col.r, col.g, col.b);
           }
         });
+        // (user report 2026-12-06, Hawthorne's 1st: the wrap-around bunker showed as grass on the approach. An arc bunker's
+        //  band runs round the other way from an ellipse's, so its triangles faced down: the sand side was culled and the
+        //  grass-coloured underside drew in its place. Wound to match an ellipse's, whichever way the ring runs)
+        const turn = (e) => { let A = 0; for (let j = 0; j < NS; j++) { const [x1, z1] = ringPt(e, 1, j / NS), [x2, z2] = ringPt(e, 1, (j + 1) / NS); A += x1 * z2 - x2 * z1; } return Math.sign(A); };
+        const flip = !!d.arc && turn(d) !== turn({ x: d.x, z: d.z, rx: d.rx, rz: d.rz, rot: d.rot || 0 });
         for (let i = 0; i < qs.length - 1; i++) for (let j = 0; j < NS; j++) {
           const a = i * NS + j, b = i * NS + (j + 1) % NS, c2 = a + NS, e = b + NS;
-          idx.push(a, c2, b, b, c2, e);
+          if (flip) idx.push(a, b, c2, b, e, c2); else idx.push(a, c2, b, b, c2, e);
         }
         const P = new THREE.Float32BufferAttribute(pos, 3);
         // (user report 2026-12-01, Blackwater's 7th: the bowl showed through the ground in front of it, a pale ghost below
@@ -25712,7 +25717,7 @@
         // (swing audit, SWING_AUDIT_PLAN.md: internals the audit's probes read; nothing here changes how the game plays)
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,     // (stats past 10: tools/test/stats-past10.js)
-        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,     // (hills, a trial: tools/test/hills.js)
+        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,     // (hills, a trial: tools/test/hills.js)
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,     // (the sound of the strike: tools/test/sfx.js)

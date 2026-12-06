@@ -8561,9 +8561,11 @@
             col.setHex(rim[j]); bc.push(col.r, col.g, col.b);
           }
         });
+        const turn = (e) => { let A = 0; for (let j = 0; j < NS; j++) { const [x1, z1] = ringPt(e, 1, j / NS), [x2, z2] = ringPt(e, 1, (j + 1) / NS); A += x1 * z2 - x2 * z1; } return Math.sign(A); };
+        const flip = !!d.arc && turn(d) !== turn({ x: d.x, z: d.z, rx: d.rx, rz: d.rz, rot: d.rot || 0 });
         for (let i = 0; i < qs.length - 1; i++) for (let j = 0; j < NS; j++) {
           const a = i * NS + j, b = i * NS + (j + 1) % NS, c2 = a + NS, e = b + NS;
-          idx.push(a, c2, b, b, c2, e);
+          if (flip) idx.push(a, b, c2, b, e, c2); else idx.push(a, c2, b, b, c2, e);
         }
         const P = new THREE.Float32BufferAttribute(pos, 3);
         const lidPos = pos.slice(); for (let i = 1; i < lidPos.length; i += 3) { const t0 = hole.terr ? hole.terr(lidPos[i - 1], lidPos[i + 1]) : 0; lidPos[i] = Math.max(lidPos[i], t0); }
@@ -13535,7 +13537,7 @@
       window.__golf = {
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,
-        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, THREE,
+        HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,
