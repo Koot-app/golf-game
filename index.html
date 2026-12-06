@@ -2702,6 +2702,11 @@
       color: #2c1c06;
     }
 
+    .sh-loft button:disabled {
+      opacity: .5;
+      cursor: default;
+    }
+
     .sh-loft i {
       margin-left: 4px;
       font-style: italic;
@@ -2772,6 +2777,18 @@
     .cmp-svg line.gr {
       stroke: rgba(120, 190, 110, .7);
       stroke-width: 2;
+    }
+
+    /* the putter comparison: the line to the hole, and the hole */
+    .cmp-svg line.ln {
+      stroke: rgba(120, 190, 110, .45);
+      stroke-dasharray: 4 4;
+    }
+
+    .cmp-svg circle.cup {
+      fill: #050806;
+      stroke: rgba(233, 230, 220, .7);
+      stroke-width: 1.2;
     }
 
     .cmp-tbl {
@@ -14136,6 +14153,8 @@
         clubPhiTarget = 0.45;
         if (state.practice) { clubReturnAt = performance.now() + 900; return; }
         sfxPutt(res);                           // SOUND: the putter meets the ball now
+        /*<tour>*/recordPutt(sw);               // (your stroke, for the pro shop's putter comparison)
+        /*</tour>*/
         if (hp.on) { hp.strokes++; hp.putts++; saveHoleProgress(); }
         skAttempt();
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
@@ -20697,7 +20716,7 @@
           }
         }
         if (shopTab === 'bag') h += shopBagHTML();
-        else if (shopTab === 'putter') h += shopPuttersHTML();
+        else if (shopTab === 'putter') h += shopPuttCmpHTML() + shopPuttersHTML();     // (THE PUTTER COMPARISON on top)
         else {
           h += shopCmpHTML(shopTab);                         // (THE FLIGHT COMPARISON, at the top of the tab)
           let cat = '';
@@ -20726,16 +20745,23 @@
       // wedge) and of up to CMP_MAX models ticked on their cards (a driver with its loft, so two lofts of one head can be
       // compared), each a stock swing at your own stats (and caddie) from the fairway, no wind; then a table: carry, total,
       // apex, launch, spin and the angle it comes down at, against yours. A fourth pick pushes out the first.
-      const CMP_MAX = 3, CMP_COL = ['#ff3ea5', '#f2c94c', '#4fd1e8'], CMP_YOURS = '#e9e6dc';
-      const shopCmp = { driver: [], wood: [], iron: [], wedge: [] };
-      const cmpKey = (id, L) => (loftsOf(CLUB_MODELS[id]).length ? `${id}@${L}` : id);
-      const cmpParse = (k) => { const [id, l] = String(k).split('@'); return { id, L: l ? +l : LOFT.base }; };
+      // (user request 2026-12-06: "I need to be able to compare different hybrids ... it only allows me to compare like a
+      // 3 wood ... even though it comes in a 2 hybrid, 3 hybrid as well". The woods and the wedges are sold a club at a
+      // time for any of their slots, so a pick there is a model in a slot (id#slot), flown as that club, against yours in
+      // the same slot; the driver's one slot and the iron set's 7 iron stay as they were.)
+      const CMP_MAX = 3, CMP_COL = ['#ff3ea5', '#f2c94c', '#4fd1e8'], CMP_YOURS = ['#e9e6dc', '#b4ad9c', '#8a8478'];
+      const shopCmp = { driver: [], wood: [], iron: [], wedge: [], putter: [] };
+      const cmpMulti = (kind) => kind !== 'iron' && SHOP.slots[kind] && SHOP.slots[kind].length > 1;
+      const cmpKey = (id, L, i) => { const m = CLUB_MODELS[id]; return loftsOf(m).length ? `${id}@${L}` : cmpMulti(m.kind) && i !== undefined ? `${id}#${i}` : id; };
+      const cmpParse = (k) => { const [a, s] = String(k).split('#'), [id, l] = a.split('@'), m = CLUB_MODELS[id]; return { id, L: l ? +l : LOFT.base, i: s !== undefined ? +s : m ? SHOP.testClub[m.kind] : 0 }; };
       const cmpCache = new Map();
-      function cmpFlight(id, L) {
-        const eff = careerStats(), key = `${id}@${L}|${eff.power}|${eff.dex}|${career.seed}`;
+      function cmpFlight(id, L, i = SHOP.testClub[CLUB_MODELS[id].kind]) {
+        const eff = careerStats(), pw = career.bag[CI_PW], key = `${id}@${L}#${i}|${eff.power}|${eff.dex}|${career.seed}|${i === CI_GW ? pw : ''}`;
         if (cmpCache.has(key)) return cmpCache.get(key);
-        const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind], teed = m.kind === 'driver';
-        const c = loftSet({ ...BASE_CLUBS[i], ...modelMods(m, i) }, m, L);
+        const m = CLUB_MODELS[id], teed = m.kind === 'driver';
+        const c = loftSet({ ...BASE_CLUBS[i], ...modelMods(m, i), model: id }, m, L);
+        // (the gap wedge's slot is an approach wedge behind a strong-lofted iron set: S5.6, as in your bag)
+        if (i === CI_GW && CLUB_MODELS[pw]) fitApproachWedge(c, { ...BASE_CLUBS[CI_PW], ...modelMods(CLUB_MODELS[pw], CI_PW), model: pw });
         const r = computeImpact(stockSwing(1), { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 }, c,
           { lie: 'fairway', slope: 'flat', power: eff.power, dex: eff.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
         const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, { x: 0, z: 0 }, teed ? 0.04 : 0);
@@ -20748,23 +20774,28 @@
           else if (up && n % 5 === 0) pts.push([along(), Math.max(0, f.p.y) / YD]);
         }
         pts.push([along(), 0]);
-        const out = { pts, carry: (f.carry ?? 0) / YD, total: along(), apex: f.apex / YD, vla: r.vla, spin: r.spin, land, loft: c.loft };
+        const out = { pts, carry: (f.carry ?? 0) / YD, total: along(), apex: f.apex / YD, vla: r.vla, spin: r.spin, land, loft: c.loft, club: c.name };
         if (cmpCache.size > 80) cmpCache.clear();
         cmpCache.set(key, out);
         return out;
       }
-      // yours on the chart: the model in the tab's test slot, else the first of that kind you carry (a new career's
-      // hybrid, flown as a 3 wood like every wood here)
-      const cmpOwn = (kind) => { const i = SHOP.testClub[kind], at = [i, ...SHOP.slots[kind]].find((s) => CLUB_MODELS[career.bag[s]] && !career.out.includes(s)); return at === undefined ? null : career.bag[at]; };
+      // yours on the chart (the driver and the irons): the model in the tab's test slot
+      const cmpMine = (i) => (CLUB_MODELS[career.bag[i]] ? career.bag[i] : null);
+      const cmpOwn = (kind) => cmpMine(SHOP.testClub[kind]);
       function shopCmpHTML(kind) {
-        const i = SHOP.testClub[kind], own = cmpOwn(kind);
+        const multi = cmpMulti(kind), picks = shopCmp[kind].map((k) => ({ ...cmpParse(k), key: k })).filter((p) => CLUB_MODELS[p.id]);
+        // yours: on the woods and wedges tabs, your club in each slot a pick is in (with no picks, the first you carry);
+        // elsewhere the test slot's
+        const slots = multi ? [...new Set(picks.map((p) => p.i))].sort((a, b) => a - b) : [SHOP.testClub[kind]];
+        if (multi && !slots.length) { const at = SHOP.slots[kind].find((s) => cmpMine(s) && !career.out.includes(s)); if (at !== undefined) slots.push(at); }
         const rows = [];
-        if (own) rows.push({ key: cmpKey(own, loftFor(own)), id: own, L: loftFor(own), col: CMP_YOURS, yours: true });
-        shopCmp[kind].forEach((k, n) => { const { id, L } = cmpParse(k); if (CLUB_MODELS[id] && !(rows[0] && rows[0].yours && rows[0].key === k)) rows.push({ key: k, id, L, col: CMP_COL[n % CMP_COL.length] }); });
-        const eff = careerStats();
-        let h = `<div class="sh-cmp"><div class="cmp-h"><b>📈 Compare the flights</b><span>${own ? 'Yours (dashed)' : 'None of yours in the bag'} against up to ${CMP_MAX} picks · each as a ${BASE_CLUBS[i].name.toLowerCase()}, a stock swing at your Power ${eff.power}, from the fairway, no wind</span></div>`;
-        if (!rows.length) return `${h}<div class="cmp-empty">Tick ＋ Compare on up to ${CMP_MAX} clubs below to see their flights side by side.</div></div>`;
-        const F = rows.map((r) => ({ ...r, f: cmpFlight(r.id, r.L) }));
+        for (const i of slots) { const id = cmpMine(i), n = rows.length; if (id) rows.push({ key: cmpKey(id, loftFor(id), i), id, L: loftFor(id), i, col: CMP_YOURS[n % CMP_YOURS.length], yours: true }); }
+        picks.forEach((p, n) => { if (!rows.some((r) => r.yours && r.key === p.key)) rows.push({ ...p, col: CMP_COL[n % CMP_COL.length] }); });
+        const eff = careerStats(), i0 = SHOP.testClub[kind];
+        let h = `<div class="sh-cmp"><div class="cmp-h"><b>📈 Compare the flights</b><span>${rows.some((r) => r.yours) ? 'Yours (dashed)' : 'None of yours in the bag'} against up to ${CMP_MAX} picks · `
+          + `${multi ? 'each as the club you pick it for' : `each as a ${BASE_CLUBS[i0].name.toLowerCase()}`}, a stock swing at your Power ${eff.power}, from the fairway, no wind</span></div>`;
+        if (!rows.length) return `${h}<div class="cmp-empty">${multi ? 'Pick a slot under Compare as' : 'Tick ＋ Compare'} on up to ${CMP_MAX} clubs below to see their flights side by side.</div></div>`;
+        const F = rows.map((r) => ({ ...r, f: cmpFlight(r.id, r.L, r.i) }));
         const W = 640, H = 200, ml = 34, mr = 14, mt = 12, mb = 24, step = kind === 'wedge' ? 20 : kind === 'iron' ? 25 : 50;
         const xMax = Math.max(step, Math.ceil(Math.max(...F.map((r) => r.f.total)) / step) * step);
         const ys = kind === 'wedge' ? 5 : 10, yMax = Math.max(ys * 2, Math.ceil(Math.max(...F.map((r) => r.f.apex)) * 1.15 / ys) * ys);
@@ -20778,15 +20809,93 @@
           svg += `<polyline points="${r.f.pts.map(([d, y]) => `${X(d)},${Y(y)}`).join(' ')}" fill="none" stroke="${r.col}" stroke-width="${r.yours ? 2 : 2.6}"${r.yours ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round"/>`
             + `<circle cx="${X(top[0])}" cy="${Y(top[1])}" r="3" fill="${r.col}"/><circle cx="${X(r.f.carry)}" cy="${Y(0)}" r="3.5" fill="none" stroke="${r.col}" stroke-width="1.6"/>`;
         }
-        const base = F.find((r) => r.yours), dv = (v, b) => (!base || r0(v - b) === 0 ? '' : `<small class="${v > b ? 'up' : 'dn'}">${v > b ? '+' : '−'}${Math.abs(r0(v - b))}</small>`), r0 = (v) => Math.round(v);
-        const name = (r) => `${CLUB_MODELS[r.id].brand} ${CLUB_MODELS[r.id].name}${loftsOf(CLUB_MODELS[r.id]).length ? ` · ${r.L}°` : ''}${r.yours && career.bag[i] !== r.id ? ` · as a ${BASE_CLUBS[i].name.toLowerCase()}` : ''}`;
+        // a pick's numbers against yours in the same slot (none if you carry nothing there)
+        const r0 = (v) => Math.round(v), baseOf = (r) => F.find((y) => y.yours && y.i === r.i);
+        const dv = (r, k) => { const b = baseOf(r); return r.yours || !b || r0(r.f[k] - b.f[k]) === 0 ? '' : `<small class="${r.f[k] > b.f[k] ? 'up' : 'dn'}">${r.f[k] > b.f[k] ? '+' : '−'}${Math.abs(r0(r.f[k] - b.f[k]))}</small>`; };
+        const name = (r) => `${CLUB_MODELS[r.id].brand} ${CLUB_MODELS[r.id].name}${loftsOf(CLUB_MODELS[r.id]).length ? ` · ${r.L}°` : ''}${multi ? ` · <b>${r.f.club}</b>` : ''}`;
+        const anyBase = F.some((r) => !r.yours && baseOf(r)), noBase = F.some((r) => !r.yours && !baseOf(r));
         h += `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${svg}</svg>`
           + '<table class="cmp-tbl"><tr><th></th><th>Club</th><th>Carry</th><th>Total</th><th>Apex</th><th>Launch</th><th>Spin</th><th>Comes down</th><th></th></tr>'
           + F.map((r) => `<tr class="${r.yours ? 'yours' : ''}"><td><i style="background:${r.col}"></i></td><td>${r.yours ? '<b>Yours</b> · ' : ''}${name(r)}</td>`
-            + `<td>${r0(r.f.carry)}${r.yours ? '' : dv(r.f.carry, base && base.f.carry)}</td><td>${r0(r.f.total)}${r.yours ? '' : dv(r.f.total, base && base.f.total)}</td>`
-            + `<td>${r0(r.f.apex)}${r.yours ? '' : dv(r.f.apex, base && base.f.apex)}</td><td>${r.f.vla.toFixed(1)}°</td><td>${Math.round(r.f.spin).toLocaleString()}</td><td>${r0(r.f.land)}°</td>`
+            + `<td>${r0(r.f.carry)}${dv(r, 'carry')}</td><td>${r0(r.f.total)}${dv(r, 'total')}</td>`
+            + `<td>${r0(r.f.apex)}${dv(r, 'apex')}</td><td>${r.f.vla.toFixed(1)}°</td><td>${Math.round(r.f.spin).toLocaleString()}</td><td>${r0(r.f.land)}°</td>`
             + `<td>${r.yours ? '' : `<button data-cmpx="${r.key}" title="Take it off the chart">✕</button>`}</td></tr>`).join('') + '</table>'
-          + `<div class="cmp-foot">Yards. The ring is where it lands, the dot its highest point; ${base ? 'the small numbers are against yours' : 'you carry none of these'}.${shopCmp[kind].length < CMP_MAX ? ` Tick ＋ Compare on ${shopCmp[kind].length ? 'more clubs' : 'up to 3 clubs'} below.` : ''}</div></div>`;
+          + `<div class="cmp-foot">Yards. The ring is where it lands, the dot its highest point${anyBase ? `; the small numbers are against yours${multi ? ' in the same slot' : ''}` : ''}${noBase ? `; ${multi ? 'a pick with none is for a club you don\'t carry' : 'you carry none of these'}` : ''}.`
+          + `${shopCmp[kind].length < CMP_MAX ? ` ${multi ? 'Pick a slot under Compare as' : 'Tick ＋ Compare'} on ${shopCmp[kind].length ? 'more clubs' : `up to ${CMP_MAX} clubs`} below.` : ''}</div></div>`;
+        return h;
+      }
+      // THE PUTTER COMPARISON (user request 2026-12-06: "add the comparison chart to the putters tab too"). A putt has no
+      // flight to draw, so the chart is the green from above: where the misses from PCMP.show ft finish around the hole.
+      // Every putter is given the same PCMP.n strokes from each distance (seeded, so the difference is the putter), with your
+      // stroke (puttStrokeErr: your last putts' line, gate, rhythm and strike, once there are enough) and your Dexterity
+      // and Composure, on a flat green of Stimp PCMP.stimp; then a table: holed from each distance, how far the missed lags
+      // finish, the start line's and the pace's spread.
+      const PCMP = { n: 200, stimp: 11, dists: [6, 12, 25], show: 12, dots: 50, lag: 25 };
+      const pcmpCache = new Map();
+      function puttCmp(id) {
+        const eff = careerStats(), key = `${id}|${eff.dex}|${eff.composure}|${puttHistVer}`;
+        if (pcmpCache.has(key)) return pcmpCache.get(key);
+        const P = PUTTERS[id], decel = rollDecel(PCMP.stimp), out = { holed: {}, leave: 0, line: 0, pace: 0, dots: [] };
+        for (const ft of PCMP.dists) {
+          const rs = rng32(7001 + ft), rp = rng32(9001 + ft);       // (the strokes, and the putter's own randomness: apart, so every putter gets the same strokes)
+          const scale = PUTT.scales.find((s) => s.ft >= (ft + PUTT.diePastFt) * 1.1).ft, green = { decel, grad: () => ({ x: 0, z: 0 }), hole: { x: 0, z: -ft * FT } };
+          let holed = 0, leave = 0, nm = 0, s2 = 0, p2 = 0;
+          for (let k = 0; k < PCMP.n; k++) {
+            const sw = puttStrokeErr(rs, (ft + PUTT.diePastFt) / scale);
+            const r = computePutt(sw, P, { scaleFt: scale, stimp: PCMP.stimp, composure: eff.composure, badStreak: 0, dex: eff.dex }, rp);
+            const q = createPutt(green, r.v0, r.start, r.skidFt);
+            for (let n = 0; q.phase === 'roll' && n < 12000; n++) stepPutt(q, 1 / 120);
+            s2 += r.start ** 2; p2 += (r.v0 ** 2 / (2 * decel) / FT - (ft + PUTT.diePastFt)) ** 2;
+            if (q.holed) { holed++; continue; }
+            leave += Math.hypot(q.p.x, q.p.z - green.hole.z) / FT; nm++;
+            if (ft === PCMP.show && k < PCMP.dots) out.dots.push([-q.p.z / FT - ft, q.p.x / FT]);     // (the misses of the first PCMP.dots putts: [past the hole, right of it] in feet)
+          }
+          out.holed[ft] = holed / PCMP.n * 100;
+          if (ft === PCMP.show) out.line = Math.sqrt(s2 / PCMP.n);
+          if (ft === PCMP.lag) { out.leave = nm ? leave / nm : 0; out.pace = Math.sqrt(p2 / PCMP.n); }
+        }
+        if (pcmpCache.size > 40) pcmpCache.clear();
+        pcmpCache.set(key, out);
+        return out;
+      }
+      function shopPuttCmpHTML() {
+        const own = PUTTERS[career.putter] ? career.putter : null, rows = [];
+        if (own) rows.push({ key: own, id: own, col: CMP_YOURS[0], yours: true });
+        shopCmp.putter.forEach((k, n) => { if (PUTTERS[k] && k !== own) rows.push({ key: k, id: k, col: CMP_COL[n % CMP_COL.length] }); });
+        const eff = careerStats(), mine = puttHist.length >= PUTT_HIST.own;
+        let h = `<div class="sh-cmp"><div class="cmp-h"><b>📈 Compare the putters</b><span>Yours (white) against up to ${CMP_MAX} picks · the same ${PCMP.n} putts each from ${PCMP.dists.join(', ')} ft on a flat Stimp ${PCMP.stimp} green, `
+          + `${mine ? `with your stroke (your last ${puttHist.length} putts)` : `with an ordinary stroke (yours after ${PUTT_HIST.own} putts)`} at your Dexterity ${eff.dex}</span></div>`;
+        if (!rows.some((r) => !r.yours)) return `${h}<div class="cmp-empty">Tick ＋ Compare on up to ${CMP_MAX} putters below to see how your putts would finish with them.</div></div>`;
+        const F = rows.map((r) => ({ ...r, s: puttCmp(r.id) }));
+        // the chart: the green from above, the putt rolling left to right into the hole; equal feet both ways
+        // (the height fits the misses' spread left and right, at the same feet per pixel as along the line)
+        const W = 640, ml = 30, mr = 30, mt = 16, mb = 22, all = [[0, 0], ...F.flatMap((r) => r.s.dots)];
+        const a0 = Math.max(-6, Math.min(-2, Math.floor(Math.min(...all.map((d) => d[0]))))), a1 = Math.min(8, Math.max(3, Math.ceil(Math.max(...all.map((d) => d[0])))));
+        const px = (W - ml - mr) / (a1 - a0), latMax = clamp(Math.max(...all.map((d) => Math.abs(d[1]))) * 1.2, 0.75, 2.5), H = Math.round(mt + mb + 2 * latMax * px);
+        const cx = ml - a0 * px, cy = mt + latMax * px;
+        const X = (a) => (cx + a * px).toFixed(1), Y = (s) => (cy + s * px).toFixed(1);
+        let svg = '';
+        for (let a = a0; a <= a1; a++) svg += `<line x1="${X(a)}" y1="${mt}" x2="${X(a)}" y2="${H - mb}" class="g"/><text x="${X(a)}" y="${H - 8}" text-anchor="middle">${a === 0 ? 'hole' : a < 0 ? `${-a} short` : `${a} past`}</text>`;
+        for (let s = -Math.floor(latMax); s <= Math.floor(latMax); s++) if (s) svg += `<line x1="${X(a0)}" y1="${Y(s)}" x2="${X(a1)}" y2="${Y(s)}" class="g"/>`;
+        svg += `<line x1="${X(a0)}" y1="${Y(0)}" x2="${X(a1)}" y2="${Y(0)}" class="g ln"/><text x="${X(a0)}" y="${mt - 4}" class="u">from above, in feet · the putts from ${PCMP.show} ft roll left to right →</text>`
+          + `<text x="${X(a1)}" y="${mt - 4}" text-anchor="end" class="u">a miss to the left finishes above the line</text>`
+          + `<circle cx="${X(0)}" cy="${Y(0)}" r="${Math.max(3, HOLE_R / FT * px).toFixed(1)}" class="cup"/>`;
+        for (const r of [...F].reverse()) for (const [a, s] of r.s.dots) {
+          const ca = clamp(a, a0, a1), cs = clamp(s, -latMax, latMax);
+          svg += r.yours ? `<circle cx="${X(ca)}" cy="${Y(cs)}" r="2.6" fill="none" stroke="${r.col}" stroke-width="1.2"/>` : `<circle cx="${X(ca)}" cy="${Y(cs)}" r="2.4" fill="${r.col}" fill-opacity=".8"/>`;
+        }
+        const base = F.find((r) => r.yours), r0 = (v) => Math.round(v), r1 = (v) => v.toFixed(1);
+        // a change against yours: green where it's better (more holed, closer, straighter, steadier)
+        const dv = (v, b, fmt, more) => { const d = +fmt(v) - +fmt(b); return !base || !d ? '' : `<small class="${(d > 0) === more ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}</small>`; };
+        const cell = (r, v, b, fmt, more, unit = '') => `<td>${fmt(v)}${unit}${r.yours ? '' : dv(v, b, fmt, more)}</td>`;
+        h += `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${svg}</svg>`
+          + `<table class="cmp-tbl"><tr><th></th><th>Putter</th>${PCMP.dists.map((ft) => `<th>Holed ${ft} ft</th>`).join('')}<th>Leave ${PCMP.lag} ft</th><th>Start line</th><th>Pace (${PCMP.lag} ft)</th><th></th></tr>`
+          + F.map((r) => `<tr class="${r.yours ? 'yours' : ''}"><td><i style="background:${r.col}"></i></td><td>${r.yours ? '<b>Yours</b> · ' : ''}${PUTTERS[r.id].name}</td>`
+            + PCMP.dists.map((ft) => cell(r, r.s.holed[ft], base && base.s.holed[ft], r0, true, '%')).join('')
+            + cell(r, r.s.leave, base && base.s.leave, r1, false, ' ft') + `<td>±${r.s.line.toFixed(2)}°${r.yours ? '' : dv(r.s.line, base && base.s.line, (v) => v.toFixed(2), false)}</td>`
+            + `<td>±${r1(r.s.pace)} ft${r.yours ? '' : dv(r.s.pace, base && base.s.pace, r1, false)}</td>`
+            + `<td>${r.yours ? '' : `<button data-cmpx="${r.key}" title="Take it off the chart">✕</button>`}</td></tr>`).join('') + '</table>'
+          + `<div class="cmp-foot">Each dot is where one of the same ${PCMP.dots} putts from ${PCMP.show} ft stopped, if it missed: fewer dots, fewer misses. Leave: how far the missed ${PCMP.lag}-footers finish from the hole. Start line and pace: how far a putt typically starts off line, and rolls long or short. A flat green has no break to read, so real greens hole fewer. The small numbers are against yours; green is better.${shopCmp.putter.length < CMP_MAX ? ' Tick ＋ Compare on more putters below.' : ''}</div></div>`;
         return h;
       }
       function shopItemHTML(id, m) {
@@ -20813,16 +20922,22 @@
           if (!forSale && !owned && !spare) btns = '<button disabled>Not for sale</button>';      // (a used club: only yours to swap back, never to buy)
         }
         if (!owned || m.kind !== 'iron') btns += `<button data-try="${id}">Try it on the range${lofts.length ? ` · ${L}°` : ''}</button>`;
-        const ck = cmpKey(id, L), on = shopCmp[m.kind].includes(ck), own = cmpOwn(m.kind);     // (THE FLIGHT COMPARISON: yours is always on it)
-        btns += own && cmpKey(own, loftFor(own)) === ck ? '<button disabled>On the chart · yours</button>'
+        // (THE FLIGHT COMPARISON: yours is always on it. The woods and the wedges: a chip for each slot, "Compare as")
+        const multi = cmpMulti(m.kind), ck = cmpKey(id, L), on = shopCmp[m.kind].includes(ck), own = cmpOwn(m.kind);
+        if (!multi) btns += own && cmpKey(own, loftFor(own)) === ck ? '<button disabled>On the chart · yours</button>'
           : `<button class="cmp${on ? ' on' : ''}" data-cmp="${ck}">${on ? '✓ Comparing · remove' : `＋ Compare${lofts.length ? ` the ${L}°` : ''}`}</button>`;
+        const cmpRow = !multi ? '' : `<div class="sh-loft sh-cmpas"><span>Compare as</span>${slots.map((i) => {
+          const k = cmpKey(id, L, i), son = shopCmp[m.kind].includes(k);
+          return career.bag[i] === id ? `<button disabled title="Yours: on the chart whenever a pick is for this club">${SLOT_NAME(i)} · yours</button>`
+            : `<button data-cmp="${k}" class="${son ? 'on' : ''}" title="${son ? 'Take it off the chart' : `Its flight as your ${SLOT_NAME(i)}`}">${son ? '✓ ' : ''}${SLOT_NAME(i)}</button>`;
+        }).join('')}</div>`;
         const where = [owned ? `✓ ${m.kind === 'iron' ? 'in your bag' : ownedAt.map(SLOT_NAME).join(', ')}` : '', spare ? `in your locker${m.kind === 'iron' ? '' : `: ${spareSlots.map(SLOT_NAME).join(', ')}`}` : ''].filter(Boolean).join(' · ');
         const mine = owned || spare;
         const loftRow = lofts.length ? `<div class="sh-loft"><span>Loft</span>${lofts.map((x) => `<button data-loft="${id}" data-l="${x}" class="${x === L ? 'on' : ''}">${x}°</button>`).join('')}`
           + `<i>${mine ? 'adjustable: change it free, any time' : 'pick one · it can be changed free after'}</i></div>` : '';
         return `<div class="sh-item${owned ? ' owned' : ''}${m.lux ? ' lux' : ''}">
           <div><div class="sh-name"><b>${m.lux ? '✦ ' : ''}${m.brand} ${m.name}</b>${where ? `<span>${where}</span>` : van ? '<em>free · your sponsor</em>' : forSale ? `<em>${money(m.price)}${m.kind === 'iron' ? ' the set' : m.kind === 'wedge' || m.kind === 'wood' ? ' each' : ''}</em>` : ''}</div>
-            <div class="sh-note">${m.note}</div><div class="sh-tag">${bias}</div>${loftRow}</div>
+            <div class="sh-note">${m.note}</div><div class="sh-tag">${bias}</div>${loftRow}${cmpRow}</div>
           <div class="sh-bars">${shopBarsHTML(m, s)}</div>
           <div class="sh-btns">${btns}</div></div>`;
       }
@@ -20860,7 +20975,8 @@
             : sp.price ? `<button class="buy" data-buyputter="${id}" ${career.cash < sp.price ? 'disabled' : ''}>Buy · ${money(sp.price)}</button>` : '<button disabled>Not for sale</button>';
           h += `<div class="sh-item${owned ? ' owned' : ''}${p.lux ? ' lux' : ''}"><div><div class="sh-name"><b>${p.lux ? '✦ ' : ''}${p.name}</b>${owned ? '<span>✓ yours</span>' : van ? '<em>free · your sponsor</em>' : sp.price ? `<em>${money(sp.price)}</em>` : ''}</div><div class="sh-note">${sp.note}</div></div>
             <div class="sh-bars">${putterBarsHTML(p)}</div>
-            <div class="sh-btns">${btn}${owned ? '' : `<button data-tryputter="${id}">Try it on the putting green</button>`}</div></div>`;
+            <div class="sh-btns">${btn}${owned ? '' : `<button data-tryputter="${id}">Try it on the putting green</button>`}${using ? '<button disabled>On the chart · yours</button>'
+              : `<button class="cmp${shopCmp.putter.includes(id) ? ' on' : ''}" data-cmp="${id}">${shopCmp.putter.includes(id) ? '✓ Comparing · remove' : '＋ Compare'}</button>`}</div></div>`;
         }
         return h;
       }
@@ -21002,9 +21118,9 @@
         if (d.tryputter) return startPutterDemo(d.tryputter);
         if (d.loft) return shopSetLoft(d.loft, +d.l);
         if (d.cmp || d.cmpx) {                               // (THE FLIGHT COMPARISON: tick a club on, or off)
-          const k = d.cmp || d.cmpx, { id } = cmpParse(k), m = CLUB_MODELS[id];
-          if (!m || !shopCmp[m.kind]) return;
-          const list = shopCmp[m.kind], at = list.indexOf(k);
+          const k = d.cmp || d.cmpx, { id } = cmpParse(k), kind = PUTTERS[k] ? 'putter' : CLUB_MODELS[id] && CLUB_MODELS[id].kind;     // (a putter: THE PUTTER COMPARISON)
+          if (!kind || !shopCmp[kind]) return;
+          const list = shopCmp[kind], at = list.indexOf(k);
           if (at >= 0) list.splice(at, 1); else if (d.cmp) { list.push(k); while (list.length > CMP_MAX) list.shift(); }
           return renderShop();
         }
@@ -23598,6 +23714,32 @@
         swingHistVer++;
         try { localStorage.setItem(SWING_HIST_KEY, JSON.stringify(swingHist)); } catch { /* storage unavailable: fine */ }
       }
+      /*<tour>*/
+      // YOUR PUTTING STROKE (for the pro shop's putter comparison): the last PUTT_HIST.keep putts' own errors, [path °,
+      // gate excursion, tempo (1 = pure), wobble px, ring miss]. Until there are PUTT_HIST.own of them, an ordinary
+      // stroke's (puttStrokeErr). Practice strokes don't count.
+      const PUTT_HIST = { key: 'golfPuttHist', keep: 40, own: 8, pathSd: 1.0, gateSd: 0.03, tempoSd: 0.08, wobbleLo: 1, wobble: 3, lenSd: 0.06 };
+      const puttHist = (() => { try { const h = JSON.parse(localStorage.getItem(PUTT_HIST.key) || '[]'); return Array.isArray(h) ? h.filter((x) => Array.isArray(x) && x.length === 5 && x.every(Number.isFinite)).slice(-PUTT_HIST.keep) : []; } catch { return []; } })();
+      let puttHistVer = puttHist.length;
+      function recordPutt(sw) {
+        const r = (v, k) => Math.round(v * k) / k, e = [r(sw.thetaMouse, 100), r(sw.excursion, 1000), r(sw.tempo, 1000), r(sw.sigma, 100), r(sw.miss || 0, 1000)];
+        if (!e.every(Number.isFinite)) return;
+        puttHist.push(e);
+        while (puttHist.length > PUTT_HIST.keep) puttHist.shift();
+        puttHistVer++;
+        try { localStorage.setItem(PUTT_HIST.key, JSON.stringify(puttHist)); } catch { /* storage unavailable: fine */ }
+      }
+      // one putting stroke's errors (the length: ±PUTT_HIST.lenSd of the right one, as no stroke says what was meant)
+      function puttStrokeErr(rnd, len) {
+        const gauss = () => (rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3) / Math.SQRT1_2;
+        const base = { lateSign: rnd() < 0.5 ? 1 : -1, len: len * (1 + PUTT_HIST.lenSd * gauss()) };
+        if (puttHist.length >= PUTT_HIST.own) {
+          const h = puttHist[Math.floor(rnd() * puttHist.length)], mean = puttHist.reduce((s, x) => s + x[0], 0) / puttHist.length;
+          return { ...base, thetaMouse: h[0] - mean, excursion: h[1], tempo: h[2], sigma: h[3], miss: h[4] };      // (the path about your own average: you aim off a steady pull)
+        }
+        return { ...base, thetaMouse: PUTT_HIST.pathSd * gauss(), excursion: Math.abs(PUTT_HIST.gateSd * gauss()), tempo: 1 + PUTT_HIST.tempoSd * gauss(), sigma: PUTT_HIST.wobbleLo + PUTT_HIST.wobble * rnd(), miss: 0 };
+      }
+      /*</tour>*/
       // one ordinary swing's errors, for the minimap and the lie read
       function spreadSwing(rnd) {
         const bell = () => rnd() + rnd() - 1, gauss = () => (rnd() + rnd() + rnd() + rnd() + rnd() + rnd() - 3) / Math.SQRT1_2;
@@ -25389,7 +25531,7 @@
         /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,/*<tour>*/shopStats, SHOP, withClubModel,/*</tour>*/setup,/*<tour>*/careerStats,/*</tour>*/
-        fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
+        fullShotGreen, holeStimp, heightCapBallPos,/*<tour>*/COACH,/*</tour>*/lieFactor, spreadSwing, recordSwing, swingHist, /*<tour>*/recordPutt, puttHist, /*</tour>*/CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,/*<tour>*/bagClubNumbers,/*</tour>*/greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
