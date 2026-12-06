@@ -1,6 +1,7 @@
-// THE SPONSOR'S APPROACH (user request, 2026-12-05): an invitational win that opens a level of deals brings one of that
-// level's makers over in the clubhouse: their rep's pitch, the offer, and a button to the sponsors' desk with their deal
-// open. Once; "Maybe later" leaves it (every offer stays at the desk).
+// AFTER AN INVITATIONAL WIN. The presentation (user request, 2026-12-06): the trophy, the committee's announcement, the
+// cheque and the titles, "Lift the trophy". Then THE SPONSOR'S APPROACH (user request, 2026-12-05): a win that opens a
+// level of deals brings one of that level's makers over in the clubhouse: their rep's pitch, the offer, and a button to
+// the sponsors' desk with their deal open. Each once; "Maybe later" leaves it (every offer stays at the desk).
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" sponsor-call @tools/test/sponsor-call.js "window.__x=1" sponsor-call
 // A career on this PC only. Invitationals are settled with a made-up card, as in sponsors.js.
 (async () => {
@@ -22,11 +23,21 @@
 
   tour(T1, false);
   g.openClubhouse(); await sleep(900);
-  say(!C().spCall && !up(), 'an invitational lost: nobody comes over');
+  say(!C().spCall && !C().ceremony && !up() && !$('cer').classList.contains('on'), 'an invitational lost: no presentation, nobody comes over');
 
   tour(T1, true);
   say(C().spCall && C().spCall.lv === 1, `a win opens putter deals: a call is due (${JSON.stringify(C().spCall)})`);
+  say(C().ceremony && C().ceremony.n === 1 && C().ceremony.runner, `and a presentation is due (${JSON.stringify(C().ceremony)})`);
   g.openClubhouse(); await sleep(900);
+  // THE PRESENTATION first (user request 2026-12-06), then the sponsor
+  const cer = () => $('cer').classList.contains('on'), ctext = () => $('cerCard').innerText.replace(/\s+/g, ' ');
+  say(cer() && !up() && /Champion!/.test(ctext()) && /your first title/i.test(ctext()) && /Ladies and gentlemen/.test(ctext()) && /trophy room/.test(ctext()) && $('cerCard').querySelector('.cer-trophy svg g'),
+    `back in the clubhouse, the presentation comes first: "${ctext().slice(0, 300)}…"`);
+  say(/clear of|countback/.test(ctext()) && /\+\$/.test(ctext()), 'it names the margin over the runner-up and the winner\'s cheque');
+  say(!C().ceremony, 'the presentation is used up as soon as it is shown');
+  const ev = new KeyboardEvent('keydown', { code: 'Enter', bubbles: true }); window.dispatchEvent(ev); await sleep(300);
+  say($('cerCard').classList.contains('lift') && cer(), 'Enter lifts the trophy');
+  await sleep(1400);
   const S1 = g.sponsorCaller(1);
   say(up() && /would like a word/.test(card()) && /putter deal/.test(card()) && new RegExp(S1.brand).test(card()), `back in the clubhouse, ${S1.brand}'s rep comes over: "${card().slice(0, 150)}…"`);
   say(/every time you finish a match/.test(card()) && /other makers? left an offer/.test(card()), 'the card says what they pay, what you would play, and that others are at the desk');
@@ -44,6 +55,8 @@
   tour(T1, true);
   say(C().spCall && C().spCall.lv === 2, 'two in a row: club deals open, a call is due');
   g.openClubhouse(); await sleep(900);
+  say(cer() && /2 invitationals in a row/.test(ctext()) && /your 2nd Muni Open/.test(ctext()), `the second presentation: "${$('cerCard').querySelector('.cer-note').textContent}"`);
+  $('cerGo').click(); await sleep(1400);
   const S2 = g.sponsorCaller(2);
   say(up() && new RegExp(S2.brand).test(card()) && new RegExp(`with ${S1.brand}`).test(card()) && /2 invitationals won in a row/.test(card()), `${S2.brand}'s rep: "${card().slice(0, 260)}…"`);
   await sleep(300);

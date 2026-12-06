@@ -20,6 +20,7 @@
     C().tour = t;
     const cash0 = C().cash, msg = g.settleTour(t);
     C().tour = null;
+    delete C().ceremony; delete C().spCall;          // (the presentation and the rep's visit: tools/test/sponsor-call.js)
     return { t, msg, d: C().cash - cash0 };
   };
   const match = async (win, kind = 'end') => {

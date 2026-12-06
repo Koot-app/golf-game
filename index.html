@@ -8316,6 +8316,153 @@
       margin-top: 14px;
     }
 
+    /* THE PRESENTATION (ceremonyShow): an invitational won. The payoff screen's paper, the trophy in a slow turning
+       burst of light, an engraved plate, confetti, and the trophy lifted when it closes */
+    #cer {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(ellipse at center, rgba(120, 92, 14, .66) 0%, rgba(10, 8, 2, .95) 72%);
+    }
+
+    #cer.on {
+      display: flex;
+      animation: ocIn .4s ease-out;
+    }
+
+    #cerFx {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #cerFx i {
+      position: absolute;
+      top: -20px;
+      width: 9px;
+      height: 14px;
+      border-radius: 2px;
+      animation: ocRain linear infinite;
+    }
+
+    .oc-card.cer-card {
+      width: min(560px, calc(100vw - 32px));
+      padding-top: 18px;
+    }
+
+    .cer-trophy {
+      position: relative;
+      width: 170px;
+      height: 170px;
+      margin: 4px auto 0;
+    }
+
+    .cer-trophy svg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 6px 10px rgba(80, 54, 6, .45));
+      animation: cerRise .9s cubic-bezier(.2, 1.3, .4, 1) both;
+    }
+
+    .cer-rays {
+      position: absolute;
+      inset: -40px;
+      border-radius: 50%;
+      background: repeating-conic-gradient(rgba(242, 201, 76, .45) 0deg 9deg, rgba(242, 201, 76, 0) 9deg 22deg);
+      -webkit-mask: radial-gradient(circle, #000 18%, transparent 68%);
+      mask: radial-gradient(circle, #000 18%, transparent 68%);
+      animation: cerSpin 18s linear infinite;
+    }
+
+    @keyframes cerSpin { to { transform: rotate(360deg); } }
+
+    @keyframes cerRise {
+      from { transform: translateY(26px) scale(.7); opacity: 0; }
+      to { transform: none; opacity: 1; }
+    }
+
+    .cer-card.lift .cer-trophy svg {
+      animation: cerLift .65s ease-in forwards;
+    }
+
+    @keyframes cerLift {
+      30% { transform: translateY(6px) scale(1.02); }
+      to { transform: translateY(-60px) scale(1.18); }
+    }
+
+    .cer-plate {
+      display: inline-block;
+      margin: 2px 0 6px;
+      padding: 3px 14px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #e9c46a, #b98a2a);
+      border: 1px solid #7a5a16;
+      font-family: Georgia, "Palatino Linotype", serif;
+      font-size: 12px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: #3a2a08;
+      box-shadow: inset 0 1px 0 rgba(255, 246, 200, .7);
+    }
+
+    .cer-card .oc-big {
+      font-size: 44px;
+    }
+
+    .oc-say.cer-say {
+      margin: 10px auto 0;
+      max-width: 470px;
+      text-align: left;
+      line-height: 1.45;
+    }
+
+    .cer-facts {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 14px 0 6px;
+    }
+
+    .cer-facts div {
+      padding: 8px 4px;
+      border-radius: 8px;
+      background: rgba(201, 162, 83, .14);
+      border: 1px solid rgba(201, 162, 83, .4);
+      font-size: 11px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: #7a6a48;
+    }
+
+    .cer-facts b {
+      display: block;
+      margin-bottom: 2px;
+      font-size: 20px;
+      letter-spacing: 0;
+      text-transform: none;
+      color: #2a2a22;
+    }
+
+    .cer-facts b.mw {
+      color: #1e7a3c;
+    }
+
+    .cer-facts b small {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .cer-note {
+      margin: 6px 0 2px;
+      font-size: 13px;
+      color: #6a5a38;
+    }
+
     /* the maker's rep, after an invitational win (sponsorCall): their pitch in a speech bubble under the crest */
     .sp-ask .oc-say.sp-say {
       margin: 14px auto 0;
@@ -9703,6 +9850,8 @@
     <div id="outcome"><div id="ocFx"></div><div class="oc-card" id="ocCard"></div></div>
     <!-- the sponsors' desk asks on a contract of the game's own paper, not the browser's box (user request 2026-12-05) -->
     <div id="spAsk"><div class="oc-card sp-ask" id="spAskCard"></div></div>
+    <!-- the trophy presentation after an invitational win (user request 2026-12-06), before a sponsor's approach -->
+    <div id="cer"><div id="cerFx"></div><div class="oc-card win cer-card" id="cerCard"></div></div>
     <!-- LIVE 1v1 (user request 2026-12-02): an invitation to you, or yours waiting for an answer; and the bar during one -->
     <div id="liveBox"><h3 id="lbxTitle"></h3><div id="lbxBody"></div><div class="lb-btns" id="lbxBtns"></div></div>
     <div id="liveBar"><span id="lvTxt"></span><button id="lvClaim" style="display:none"></button></div>
@@ -16932,7 +17081,7 @@
           if (session) { syncLoad(); loadFriends(true); }    // another PC may have played since; any challenges waiting?
           loadRecords();                                     // (the lobby's course-record plaque, and the season)
           renderSeason(); checkSeason(); noticeSeason();
-          if (career.spCall) setTimeout(sponsorCall, 500);     // (a maker wants a word after an invitational win)
+          if (career.ceremony || career.spCall) setTimeout(clubhouseCalls, 500);     // (an invitational won: the presentation, then a maker's rep)
         }
       }
       function closeClubhouse() {
@@ -17124,6 +17273,7 @@
       }
       // while the clubhouse is open it takes the keys (typing a name goes to the box)
       function clubKey(e) {
+        if (cerOpen) return ceremonyKey(e);                    // the trophy presentation: Enter lifts the trophy
         if (spAsk) return spAskKey(e);                         // the sponsors' contract card is up: Enter agrees, Esc puts it away
         if ($('scorecard').classList.contains('arch') && $('scorecard').classList.contains('on')) {     // an archived card over the trophy room
           if (['Escape', 'Enter', 'NumpadEnter', 'Space', 'KeyN', 'KeyK'].includes(e.code)) { e.preventDefault(); if (!e.repeat) closeArchivedCard(); }
@@ -21554,6 +21704,11 @@
         const marker = collectMarker();                     // money owed comes out of the prize (audit 7.1)
         t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, shown: false };
         if (place === 1) career.titles = [...(career.titles || []), { id: T.id, date: Date.now(), score: me.total }];
+        if (place === 1) {                                   // (the trophy presentation, in the clubhouse: ceremonyShow)
+          const ru = st[1];
+          career.ceremony = { tour: T.id, total: me.total, toPar: me.toPar, margin: ru ? ru.total - me.total : 0, runner: ru ? `${ru.name.split(' ')[0]} “${ru.nick}” ${ru.name.split(' ').slice(1).join(' ')}` : '',
+            prize, rep, n: career.titles.length, same: career.titles.filter((x) => x.id === T.id).length, run, at: Date.now() };
+        }
         const ordOf = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`), ord = ordOf(place);
         // tied on total but placed lower on the tie-break: say so (audit 1.8: the card said "T3, out of the money" while
         // the payoff screen said "4th")
@@ -21582,6 +21737,51 @@
         if (hp.on) leaveHole();
         openClubhouse();
         openTours();
+      }
+      // ---- THE PRESENTATION (user request 2026-12-06: "when winning an invitational ... a little more emphasis on the
+      //      magnitude of that win ... some kind of little ceremony or trophy offering ... before the sponsorship
+      //      dialogue"). A win (settleTour: career.ceremony) is presented when you're next in the clubhouse: the trophy
+      //      in a burst of light, the committee's announcement (the score, the margin over the runner-up), the cheque,
+      //      the titles, and "Lift the trophy". Then a sponsor's rep, if the win opened a level of deals (sponsorCall).
+      //      Once, and it survives a reload.
+      let cerOpen = false;
+      function clubhouseCalls() {
+        if (!career || !clubOpen || round.on || spAsk || cerOpen || outOpen || beatOpen) return;
+        if (career.ceremony) return ceremonyShow();
+        if (career.spCall) sponsorCall();
+      }
+      function ceremonyShow() {
+        const c = career.ceremony, T = c && tourById(c.tour);
+        delete career.ceremony; careerSave();                // (once)
+        if (!T) return clubhouseCalls();
+        const ord = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+        const how = c.runner ? (c.margin > 0 ? `${c.margin} stroke${c.margin === 1 ? '' : 's'} clear of ${c.runner}` : `level with ${c.runner}, and the winner on the countback`) : 'ahead of the whole field';
+        const titles = c.n === 1 ? 'Your first title' : `Your ${ord(c.n)} title`;
+        $('cerCard').innerHTML = `<div class="oc-kick">The presentation · ${T.name}</div>`
+          + `<div class="cer-trophy"><div class="cer-rays"></div><svg viewBox="0 0 120 120">${trophyArt(T.art, 60, 60, 110)}</svg></div>`
+          + `<div class="cer-plate">${escH(career.name)} · ${new Date(c.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</div>`
+          + `<div class="oc-big">Champion!</div>`
+          + `<div class="oc-say cer-say">“Ladies and gentlemen, your ${T.short} champion: ${escH(career.name)}! ${c.total} for the nine, ${c.toPar < 0 ? `${-c.toPar} under par` : c.toPar > 0 ? `${c.toPar} over par` : 'level par'}, ${how}. Congratulations, and enjoy the silverware.”<i>— the tournament committee</i></div>`
+          + `<div class="cer-facts"><div><b>${c.total} <small>(${fmtToPar(c.toPar)})</small></b>winning score</div><div><b class="mw">+${money(c.prize)}</b>winner's cheque</div>`
+          + `<div><b>+${c.rep}</b>reputation</div><div><b>${c.n}</b>${c.n === 1 ? 'title' : 'titles'}</div></div>`
+          + `<div class="cer-note">${titles}${c.same > 1 ? `, and your ${ord(c.same)} ${T.short}` : ''}${c.run > 1 ? ` · ${c.run} invitationals in a row` : ''}. The trophy goes in your trophy room.</div>`
+          + '<div class="oc-btns"><button id="cerGo" class="go">🏆 Lift the trophy (Enter)</button></div>';
+        $('cerFx').innerHTML = Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 29) % 100}%;background:${['#f2c94c', '#fff3c2', '#c9a253', '#e9e2cf', '#1f4a2c'][i % 5]};animation-delay:${(i % 11) * 0.18}s;animation-duration:${2.6 + (i % 6) * 0.4}s"></i>`).join('');
+        $('cerCard').classList.remove('lift');
+        $('cer').classList.add('on'); cerOpen = true;
+        $('cerGo').onclick = ceremonyClose;
+        $('cerGo').focus();
+      }
+      function ceremonyClose() {
+        if (!cerOpen || $('cerCard').classList.contains('lift')) return;
+        $('cerCard').classList.add('lift');                  // the trophy goes up, then the card goes
+        setTimeout(() => {
+          cerOpen = false; $('cer').classList.remove('on'); $('cerFx').innerHTML = '';
+          setTimeout(clubhouseCalls, 350);                   // (then a sponsor's rep, if one is waiting)
+        }, 650);
+      }
+      function ceremonyKey(e) {
+        if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) ceremonyClose(); }
       }
       // =====================================================================================================
       //  SPONSORS (user request, 2026-12-05). Win invitationals in a row and the equipment makers come calling:
@@ -21909,7 +22109,7 @@
       }
       function sponsorCall() {
         const c = career && career.spCall;
-        if (!c || !clubOpen || spAsk || outOpen || beatOpen || round.on) return;
+        if (!c || !clubOpen || spAsk || cerOpen || outOpen || beatOpen || round.on) return;
         const cur = sponsorOf();
         if (sponsorLevel() < c.lv || (cur && cur.lv >= c.lv)) { delete career.spCall; careerSave(); return; }     // (nothing to offer now)
         const S = sponsorCaller(c.lv), T = tourById(c.tour), fee = sponsorFee(S, career.tier), fit = !sponsorSwaps(S).length;
@@ -24898,7 +25098,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
