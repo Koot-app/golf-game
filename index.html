@@ -16597,7 +16597,7 @@
         // what only ever grows: titles won, results seen, shots learned, stat levels
         const tk = new Set((career.titles || []).map((x) => `${x.id}|${x.date}`));
         career.titles = [...(career.titles || []), ...(srv.titles || []).filter((x) => !tk.has(`${x.id}|${x.date}`))].sort((a, b) => a.date - b.date);
-        career.pvpSeen = [...new Set([...(career.pvpSeen || []), ...(srv.pvpSeen || [])])].slice(-40);
+        career.pvpSeen = [...new Set([...(career.pvpSeen || []), ...(srv.pvpSeen || [])])].slice(-PVP_SEEN);
         for (const k of Object.keys(srv.unlocks || {})) if (srv.unlocks[k]) career.unlocks[k] = true;
         for (const k of Object.keys(srv.stats || {})) if (Number.isFinite(srv.stats[k]) && !(career.stats[k] >= srv.stats[k])) career.stats[k] = srv.stats[k];
         // what this PC's cash is measured from: the last save the server confirmed, or a later one it got without the
@@ -16736,6 +16736,9 @@
         if (document.visibilityState === 'hidden') { clearTimeout(sync.timer); syncNow(true); }
         else if (!sync.busy) queueSync(300);
       });
+      // the friend results a career has seen, kept: finished challenges stay on the list 60 days (api/challenge.js KEEP),
+      // so this holds more than a busy 60 days' worth (it was 40, and the oldest ones came back; api/_career.js alike)
+      const PVP_SEEN = 200;
       function newCareer(name) {
         return {
           v: 1, name, seed: (Math.random() * 2 ** 31) >>> 0,
@@ -17074,7 +17077,10 @@
         if (!career || !confirm(session ? `Start ${career.name}'s career over from scratch? Everything in it is lost.` : `Delete ${career.name}'s career? This can't be undone.`)) return;
         leaveCareer(true);
         if (session) {                                       // a profile keeps its name: a fresh career in it (and its past seasons)
-          career = Object.assign(newCareer(session.name), { season: seasonOf(career), past: career.past || [] }); careerSave();
+          // (and the friend results it has seen: a fresh career must not replay every old challenge's card, user report
+          // 2026-12-05; whatever is on the Friends list now counts as seen)
+          const seen = [...(career.pvpSeen || []), ...fr.list.filter((x) => x.status === 'done').map((x) => x.id)];
+          career = Object.assign(newCareer(session.name), { season: seasonOf(career), past: career.past || [], pvpSeen: [...new Set(seen)].slice(-PVP_SEEN) }); careerSave();
           openClubhouse(); toast('Career started over', 1600);
           return;
         }
@@ -17291,7 +17297,7 @@
       // the game, its look and the results it has seen, and how its season finished in `past`
       function newSeasonCareer(old, held) {
         const c = newCareer(old.name), wins = (old.history || []).filter((h) => h && h.npc && h.net > 0).length;
-        c.seed = Number.isInteger(old.seed) ? old.seed : c.seed; c.pvpSeen = (old.pvpSeen || []).slice(-40);
+        c.seed = Number.isInteger(old.seed) ? old.seed : c.seed; c.pvpSeen = (old.pvpSeen || []).slice(-PVP_SEEN);
         c.past = [...(old.past || []), { season: seasonOf(old), end: (season && season.start) || Date.now(), tierMax: old.tierMax || 1, cash: Math.round(old.cash || 0), rep: old.rep || 0,
           handicap: handicapOf(old), rounds: (old.rounds || []).length, wins, trophies: (old.trophies || []).length, titles: (old.titles || []).length, records: held }].slice(-40);
         return c;
@@ -18557,7 +18563,7 @@
       const pvpSeen = (id) => (career && career.pvpSeen || []).includes(id);
       function markSeen(id) {
         if (!career || pvpSeen(id)) return;
-        career.pvpSeen = [...(career.pvpSeen || []), id].slice(-40); careerSave();
+        career.pvpSeen = [...(career.pvpSeen || []), id].slice(-PVP_SEEN); careerSave();
       }
       // won–lost–halved and money against one friend (or all of them, id = null), from the career's history. A friends
       // invitational counts too (user request, 2026-11-20): its line's `vs` holds a result against each other player

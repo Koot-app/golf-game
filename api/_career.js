@@ -119,7 +119,7 @@ function freshCareer(old, S, held = []) {
     cash: FRESH.cash, rep: FRESH.rep, tier: FRESH.tier, tierMax: FRESH.tier, stats: { ...FRESH.stats },
     bag: { ...FRESH.bag }, snapped: [], putter: FRESH.putter, out: [], putters: [FRESH.putter], spares: [],
     unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false },
-    match: null, history: [], rounds: [], cards: [], pvpSeen: strs(old.pvpSeen, 40), trophies: [], titles: [],
+    match: null, history: [], rounds: [], cards: [], pvpSeen: strs(old.pvpSeen, 200), trophies: [], titles: [],
     escrow: [], pendingBuys: [], created: now, stamp: now,
   };
 }
