@@ -21,11 +21,12 @@
   const C = g.career, woods = Object.entries(g.CLUB_MODELS).filter(([, m]) => m.kind === 'wood'), slots = g.SHOP.slots.wood;
   out.push('your woods: ' + slots.map((i) => `${g.CLUBS[i].name}=${C.bag[i] || '-'}`).join(', '));
   const [pick] = woods.find(([id, m]) => m.price > 0 && !m.lux && !slots.some((i) => C.bag[i] === id));
-  const chips = [...$('shList').querySelectorAll(`[data-cmp^="${pick}#"]`)].map((b) => b.dataset.cmp);
-  ok(chips.length === 3 && !btn(`.sh-btns [data-cmp^="${pick}"]`), `three "Compare as" chips, no single button (${chips.join(', ')})`);
+  // (a wood's chips carry its loft as well since the wood lofts: 'f-…@17#2')
+  const chips = [...$('shList').querySelectorAll(`[data-cmp^="${pick}"]`)].map((b) => b.dataset.cmp).filter((k) => /#\d+$/.test(k));
+  ok(chips.length === 3 && !btn(`.sh-btns [data-cmp^="${pick}"]`), `a Compare for each club, no single button (${chips.join(', ')})`);
   for (const k of chips.slice(1)) await click(`[data-cmp="${k}"]`);          // as the 2 hybrid and the 3 hybrid
   const t = table(); out.push(...t);
-  const mine = slots.filter((i) => C.bag[i] && chips.slice(1).includes(`${pick}#${i}`));
+  const mine = slots.filter((i) => C.bag[i] && chips.slice(1).some((k) => k.endsWith(`#${i}`)));
   ok(rows().length === 2 + mine.length, `2 picks + yours in each of their slots you carry (${mine.length})`);
   ok(t.some((l) => l.includes('2 Hybrid')) && t.some((l) => l.includes('3 Hybrid')), 'the rows name the club each is flown as');
   const carry = (s) => +rows().find((tr) => tr.textContent.includes(g.CLUB_MODELS[pick].name) && tr.textContent.includes(s)).children[2].textContent.match(/^\d+/)[0];

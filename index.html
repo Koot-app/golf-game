@@ -2707,6 +2707,29 @@
       cursor: default;
     }
 
+    /* WOOD LOFTS: a row per club (3 wood, 2 hybrid, 3 hybrid), the names lined up, then its Compare */
+    .sh-slots .sh-loft span {
+      min-width: 76px;
+    }
+
+    .sh-slots .sh-loft {
+      margin-top: 4px;
+    }
+
+    .sh-slots .sh-loft button:not(.cmp) {
+      min-width: 54px;
+    }
+
+    .sh-loft button.cmp {
+      margin-left: 8px;
+    }
+
+    #clubhouse .sh-loft button.cmp.on {
+      background: rgba(53, 224, 255, .14);
+      border-color: rgba(53, 224, 255, .6);
+      color: #d6f8ff;
+    }
+
     .sh-loft i {
       margin-left: 4px;
       font-style: italic;
@@ -19630,14 +19653,37 @@
       // 6 yds more than a 10.5° at Power 1 and 14 more than a 9°; at Power 10 the 9° and the 10.5° carry the same and the
       // 12° rolls 4–5 yds less: more loft helps a slow swing, less loft a fast one. career.lofts = { model id: degrees }.
       /*<tour>*/
-      const LOFT = { base: 10.5, spinPerDeg: 200, std: [9, 10.5, 12], low: [8, 9, 10.5] };
-      const loftsOf = (m) => (!m || m.kind !== 'driver' || m.cat === 'Used' ? [] : m.cat === 'Low spin' ? LOFT.low : LOFT.std);
-      function loftSet(c, m, L) {                     // c: a club built from the base and the model (modelMods); L: degrees
-        const d = loftsOf(m).includes(L) ? L - LOFT.base : 0;
-        if (d) Object.assign(c, { loft: c.loft + d, dynLoft: c.dynLoft + d, spin: c.spin + LOFT.spinPerDeg * d * ((m.x && m.x.spin) || 1) });
+      // FAIRWAY WOOD LOFTS (user request 2026-12-06: "add the loft options to the fairway woods too"): a wood model the shop
+      // sells is adjustable in each slot it goes in, around that club's own loft: the 3 wood ±LOFT.wood[1]° (13.5 / 15 /
+      // 16.5), the hybrids ±LOFT.wood[2|3]° (16 / 17 / 18, 18.5 / 19.5 / 20.5), as real fairway and hybrid hosels are; a
+      // degree is a degree of launch and LOFT.woodSpinPerDeg rpm. One model can be in two slots, so a wood's loft is kept
+      // by model and slot: career.lofts['f-qi4d#2'] (a driver's by model alone, as before). i: the club's slot (CLUBS index).
+      const LOFT = { base: 10.5, spinPerDeg: 200, std: [9, 10.5, 12], low: [8, 9, 10.5], wood: { 1: 1.5, 2: 1, 3: 1 }, woodSpinPerDeg: 250 };
+      const loftHalf = (x) => Math.round(x * 2) / 2;
+      const loftSlot = (m) => SHOP.testClub[m.kind];                        // (a slot, when none is given: the driver's, the 3 wood's)
+      const loftStd = (m, i = loftSlot(m)) => (m.kind === 'driver' ? LOFT.base : loftHalf(BASE_CLUBS[i].loft + ((m.add && m.add.loft) || 0)));
+      function loftsOf(m, i) {
+        if (!m || m.cat === 'Used') return [];
+        if (m.kind === 'driver') return m.cat === 'Low spin' ? LOFT.low : LOFT.std;
+        if (m.kind !== 'wood') return [];
+        const at = i === undefined ? loftSlot(m) : i, st = LOFT.wood[at];
+        if (!st) return [];
+        const s = loftStd(m, at);
+        return [loftHalf(s - st), s, loftHalf(s + st)];
+      }
+      const loftKey = (id, i) => (CLUB_MODELS[id] && CLUB_MODELS[id].kind === 'wood' ? `${id}#${i === undefined ? loftSlot(CLUB_MODELS[id]) : i}` : id);
+      function loftSet(c, m, L, i) {                  // c: a club built from the base and the model (modelMods); L: degrees
+        const at = i === undefined ? loftSlot(m) : i, d = loftsOf(m, at).includes(L) ? L - loftStd(m, at) : 0;
+        if (d) Object.assign(c, { loft: c.loft + d, dynLoft: c.dynLoft + d, spin: c.spin + (m.kind === 'wood' ? LOFT.woodSpinPerDeg : LOFT.spinPerDeg) * d * ((m.x && m.x.spin) || 1) });
         return c;
       }
-      const loftFor = (id) => { const L = career && career.lofts && career.lofts[id]; return loftsOf(CLUB_MODELS[id]).includes(L) ? L : LOFT.base; };
+      // your loft for a model in slot i (its standard one if you never set it; LOFT.base for a club with no choice)
+      const loftFor = (id, i) => {
+        const m = CLUB_MODELS[id], opts = loftsOf(m, i);
+        if (!opts.length) return LOFT.base;
+        const L = career && career.lofts && career.lofts[loftKey(id, i)];
+        return opts.includes(L) ? L : loftStd(m, i === undefined ? loftSlot(m) : i);
+      };
       /*</tour>*/
       // Swing audit S5.6 (the user's choice: automatic): a strong-lofted iron set's PW (44.5° or less) leaves ~20 yds before
       // a 50° gap wedge, so the gap wedge slot becomes the set's approach wedge, as real sets of this kind are sold: its
@@ -19666,7 +19712,7 @@
           Object.assign(c, BASE_CLUBS[i]);
           const id = /*<tour>*/careerOn ? (demo && demo.idx === i && demo.on ? demo.model : career.bag[i]) : /*</tour>*/arc ? ARCADE_BAG[i] : null;
           if (id && CLUB_MODELS[id]) Object.assign(c, modelMods(CLUB_MODELS[id], i), { model: id });
-          /*<tour>*/if (careerOn && id && CLUB_MODELS[id]) loftSet(c, CLUB_MODELS[id], demo && demo.idx === i && demo.on && demo.loft ? demo.loft : loftFor(id));     // (DRIVER LOFTS)
+          /*<tour>*/if (careerOn && id && CLUB_MODELS[id]) loftSet(c, CLUB_MODELS[id], demo && demo.idx === i && demo.on && demo.loft ? demo.loft : loftFor(id, i), i);     // (DRIVER AND WOOD LOFTS)
           /*</tour>*/
         });
         if (/*<tour>*/careerOn || /*</tour>*/arc) fitApproachWedge();
@@ -19695,7 +19741,7 @@
         for (const f of Object.keys(c)) if (!(f in BASE_CLUBS[i])) delete c[f];
         Object.assign(c, BASE_CLUBS[i]);
         if (id && CLUB_MODELS[id]) Object.assign(c, modelMods(CLUB_MODELS[id], i), { model: id });
-        if (id && CLUB_MODELS[id] && L) loftSet(c, CLUB_MODELS[id], L);
+        if (id && CLUB_MODELS[id] && L) loftSet(c, CLUB_MODELS[id], L, i);
         if (i === CI_GW && pwModel && CLUB_MODELS[pwModel]) fitApproachWedge(c, { ...BASE_CLUBS[CI_PW], ...modelMods(CLUB_MODELS[pwModel], CI_PW), model: pwModel });
         try { return fn(); } finally { for (const f of Object.keys(c)) delete c[f]; Object.assign(c, saved); }
       }
@@ -20662,10 +20708,12 @@
       let shopTab = 'iron';
       // the model's numbers, from a stock swing at standard stats (so the bars compare clubs, not your game)
       const shopStatCache = new Map();
-      function shopStats(id, L = LOFT.base) {          // (L: a driver's loft, DRIVER LOFTS)
+      function shopStats(id, L = null) {          // (L: a driver's loft, or a wood's as its test club, the 3 wood: DRIVER AND WOOD LOFTS)
+        const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind];
+        if (L === null) L = loftsOf(m, i).length ? loftStd(m, i) : LOFT.base;
         const ck = `${id}@${L}`;
         if (shopStatCache.has(ck)) return shopStatCache.get(ck);
-        const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind], b = BASE_CLUBS[i], c = loftSet({ ...b, ...modelMods(m, i) }, m, L);
+        const b = BASE_CLUBS[i], c = loftSet({ ...b, ...modelMods(m, i) }, m, L, i);
         const r = computeImpact(stockSwing(1), { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 }, c,
           { lie: 'fairway', slope: 'flat', power: 5, dex: 5, composure: 5, badStreak: 0, teed: m.kind === 'driver', stock: true }, () => 0.5);
         // landed on a green, so "Stopping" is how far it rolls there (swing audit S5.3: the bar read the landing angle at the
@@ -20735,9 +20783,13 @@
       const LUX_CAT = (cat) => cat === 'Luxury' ? '<div class="sh-cat model lux">✦ Luxury · the members\' cabinet <span>plays like the best of the rest · for showing off</span></div>' : `<div class="sh-cat model">${cat}</div>`;
       // DRIVER LOFTS in the shop: a driver you own (in the bag or the locker) shows its own loft, and a click sets it, free;
       // another's loft is picked on its card (shopLoft) and goes with it when you buy it, try it or compare it
+      // (a wood's, by slot: shopLoft['f-qi4d#2'], yours in that slot or not)
       const shopLoft = {};
-      const shopOwns = (id) => SHOP.slots[CLUB_MODELS[id].kind].some((i) => career.bag[i] === id || spareAt(i, id));
-      const shopLoftOf = (id) => (!loftsOf(CLUB_MODELS[id]).length ? LOFT.base : shopOwns(id) ? loftFor(id) : loftsOf(CLUB_MODELS[id]).includes(shopLoft[id]) ? shopLoft[id] : LOFT.base);
+      const shopOwnsAt = (id, i) => career.bag[i] === id || !!spareAt(i, id);
+      function shopLoftOf(id, i = loftSlot(CLUB_MODELS[id])) {
+        const m = CLUB_MODELS[id], opts = loftsOf(m, i), k = loftKey(id, i);
+        return !opts.length ? LOFT.base : shopOwnsAt(id, i) ? loftFor(id, i) : opts.includes(shopLoft[k]) ? shopLoft[k] : loftStd(m, i);
+      }
       // THE FLIGHT COMPARISON (user request 2026-12-06: "a comparison infographic type tile ... select the make and model,
       // and it will show you the trajectories ... the apex height, the carry, etc., as a quick comparison guide ... the
       // same for the other clubs as well"; the user's choice: your own swing, up to 3 picks). At the top of each club tab:
@@ -20752,14 +20804,18 @@
       const CMP_MAX = 3, CMP_COL = ['#ff3ea5', '#f2c94c', '#4fd1e8'], CMP_YOURS = ['#e9e6dc', '#b4ad9c', '#8a8478'];
       const shopCmp = { driver: [], wood: [], iron: [], wedge: [], putter: [] };
       const cmpMulti = (kind) => kind !== 'iron' && SHOP.slots[kind] && SHOP.slots[kind].length > 1;
-      const cmpKey = (id, L, i) => { const m = CLUB_MODELS[id]; return loftsOf(m).length ? `${id}@${L}` : cmpMulti(m.kind) && i !== undefined ? `${id}#${i}` : id; };
+      // (a key: the model, its loft if it has a choice, its slot on a woods or wedges tab: 'd-qi4d@9', 'f-qi4d@16#2', 'w-sm10#13')
+      const cmpKey = (id, L, i) => {
+        const m = CLUB_MODELS[id], at = i === undefined ? SHOP.testClub[m.kind] : i, adj = loftsOf(m, at).length ? `@${L}` : '';
+        return cmpMulti(m.kind) && i !== undefined ? `${id}${adj}#${i}` : `${id}${adj}`;
+      };
       const cmpParse = (k) => { const [a, s] = String(k).split('#'), [id, l] = a.split('@'), m = CLUB_MODELS[id]; return { id, L: l ? +l : LOFT.base, i: s !== undefined ? +s : m ? SHOP.testClub[m.kind] : 0 }; };
       const cmpCache = new Map();
       function cmpFlight(id, L, i = SHOP.testClub[CLUB_MODELS[id].kind]) {
         const eff = careerStats(), pw = career.bag[CI_PW], key = `${id}@${L}#${i}|${eff.power}|${eff.dex}|${career.seed}|${i === CI_GW ? pw : ''}`;
         if (cmpCache.has(key)) return cmpCache.get(key);
         const m = CLUB_MODELS[id], teed = m.kind === 'driver';
-        const c = loftSet({ ...BASE_CLUBS[i], ...modelMods(m, i), model: id }, m, L);
+        const c = loftSet({ ...BASE_CLUBS[i], ...modelMods(m, i), model: id }, m, L, i);
         // (the gap wedge's slot is an approach wedge behind a strong-lofted iron set: S5.6, as in your bag)
         if (i === CI_GW && CLUB_MODELS[pw]) fitApproachWedge(c, { ...BASE_CLUBS[CI_PW], ...modelMods(CLUB_MODELS[pw], CI_PW), model: pw });
         const r = computeImpact(stockSwing(1), { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 }, c,
@@ -20789,12 +20845,12 @@
         const slots = multi ? [...new Set(picks.map((p) => p.i))].sort((a, b) => a - b) : [SHOP.testClub[kind]];
         if (multi && !slots.length) { const at = SHOP.slots[kind].find((s) => cmpMine(s) && !career.out.includes(s)); if (at !== undefined) slots.push(at); }
         const rows = [];
-        for (const i of slots) { const id = cmpMine(i), n = rows.length; if (id) rows.push({ key: cmpKey(id, loftFor(id), i), id, L: loftFor(id), i, col: CMP_YOURS[n % CMP_YOURS.length], yours: true }); }
+        for (const i of slots) { const id = cmpMine(i), n = rows.length; if (id) rows.push({ key: cmpKey(id, loftFor(id, i), multi ? i : undefined), id, L: loftFor(id, i), i, col: CMP_YOURS[n % CMP_YOURS.length], yours: true }); }
         picks.forEach((p, n) => { if (!rows.some((r) => r.yours && r.key === p.key)) rows.push({ ...p, col: CMP_COL[n % CMP_COL.length] }); });
         const eff = careerStats(), i0 = SHOP.testClub[kind];
         let h = `<div class="sh-cmp"><div class="cmp-h"><b>📈 Compare the flights</b><span>${rows.some((r) => r.yours) ? 'Yours (dashed)' : 'None of yours in the bag'} against up to ${CMP_MAX} picks · `
           + `${multi ? 'each as the club you pick it for' : `each as a ${BASE_CLUBS[i0].name.toLowerCase()}`}, a stock swing at your Power ${eff.power}, from the fairway, no wind</span></div>`;
-        if (!rows.length) return `${h}<div class="cmp-empty">${multi ? 'Pick a slot under Compare as' : 'Tick ＋ Compare'} on up to ${CMP_MAX} clubs below to see their flights side by side.</div></div>`;
+        if (!rows.length) return `${h}<div class="cmp-empty">${multi ? 'Tick ＋ Compare for a club' : 'Tick ＋ Compare'} on up to ${CMP_MAX} clubs below to see their flights side by side.</div></div>`;
         const F = rows.map((r) => ({ ...r, f: cmpFlight(r.id, r.L, r.i) }));
         const W = 640, H = 200, ml = 34, mr = 14, mt = 12, mb = 24, step = kind === 'wedge' ? 20 : kind === 'iron' ? 25 : 50;
         const xMax = Math.max(step, Math.ceil(Math.max(...F.map((r) => r.f.total)) / step) * step);
@@ -20812,7 +20868,7 @@
         // a pick's numbers against yours in the same slot (none if you carry nothing there)
         const r0 = (v) => Math.round(v), baseOf = (r) => F.find((y) => y.yours && y.i === r.i);
         const dv = (r, k) => { const b = baseOf(r); return r.yours || !b || r0(r.f[k] - b.f[k]) === 0 ? '' : `<small class="${r.f[k] > b.f[k] ? 'up' : 'dn'}">${r.f[k] > b.f[k] ? '+' : '−'}${Math.abs(r0(r.f[k] - b.f[k]))}</small>`; };
-        const name = (r) => `${CLUB_MODELS[r.id].brand} ${CLUB_MODELS[r.id].name}${loftsOf(CLUB_MODELS[r.id]).length ? ` · ${r.L}°` : ''}${multi ? ` · <b>${r.f.club}</b>` : ''}`;
+        const name = (r) => `${CLUB_MODELS[r.id].brand} ${CLUB_MODELS[r.id].name}${multi ? ` · <b>${r.f.club}</b>` : ''}${loftsOf(CLUB_MODELS[r.id], r.i).length ? ` · ${r.L}°` : ''}`;
         const anyBase = F.some((r) => !r.yours && baseOf(r)), noBase = F.some((r) => !r.yours && !baseOf(r));
         h += `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${svg}</svg>`
           + '<table class="cmp-tbl"><tr><th></th><th>Club</th><th>Carry</th><th>Total</th><th>Apex</th><th>Launch</th><th>Spin</th><th>Comes down</th><th></th></tr>'
@@ -20821,7 +20877,7 @@
             + `<td>${r0(r.f.apex)}${dv(r, 'apex')}</td><td>${r.f.vla.toFixed(1)}°</td><td>${Math.round(r.f.spin).toLocaleString()}</td><td>${r0(r.f.land)}°</td>`
             + `<td>${r.yours ? '' : `<button data-cmpx="${r.key}" title="Take it off the chart">✕</button>`}</td></tr>`).join('') + '</table>'
           + `<div class="cmp-foot">Yards. The ring is where it lands, the dot its highest point${anyBase ? `; the small numbers are against yours${multi ? ' in the same slot' : ''}` : ''}${noBase ? `; ${multi ? 'a pick with none is for a club you don\'t carry' : 'you carry none of these'}` : ''}.`
-          + `${shopCmp[kind].length < CMP_MAX ? ` ${multi ? 'Pick a slot under Compare as' : 'Tick ＋ Compare'} on ${shopCmp[kind].length ? 'more clubs' : `up to ${CMP_MAX} clubs`} below.` : ''}</div></div>`;
+          + `${shopCmp[kind].length < CMP_MAX ? ` Add ${shopCmp[kind].length ? 'more' : `up to ${CMP_MAX}`} from the cards below.` : ''}</div></div>`;
         return h;
       }
       // THE PUTTER COMPARISON (user request 2026-12-06: "add the comparison chart to the putters tab too"). A putt has no
@@ -20902,7 +20958,11 @@
         const slots = SHOP.slots[m.kind];
         const ownedAt = slots.filter((i) => career.bag[i] === id), owned = ownedAt.length > 0;
         const spareSlots = slots.filter((i) => spareAt(i, id)), spare = spareSlots.length > 0;     // (in your locker)
-        const lofts = loftsOf(m), L = shopLoftOf(id), s = shopStats(id, L);     // (DRIVER LOFTS: yours is set; another's is picked here)
+        // (DRIVER AND WOOD LOFTS: yours is set; another's is picked here. A driver's one loft row; a wood's, one per club,
+        // and its bars and its range demo are its 3 wood's)
+        const lofts = m.kind === 'driver' ? loftsOf(m) : [], L = shopLoftOf(id), ti = SHOP.testClub[m.kind];
+        const tryL = loftsOf(m, ti).length ? shopLoftOf(id, ti) : null, s = shopStats(id, tryL);
+        const slotL = (i) => (loftsOf(m, i).length && m.kind === 'wood' ? ` ${shopLoftOf(id, i)}°` : '');
         const bias = shopBias(s);
         const forSale = m.price > 0;
         // SPONSORS: a kind your sponsor covers takes only their models (the rest are locked), and theirs are free
@@ -20916,17 +20976,26 @@
           const per = m.price;
           for (const i of slots) {
             btns += career.bag[i] === id ? `<button disabled>✓ ${SLOT_NAME(i)}</button>` : spareAt(i, id) ? `<button class="buy" data-swap="${id}" data-slot="${i}">${slots.length > 1 ? `${SLOT_NAME(i)} · ` : ''}In your locker · swap in</button>`
-              : van ? `<button class="buy" data-van="${id}" data-slots="${i}">${slots.length > 1 ? `${SLOT_NAME(i)} · ` : ''}free from ${sponsorOf().brand}</button>`
-              : forSale ? `<button class="buy" data-buy="${id}" data-slots="${i}" ${career.cash < per ? 'disabled' : ''}>${slots.length > 1 ? `${SLOT_NAME(i)} · ` : 'Buy · '}${money(per)}</button>` : '';
+              : van ? `<button class="buy" data-van="${id}" data-slots="${i}">${slots.length > 1 ? `${SLOT_NAME(i)}${slotL(i)} · ` : ''}free from ${sponsorOf().brand}</button>`
+              : forSale ? `<button class="buy" data-buy="${id}" data-slots="${i}" ${career.cash < per ? 'disabled' : ''}>${slots.length > 1 ? `${SLOT_NAME(i)}${slotL(i)} · ` : 'Buy · '}${money(per)}</button>` : '';
           }
           if (!forSale && !owned && !spare) btns = '<button disabled>Not for sale</button>';      // (a used club: only yours to swap back, never to buy)
         }
-        if (!owned || m.kind !== 'iron') btns += `<button data-try="${id}">Try it on the range${lofts.length ? ` · ${L}°` : ''}</button>`;
+        if (!owned || m.kind !== 'iron') btns += `<button data-try="${id}">Try it on the range${tryL ? ` · ${m.kind === 'wood' ? `${SLOT_NAME(ti)} ` : ''}${tryL}°` : ''}</button>`;
         // (THE FLIGHT COMPARISON: yours is always on it. The woods and the wedges: a chip for each slot, "Compare as")
         const multi = cmpMulti(m.kind), ck = cmpKey(id, L), on = shopCmp[m.kind].includes(ck), own = cmpOwn(m.kind);
         if (!multi) btns += own && cmpKey(own, loftFor(own)) === ck ? '<button disabled>On the chart · yours</button>'
           : `<button class="cmp${on ? ' on' : ''}" data-cmp="${ck}">${on ? '✓ Comparing · remove' : `＋ Compare${lofts.length ? ` the ${L}°` : ''}`}</button>`;
-        const cmpRow = !multi ? '' : `<div class="sh-loft sh-cmpas"><span>Compare as</span>${slots.map((i) => {
+        // a wood with lofts: a row for each club it can be, its lofts and its Compare (WOOD LOFTS)
+        const woodRows = m.kind === 'wood' && loftsOf(m, slots[0]).length;
+        const slotRow = (i) => {
+          const Li = shopLoftOf(id, i), k = cmpKey(id, Li, i), son = shopCmp[m.kind].includes(k);
+          const chip = career.bag[i] === id ? '<button class="cmp" disabled title="Yours: on the chart whenever a pick is for this club">yours on the chart</button>'
+            : `<button data-cmp="${k}" class="cmp${son ? ' on' : ''}" title="${son ? 'Take it off the chart' : `Its flight as your ${SLOT_NAME(i)}, at ${Li}°`}">${son ? '✓ Comparing' : '＋ Compare'}</button>`;
+          return `<div class="sh-loft"><span>${SLOT_NAME(i)}</span>${loftsOf(m, i).map((x) => `<button data-loft="${id}" data-l="${x}" data-slot="${i}" class="${x === Li ? 'on' : ''}">${x}°</button>`).join('')}${chip}</div>`;
+        };
+        const cmpRow = !multi ? '' : woodRows ? `<div class="sh-slots">${slots.map(slotRow).join('')}<div class="sh-loft"><i>Loft: pick one for each club before you buy it; yours change free, any time</i></div></div>`
+          : `<div class="sh-loft sh-cmpas"><span>Compare as</span>${slots.map((i) => {
           const k = cmpKey(id, L, i), son = shopCmp[m.kind].includes(k);
           return career.bag[i] === id ? `<button disabled title="Yours: on the chart whenever a pick is for this club">${SLOT_NAME(i)} · yours</button>`
             : `<button data-cmp="${k}" class="${son ? 'on' : ''}" title="${son ? 'Take it off the chart' : `Its flight as your ${SLOT_NAME(i)}`}">${son ? '✓ ' : ''}${SLOT_NAME(i)}</button>`;
@@ -20985,7 +21054,7 @@
         for (const [k, id] of Object.entries(career.bag)) {
           const i = +k, bag = inBag(i), snapped = career.snapped.includes(i);
           const btn = bag ? `<button data-locker="${i}">Put in the locker</button>` : `<button data-tobag="${i}" ${carried() >= SHOP.bagMax ? 'disabled' : ''}>Put in the bag</button>`;
-          h += `<div class="sh-row${bag ? '' : ' locker'}${snapped ? ' snapped' : ''}"><b>${CLUBS[i].name}</b><i>${modelName(id)}${loftsOf(CLUB_MODELS[id]).length ? ` · ${loftFor(id)}°` : ''}${isIssued(i, id) ? ' · 💼 from a sponsor' : ''}${snapped ? ' · snapped' : bag ? '' : ' · in your locker'}</i>${btn}</div>`;
+          h += `<div class="sh-row${bag ? '' : ' locker'}${snapped ? ' snapped' : ''}"><b>${CLUBS[i].name}</b><i>${modelName(id)}${loftsOf(CLUB_MODELS[id], i).length ? ` · ${loftFor(id, i)}°` : ''}${isIssued(i, id) ? ' · 💼 from a sponsor' : ''}${snapped ? ' · snapped' : bag ? '' : ' · in your locker'}</i>${btn}</div>`;
         }
         h += `<div class="sh-row"><b>Putter</b><i>${PUTTERS[career.putter].name}</i><span></span></div>`;
         // the clubs you've replaced: in the locker, free to swap back (an iron set as one row)
@@ -21044,18 +21113,18 @@
         if (!sponsorAllows(id)) return;                                                 // (under contract: that kind is your sponsor's)
         if (career.cash < price || (m.lux && !luxBuyConfirm(modelName(id), price))) return;
         career.cash -= price;
-        const L = shopLoftOf(id);                            // (DRIVER LOFTS: the loft picked on its card)
-        if (loftsOf(m).length) career.lofts = { ...(career.lofts || {}), [id]: L };
+        const adj = loftsOf(m, slots[0]).length > 0, L = shopLoftOf(id, slots[0]);     // (DRIVER AND WOOD LOFTS: the loft picked on its card, for that club)
+        if (adj) career.lofts = { ...(career.lofts || {}), [loftKey(id, slots[0])]: L };
         const old = slots.map((i) => career.bag[i]).filter(Boolean), waiting = [];
         for (const i of slots) if (slotIn(i, id)) waiting.push(CLUBS[i].name);
-        shopChanged(`Bought: ${modelName(id)}${loftsOf(m).length ? ` ${L}°` : ''}${m.kind === 'iron' ? ' irons (4–PW)' : ` ${slots.map(SLOT_NAME).join(', ')}`} for ${money(price)}.${loftsOf(m).length ? ' The loft can be changed free, any time.' : ''}${lockerNote(old, waiting)}`);
+        shopChanged(`Bought: ${modelName(id)}${adj && m.kind === 'driver' ? ` ${L}°` : ''}${m.kind === 'iron' ? ' irons (4–PW)' : ` ${slots.map(SLOT_NAME).join(', ')}`}${adj && m.kind !== 'driver' ? ` at ${L}°` : ''} for ${money(price)}.${adj ? ' The loft can be changed free, any time.' : ''}${lockerNote(old, waiting)}`);
       }
       // SPONSORS: one of your sponsor's models, free from their tour van (an iron set whole, the rest a club at a time)
       function shopVan(id, slots) {
         const m = CLUB_MODELS[id];
         if (!m || !sponsorFree(id) || !slots.every((i) => SHOP.slots[m.kind].includes(i))) return;
         const old = slots.map((i) => career.bag[i]).filter((x) => x && x !== id), waiting = [];
-        if (loftsOf(m).length) career.lofts = { ...(career.lofts || {}), [id]: shopLoftOf(id) };     // (DRIVER LOFTS)
+        for (const i of slots) if (loftsOf(m, i).length) career.lofts = { ...(career.lofts || {}), [loftKey(id, i)]: shopLoftOf(id, i) };     // (DRIVER AND WOOD LOFTS)
         for (const i of slots) if (sponsorIssue(i, id)) waiting.push(CLUBS[i].name);
         shopChanged(`From ${sponsorOf().brand}'s tour van: ${modelName(id)}${m.kind === 'iron' ? ' irons (4–PW)' : ` ${slots.map(SLOT_NAME).join(', ')}`}, free.${lockerNote(old, waiting)}`);
       }
@@ -21116,7 +21185,7 @@
         if (d.useputter) { career.putter = d.useputter; state.putter = d.useputter; return shopChanged(`The ${PUTTERS[d.useputter].name} is in the bag.`); }
         if (d.try) return startDemo(d.try);
         if (d.tryputter) return startPutterDemo(d.tryputter);
-        if (d.loft) return shopSetLoft(d.loft, +d.l);
+        if (d.loft) return shopSetLoft(d.loft, +d.l, d.slot !== undefined ? +d.slot : undefined);
         if (d.cmp || d.cmpx) {                               // (THE FLIGHT COMPARISON: tick a club on, or off)
           const k = d.cmp || d.cmpx, { id } = cmpParse(k), kind = PUTTERS[k] ? 'putter' : CLUB_MODELS[id] && CLUB_MODELS[id].kind;     // (a putter: THE PUTTER COMPARISON)
           if (!kind || !shopCmp[kind]) return;
@@ -21125,16 +21194,19 @@
           return renderShop();
         }
       }
-      // a driver's loft: yours is set at once, free (an adjustable hosel); another's is picked for buying, trying, comparing
-      function shopSetLoft(id, L) {
+      // a driver's loft, or a wood's in slot i: yours is set at once, free (an adjustable hosel); another's is picked for
+      // buying, trying, comparing
+      function shopSetLoft(id, L, i) {
         const m = CLUB_MODELS[id];
-        if (!m || !loftsOf(m).includes(L)) return;
-        if (!shopOwns(id)) { shopLoft[id] = L; return renderShop(); }
-        const was = loftFor(id);
+        if (!m) return;
+        const at = i === undefined ? loftSlot(m) : i, k = loftKey(id, at);
+        if (!loftsOf(m, at).includes(L)) return;
+        if (!shopOwnsAt(id, at)) { shopLoft[k] = L; return renderShop(); }
+        const was = loftFor(id, at);
         if (was === L) return;
-        const a = cmpFlight(id, was), b = cmpFlight(id, L);
-        career.lofts = { ...(career.lofts || {}), [id]: L };
-        shopChanged(`${modelName(id)} set to ${L}° (it was ${was}°), free. At your Power: carry ${Math.round(a.carry)} → ${Math.round(b.carry)} yds, total ${Math.round(a.total)} → ${Math.round(b.total)}, apex ${Math.round(a.apex)} → ${Math.round(b.apex)}.`);
+        const a = cmpFlight(id, was, at), b = cmpFlight(id, L, at);
+        career.lofts = { ...(career.lofts || {}), [k]: L };
+        shopChanged(`${modelName(id)}${m.kind === 'wood' ? ` ${SLOT_NAME(at)}` : ''} set to ${L}° (it was ${was}°), free. At your Power: carry ${Math.round(a.carry)} → ${Math.round(b.carry)} yds, total ${Math.round(a.total)} → ${Math.round(b.total)}, apex ${Math.round(a.apex)} → ${Math.round(b.apex)}.`);
       }
       // =====================================================================================================
       //  YOUR BAG (user request, 2026-11-19): the locker room, a page that just shows off what you play. Every model you
@@ -21205,7 +21277,7 @@
           const keep = { power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, seed: career && career.seed };
           Object.assign(state, { power: eff.power, dex: eff.dex, composure: eff.composure, perception: eff.perception });
           if (career) career.seed = G.seed || 0;
-          const L = G.lofts && loftsOf(CLUB_MODELS[G.bag[i]]).includes(G.lofts[G.bag[i]]) ? G.lofts[G.bag[i]] : null;     // (DRIVER LOFTS: theirs)
+          const gl = G.lofts && G.lofts[loftKey(G.bag[i], i)], L = loftsOf(CLUB_MODELS[G.bag[i]], i).includes(gl) ? gl : null;     // (DRIVER AND WOOD LOFTS: theirs)
           try { return withClubModel(i, G.bag[i], () => bagClubNumbers(i), G.bag[CI_PW], L); } finally {
             Object.assign(state, { power: keep.power, dex: keep.dex, composure: keep.composure, perception: keep.perception });
             if (career) career.seed = keep.seed;
@@ -21265,8 +21337,8 @@
       // (from: 'sponsor' = tried from the sponsors' desk, so Esc goes back there, not to the shop)
       const demoBack = () => (demo && demo.from === 'sponsor' ? 'the sponsors\' desk' : 'the shop');
       function startDemo(id, from = '') {
-        const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind], L = loftsOf(m).length ? shopLoftOf(id) : 0;
-        demo = { idx: i, model: id, on: true, from, loft: L };        // (loft: DRIVER LOFTS, the one picked on its card)
+        const m = CLUB_MODELS[id], i = SHOP.testClub[m.kind], L = loftsOf(m, i).length ? shopLoftOf(id, i) : 0;
+        demo = { idx: i, model: id, on: true, from, loft: L };        // (loft: DRIVER AND WOOD LOFTS, the one picked on its card for that club)
         applyCareerClubs(); careerToRange();
         if (state.practice) togglePractice();          // (user request 2026-12-04: a demo is never a practice swing; P left it on)
         state.club = i; refreshShotType(); renderBag();
@@ -24065,7 +24137,7 @@
       // Both are read with the same setup and lie, so the difference is the club; click a row (or its key again) to swap.
       function demoPairRows(i, pos) {
         const own = career.bag[i], c = CLUBS[i], sel = i === state.club;
-        const La = loftFor(own), Lb = demo.loft || LOFT.base;      // (DRIVER LOFTS: yours as set, the demo's as picked)
+        const La = loftFor(own, i), Lb = demo.loft || LOFT.base;      // (DRIVER AND WOOD LOFTS: yours as set, the demo's as picked)
         const a = withClubModel(i, own, () => lieRead(i), null, La), b = withClubModel(i, demo.model, () => lieRead(i), null, Lb);
         const d = (x, y) => { const v = Math.round(y - x); return `<b class="${v > 0 ? 'up' : v < 0 ? 'dn' : ''}">${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}</b>`; };
         // the rest of the numbers: the same stock shot's launch, and the spread of 36 ordinary swings (no wind)

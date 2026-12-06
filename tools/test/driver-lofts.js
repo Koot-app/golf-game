@@ -64,7 +64,8 @@
     await tab(k);
     const tile = $('shList').querySelector('.sh-cmp'), any = btn('[data-cmp]');
     await click(`[data-cmp="${any.dataset.cmp}"]`);
-    ok(tile && $('shList').querySelectorAll('.cmp-svg polyline').length >= 1 && !btn('[data-loft]'), `${k}: tile, compare works, no loft row (${$('shList').querySelectorAll('.cmp-tbl tr').length - 1} rows)`);
+    // (the woods have lofts too since the same day: tools/test/wood-lofts.js; the irons and wedges have none)
+    ok(tile && $('shList').querySelectorAll('.cmp-svg polyline').length >= 1 && (k === 'wood') === !!btn('[data-loft]'), `${k}: tile, compare works, ${k === 'wood' ? 'loft rows' : 'no loft row'} (${$('shList').querySelectorAll('.cmp-tbl tr').length - 1} rows)`);
     out.push('  ' + tbl().join('\n  '));
   }
   await tab('bag');
