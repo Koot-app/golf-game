@@ -8316,6 +8316,14 @@
       margin-top: 14px;
     }
 
+    /* the maker's rep, after an invitational win (sponsorCall): their pitch in a speech bubble under the crest */
+    .sp-ask .oc-say.sp-say {
+      margin: 14px auto 0;
+      max-width: 500px;
+      text-align: left;
+      line-height: 1.45;
+    }
+
     .sp-ask .oc-rows td {
       padding: 7px 8px;
       vertical-align: top;
@@ -11839,6 +11847,8 @@
       //  measured from the tee line: 0 = straight into you, 90 = from the right, 180 = from behind.
       //  Layout is in YARDS in the hole's own frame: +x = right of the tee line, -z = down the hole.
       //  The ball always sits at the world origin; the whole hole slides underneath it from shot to shot.
+      //  (halfWidth, user request 2026-12-05: Rolling Pines' fairways 20% wider, for new players, in the career and the
+      //  arcade alike; the first cut keeps its width and moves out with them)
       // =====================================================================================================
       const HOLES = [
         {
@@ -11847,8 +11857,6 @@
           fairwayFrom: 45, halfWidth: 20.4, firstCut: 9,                             // fairway starts 45 yds out; first cut = light rough
           green: { x: -140, z: -505, rx: 15, rz: 13, rot: 0.5 }, pin: [-143, -507],
           greenSurface: {
-      //  (halfWidth, user request 2026-12-05: Rolling Pines' fairways 20% wider, for new players, in the career and the
-      //  arcade alike; the first cut keeps its width and moves out with them)
             tilt: { x: -0.008, z: -0.012 },
             bumps: [{ x: -6, z: -4, amp: 5, sigma: 5 }, { x: 6, z: 5, amp: -4, sigma: 4.5 }, { x: -2, z: 7, amp: 3, sigma: 3.5 }]
           },
@@ -16924,6 +16932,7 @@
           if (session) { syncLoad(); loadFriends(true); }    // another PC may have played since; any challenges waiting?
           loadRecords();                                     // (the lobby's course-record plaque, and the season)
           renderSeason(); checkSeason(); noticeSeason();
+          if (career.spCall) setTimeout(sponsorCall, 500);     // (a maker wants a word after an invitational win)
         }
       }
       function closeClubhouse() {
@@ -21541,6 +21550,7 @@
         if (place === 1 && sponsorOf()) career.sponsor.title = true;
         const spay = sponsorPay(T.tier);
         const spOpen = sponsorLevel() > lv0 ? sponsorLevel() : 0;      // (a level of deals just opened)
+        if (spOpen) career.spCall = { lv: spOpen, tour: T.id, at: Date.now() };     // (a maker comes over in the clubhouse: sponsorCall)
         const marker = collectMarker();                     // money owed comes out of the prize (audit 7.1)
         t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, shown: false };
         if (place === 1) career.titles = [...(career.titles || []), { id: T.id, date: Date.now(), score: me.total }];
@@ -21885,6 +21895,43 @@
           career.cash -= cost; career.sponsor = null;
           sponsorChanged(`You bought out of the ${cur.brand} contract (${money(cost)}). Your bag is your own again.`);
         });
+      }
+      // ---- THE APPROACH (user request 2026-12-05: "after the invitational, you're approached by the sponsorship and
+      //      they're asking you that they want to sign you ... a button to take you to that sponsorship detail page"). A
+      //      win that opens a level of deals (settleTour: career.spCall) brings one of that level's makers over when you're
+      //      back in the clubhouse: their rep's pitch, what they'd pay and what you'd play. "See the offer" opens the
+      //      sponsors' desk with their deal's clubs showing; "Maybe later" leaves it (every offer is still at the desk).
+      //      Once: either button clears the call. The maker is one your bag already qualifies for if there is one.
+      function sponsorCaller(lv) {
+        const all = SPONSORS.filter((S) => S.lv === lv), fits = all.filter((S) => !sponsorSwaps(S).length);
+        const pool = fits.length ? fits : all;
+        return pool[((career.seed >>> 0) + (career.titles || []).length) % pool.length];
+      }
+      function sponsorCall() {
+        const c = career && career.spCall;
+        if (!c || !clubOpen || spAsk || outOpen || beatOpen || round.on) return;
+        const cur = sponsorOf();
+        if (sponsorLevel() < c.lv || (cur && cur.lv >= c.lv)) { delete career.spCall; careerSave(); return; }     // (nothing to offer now)
+        const S = sponsorCaller(c.lv), T = tourById(c.tour), fee = sponsorFee(S, career.tier), fit = !sponsorSwaps(S).length;
+        const n = SPONSORS.filter((x) => x.lv === c.lv).length - 1, ev = T ? `the ${T.short}` : 'that invitational';
+        const what = S.lv === 1 ? 'their putter' : S.lv === 3 ? 'most of a bag of theirs' : `their ${SP_KIND_WORD[S.iron ? 'iron' : S.wedge ? 'wedge' : 'driver']}${S.wood ? ' and woods' : ''}`;
+        const say = (c.lv === 1 ? `Great win at ${ev}. Everybody was watching your putter out there, and we'd like them watching ours. ${S.brand} wants to sign you to a putter deal.`
+          : c.lv === 2 ? `Two in a row. That doesn't happen by accident, and people have noticed. ${S.brand} wants ${what} in your bag.`
+            : `Three straight titles. You're the story on this circuit now, and ${S.brand} wants you on staff: ${what}.`)
+          + ` ${money(fee)} every time you finish a match, and the clubs are on us.`
+          + (fit ? ' You already play ours, so nothing in your bag has to change.' : '')
+          + (cur ? ` We know you're with ${cur.brand}. Sign with us and that contract ends, at no cost to you.` : '');
+        openSpAsk(`<div class="oc-kick">After ${ev}</div><div class="cd-face sp">${sponsorMark(S)}</div><div class="oc-big">${S.brand} would like a word</div>`
+          + `<div class="oc-sub">${SPONSOR.level[c.lv]} are open to you${c.lv > 1 ? `: ${c.lv} invitationals won in a row` : ''}</div>`
+          + `<div class="oc-say sp-say">“${say}”<i>— the ${S.brand} tour rep</i></div>`
+          + spAskRows([
+            ['The offer', `${money(fee)} for every match you finish<small>On the ${CAREER.tiers[career.tier]} circuit, for ${SPONSOR.term} matches. More on the bigger circuits.</small>`],
+            ['You\'d play', `${sponsorKit(S).join('<br>')}`],
+            n > 0 ? ['And', `${n} other maker${n === 1 ? '' : 's'} left an offer at the sponsors' desk`] : null,
+          ])
+          + `<div class="oc-btns"><button id="spAskNo">Maybe later (Esc)</button><button id="spAskYes" class="go">💼 See the offer (Enter)</button></div>`,
+        () => { spOpenId = S.id; openSponsors(); const el = $('spList').querySelector(`.cd-row[data-deal="${S.id}"]`); if (el) el.scrollIntoView({ block: 'start' }); });
+        delete career.spCall; careerSave();                    // (once: the desk keeps every offer)
       }
       // =====================================================================================================
       //  THE HUSTLER ON THE COURSE (chunk 3, user request): his shots are played out, turn by turn. His score on each hole
@@ -24849,7 +24896,7 @@
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
