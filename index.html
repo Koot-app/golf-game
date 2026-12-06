@@ -13092,7 +13092,10 @@
         // (bunkerFaceDeg, user direction 2026-11-20: on the beginner course a stock shot must always get out of a bunker,
         //  so no face is steeper than this from its foot to its top (makeDips); the later courses have the faces as
         //  built, where under the deep ones it takes a flop)
-        1: { course: 'Rolling Pines Muni', stimpAdd: -1, windMult: 0.7, mirror: false, obMult: 1, treeMult: 1, bunkerDepth: 0.75, bunkerFaceDeg: 22/*<tour>*/, rep: 0, entry: 0, desc: 'Public tracks, scruffy slow greens, small-time locals'/*</tour>*/ },
+        1: { course: 'Rolling Pines Muni', stimpAdd: -1, windMult: 0.7, mirror: false, obMult: 1, treeMult: 1, bunkerDepth: 0.75, bunkerFaceDeg: 22/*<tour>*/, rep: 0, entry: 0, desc: 'Public tracks, scruffy slow greens, small-time locals', career: { fwMult: 1.2 }/*</tour>*/ },
+        // (career.fwMult, user request 2026-12-05: "the first course ... make the fairways wider ... at least 15%": a
+        //  career round there, rival matches, the Muni Open and friend challenges, has fairways 20% wider; the rough
+        //  band beside them keeps its width and moves out with them. The arcade's Rolling Pines and its Top 10 stay.)
         // (holes: a course of its own, user request 2026-11-20: tier 2 plays HOLES_T2, not the muni's holes mirrored)
         // (course: user request 2026-11-20, a name that feels vaguely familiar, like somewhere you've played before; it was
         //  Palm Crest Resort while it played the muni's holes mirrored)
@@ -13141,6 +13144,7 @@
           ...def,
           desc: v.mirror ? def.desc.replace(/left|right/g, (w) => (w === 'left' ? 'right' : 'left')) : def.desc,
           ob: (def.ob || 45) * v.obMult,
+          halfWidth: def.halfWidth * (v.fwMult || 1),       // (fwMult: the plain fairways; a traced hole's stations stay as traced)
           stimp: Math.round(((def.stimp || 11.5) + v.stimpAdd) * 2) / 2,
           wind: def.wind ? { mph: Math.round(def.wind.mph * v.windMult), from: v.mirror ? (360 - def.wind.from) % 360 : def.wind.from } : def.wind,
           path: def.path.map(([x, z]) => [x * mx, z]),

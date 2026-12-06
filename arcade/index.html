@@ -8454,6 +8454,7 @@
           ...def,
           desc: v.mirror ? def.desc.replace(/left|right/g, (w) => (w === 'left' ? 'right' : 'left')) : def.desc,
           ob: (def.ob || 45) * v.obMult,
+          halfWidth: def.halfWidth * (v.fwMult || 1),
           stimp: Math.round(((def.stimp || 11.5) + v.stimpAdd) * 2) / 2,
           wind: def.wind ? { mph: Math.round(def.wind.mph * v.windMult), from: v.mirror ? (360 - def.wind.from) % 360 : def.wind.from } : def.wind,
           path: def.path.map(([x, z]) => [x * mx, z]),
