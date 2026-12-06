@@ -67,12 +67,18 @@ const H = [
       { c: [438, 452], rx: 5, rz: 5, rot: 0, type: 'bunker', depth: 3.5, note: 'front left' },
       { c: [507, 442], rx: 4.5, rz: 6, rot: 0.4, type: 'bunker', depth: 4.5, note: 'front right: the one to avoid' },
       { c: [502, 385], rx: 4, rz: 7, rot: 0.4, type: 'bunker', depth: 4, note: 'right' }] },
-  { yds: 394, back: 8, par: 4, hcp: 11, desc: 'Narrow chute curving left to a big tilted green', ob: 36, wind: [12, 340], stimp: 12, halfWidth: 14, firstCut: 5, treeGap: 2,
+  // (user request 2026-12-06: "the tee box is going to be slightly raised ... maybe 5 feet, and a very slight slope
+  //  downhill until you get to the dog leg. I want the first fairway section ... to be very wide, and it narrows as you
+  //  approach the dog leg ... quite narrow between either side of the fairway, which is lined with trees at the dog
+  //  leg". The fairway was 22-25 yds across all the way: now about 55 yds from where it starts (125 yds out), narrowing
+  //  to 14 yds at the corner, 235 yds out; the trees follow its edge (treeGap), so they close in there. The out of
+  //  bounds stands wider (36 -> 52) to take the wide section)
+  { yds: 394, back: 8, par: 4, hcp: 11, desc: 'Wide off the tee, narrowing to a tree-lined dogleg left', ob: 52, wind: [12, 340], stimp: 12, halfWidth: 14, firstCut: 5, treeGap: 2,
     ref: [[407, 1527], [535, 878], [451, 397]],
     path: [[407, 1527], [445, 1330], [472, 1185], [490, 1100], [512, 1000], [538, 878], [547, 800], [540, 700], [522, 600], [505, 500], [488, 450], [451, 397]],
-    stations: [[[472, 1185], 40, 41], [[490, 1100], 42, 43], [[512, 1000], 44, 45], [[538, 878], 45, 47], [[547, 800], 45, 46], [[540, 700], 43, 43], [[522, 600], 40, 40], [[505, 500], 38, 38], [[488, 452], 30, 30], [[470, 425], 20, 20]],
+    stations: [[[472, 1185], 100, 100], [[490, 1100], 105, 105], [[505, 1030], 95, 95], [[520, 960], 60, 60], [[532, 905], 34, 34], [[538, 878], 26, 26], [[547, 800], 28, 28], [[540, 700], 40, 40], [[522, 600], 40, 40], [[505, 500], 38, 38], [[488, 452], 30, 30], [[470, 425], 20, 20]],
     green: { c: [451, 397], rx: 15, rz: 13.5, rot: 0, shape: kidney(-125, 0.05, 0.06) }, pinOff: [4, -3],
-    terrain: { profile: [[0, 0], [0.5, -2], [1, -2]], roll: 0.2, note: 'very slightly downhill the first half, then fairly flat' },
+    terrain: { tee: [1.5, 25], profile: [[0, 0], [0.65, -2.5], [1, -2.5]], roll: 0.2, note: 'a tee 5 ft up, then very slightly downhill to the dogleg, then fairly flat' },
     surface: '{ tilt: { x: 0.010, z: -0.016 }, bumps: [{ x: -5, z: 2, amp: 3, sigma: 5 }] }',      // steeply back to front and right to left
     bunkers: [{ c: [438, 458], rx: 6.5, rz: 7.5, rot: 0.2, type: 'bunker', depth: 4.5, note: 'front left, the big one' }] },
   { yds: 187, back: 36, par: 3, hcp: 15, desc: 'Long par 3 to a green falling hard to the front', ob: 38, wind: [10, 20], stimp: 12.5, halfWidth: 13, firstCut: 5, treeGap: 3,
