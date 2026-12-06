@@ -8,6 +8,8 @@
 //   back      yards the tee is moved straight back from the traced one (a longer set of tees)
 //   path      the centre line, down the middle of the fairway
 //   stations  [point on the line, left px, right px]: the fairway's half-widths there, square to the line
+//   lightTo   [point on the line, left yds, right yds]: the first cut reaches at least this far from the line there
+//             (yards, not scaled), between the first and last: the fairway narrows inside a corridor that doesn't
 //   gaps      [[from point, to point], ...]: no fairway between them
 //   green     { c, rx, rz, rot, shape }; pinOff [x, z] yards from its centre (+z = toward the tee)
 //   surface   the greenSurface, as source text
@@ -15,8 +17,9 @@
 //             to], rx: rz: its half-width (yds), rot: 0, type: 'bunker', depth, fall } (no c: it goes round the green's
 //             middle, from bearing `from` to `to` in degrees, 0 = straight up the screenshot, + = clockwise; the game
 //             sets its radius so a collar clears the green: seatGreensideBunkers). fall: the collar falls into the sand
-//             by this share of the depth, in place of a lip (a ball off the green runs in)
-//   water / groves / fescue   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
+//             by this share of the depth, in place of a lip (a ball off the green runs in). low: true: a greenside
+//             bunker down on the skirt's ground below the green, not on the green's level complex (terrain.skirt)
+//   water / groves / fescue / heavyRough   [{ c, rx, rz, rot }];  trees [{ c, h }] single trees, h metres tall
 //             (a tree may give r, its canopy's radius in metres, in place of 0.3 x h: a tall slender one; and
 //             at: [x, z] yards from the tee, +x right and -z up the hole, in place of c: what teeWall() makes)
 //   teeAim    [lo, hi] degrees: from the tee the aim the game offers stays between these bearings (0 = straight up
@@ -28,7 +31,7 @@
 //             one half-width for each point: the lane's width changes along it; level: true: the rough's bank at the
 //             sides of the hole starts at this lane's first cut, not under it)
 //   terrain   the hole's ground (makeTerrain's def.terrain): { tee: [m, yds], rise: [yds, m], profile: [[f, m], ...],
-//             cant: [slope, f0, f1], roll: m, table: m } (makeTerrain explains them)
+//             cant: [slope, f0, f1], roll: m, table: m, skirt: [[deg, m, yds], ...] } (makeTerrain explains them)
 const fs = require('fs'), path = require('path');
 // green outlines: radius x (1 + sum amp*cos(k*theta - phase)); theta from the green's own +x (0 right, 90 the far side)
 const kidney = (at, a2 = 0.08, a3 = 0.09) => [[2, -a2, (2 * at + 720) % 360], [3, -a3, (3 * at + 1080) % 360]];   // a bite out of the edge at `at` degrees
@@ -89,6 +92,7 @@ function build(name, H, opts = {}) {
     L.push(`${I}  path: [${pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}],          // ${n0(len(pts) * s)} yds along the fairway, ${n0(Math.hypot(h.green.c[0] - tx, h.green.c[1] - ty) * s)} from tee to green`);
     L.push(`${I}  halfWidth: ${W === 1 ? h.halfWidth : n1(h.halfWidth * W)}, firstCut: ${h.firstCut},${h.treeGap !== undefined ? ` treeGap: ${h.treeGap},` : ''}`);
     L.push(`${I}  fairway: [${h.stations.map(([p, l, r]) => `[${P(p).join(', ')}, ${n1(l * s * W)}, ${n1(r * s * W)}]`).join(', ')}],`);
+    if (h.lightTo) L.push(`${I}  lightTo: [${h.lightTo.map(([p, l, r]) => `[${P(p).join(', ')}, ${l}, ${r}]`).join(', ')}],`);
     if (h.gaps) L.push(`${I}  fairwayGaps: [${h.gaps.map(([a, b]) => `[[${P(a).join(', ')}], [${P(b).join(', ')}]]`).join(', ')}],`);
     if (h.lanes) L.push(`${I}  lanes: [${h.lanes.map((l) => `{ pts: [${l.pts.map((p) => `[${P(p).join(', ')}]`).join(', ')}], w: ${Array.isArray(l.w) ? `[${l.w.join(', ')}]` : l.w}${l.rough ? ', rough: true' : ''}${l.level ? ', level: true' : ''} }`).join(', ')}],${h.lanes[0].note ? `        // ${h.lanes.map((l) => l.note).join('; ')}` : ''}`);
     const arr = (v) => (Array.isArray(v) ? `[${v.map(arr).join(', ')}]` : v);
@@ -99,12 +103,12 @@ function build(name, H, opts = {}) {
     L.push(`${I}  bunkers: [`);
     for (const b of h.bunkers) {
       // (an arc bunker, arc: [from, to] bearings round the green, at its middle; fall: the collar falling into it)
-      const c = b.arc ? g : P(b.c), more = `${b.arc ? `, arc: { a0: ${b.arc[0]}, a1: ${b.arc[1]} }` : ''}${b.fall ? `, fall: ${b.fall}` : ''}`;
+      const c = b.arc ? g : P(b.c), more = `${b.arc ? `, arc: { a0: ${b.arc[0]}, a1: ${b.arc[1]} }` : ''}${b.fall ? `, fall: ${b.fall}` : ''}${b.low ? ', low: true' : ''}`;
       L.push(`${I}    { x: ${c[0]}, z: ${c[1]}, rx: ${b.rx}, rz: ${b.rz}, rot: ${b.rot}, type: '${b.type}', depth: ${b.depth}${more} },        // ${b.note}`);
     }
     L.push(`${I}  ],`);
     L.push(`${I}  hardpan: [], water: [${(h.water || []).map(el).join(', ')}],${h.groves ? ` groves: [${h.groves.map(el).join(', ')}],` : ''}`
-      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = t.at || P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h}${t.r ? `, r: ${t.r}` : ''} }`; }).join(', ')}],` : ''}`
+      + `${h.fescue ? ` fescue: [${h.fescue.map(el).join(', ')}],` : ''}${h.heavyRough ? ` heavyRough: [${h.heavyRough.map(el).join(', ')}],` : ''}${h.trees ? ` trees: [${h.trees.map((t) => { const c = t.at || P(t.c); return `{ x: ${c[0]}, z: ${c[1]}, h: ${t.h}${t.r ? `, r: ${t.r}` : ''} }`; }).join(', ')}],` : ''}`
       + `${h.tallTrees ? ` tallTrees: [${h.tallTrees.map((t) => el(t).replace(/ }$/, `, k: ${t.k} }`)).join(', ')}],` : ''}`);
     L.push(`${I}},`);
     out.push(L.join('\n'));

@@ -5,7 +5,7 @@
 //   node tools/course/t3-trace.js          (rewrites HOLES_T3 in index.html)
 //   node tools/course/t3-trace.js --print  (prints it instead)
 // yds is the yardage of the tees in the screenshots (it sets the scale); back moves each tee to the back tees, so the
-// course plays 3,329 yds. hcp is the guide's handicap. terrain: each hole's ground, from the user's notes on the real holes
+// course plays 3,289 yds (the 6th's tee moved forward 4: user notes 2026-12-06). hcp is the guide's handicap. terrain: each hole's ground, from the user's notes on the real holes
 // (2026-12-03): the climbs and falls along it, and the tabletop greens.
 // Bunker depths are before the tier's x1.3 (TIERS[3].bunkerDepth).
 const { kidney, egg, peanut, build } = require('./trace-lib');
@@ -81,29 +81,50 @@ const H = [
     terrain: { tee: [1.5, 25], profile: [[0, 0], [0.65, -2.5], [1, -2.5]], roll: 0.2, note: 'a tee 5 ft up, then very slightly downhill to the dogleg, then fairly flat' },
     surface: '{ tilt: { x: 0.010, z: -0.016 }, bumps: [{ x: -5, z: 2, amp: 3, sigma: 5 }] }',      // steeply back to front and right to left
     bunkers: [{ c: [438, 458], rx: 6.5, rz: 7.5, rot: 0.2, type: 'bunker', depth: 4.5, note: 'front left, the big one' }] },
-  { yds: 187, back: 36, par: 3, hcp: 15, desc: 'Long par 3 to a green falling hard to the front', ob: 38, wind: [10, 20], stimp: 12.5, halfWidth: 13, firstCut: 5, treeGap: 3,
+  // (user notes 2026-12-06: "about 183 yard par 3" (it played 223: the tee had been moved 36 yds back); "the rough at the
+  //  back of the green is sloping upwards quite steeply, but there's also deep bunkers which are below the level of the
+  //  green there as well"; "the right-hand side approach to the green is a slight uphill, and the left-hand side to that
+  //  green is very steep. And the left-hand side of the green falls down very steeply into rough and bunkers". The
+  //  tabletop (0.8 m all round) gave way to a skirt: 10 ft up behind within about 8 yds, behind the back bunkers; 11 ft
+  //  down on the left within 4; a gentle 2 ft down on the right front. The front-left bunker moved out and down to the
+  //  foot of the bank (low), and another low one beside it on the left; the two back ones deeper)
+  { yds: 187, back: -4, par: 3, hcp: 15, desc: 'Uphill par 3 to a green falling hard to the front, and steeply away on the left', ob: 38, wind: [10, 20], stimp: 12.5, halfWidth: 13, firstCut: 5, treeGap: 3,
     ref: [[502, 1385], [459, 420]],
     path: [[502, 1385], [495, 1100], [490, 960], [486, 700], [480, 550], [459, 420]],
     stations: [[[490, 960], 68, 72], [[488, 900], 72, 76], [[486, 700], 74, 78], [[482, 550], 70, 74], [[476, 490], 52, 58], [[470, 465], 32, 38]],
     green: { c: [459, 420], rx: 9.5, rz: 13, rot: 0.48, shape: egg(-90, 0.06) }, pinOff: [-2, -3],
-    terrain: { profile: [[0, 0], [1, 3]], table: 0.8, roll: 0.2, note: 'uphill all the way to a tabletop green, falling off its left side into the deep bunkers' },
+    terrain: { profile: [[0, 0], [1, 3]], skirt: [[0, 2, 8], [40, 2, 8], [80, 0, 10], [125, -0.6, 15], [170, -1, 12], [-150, -2.5, 6], [-120, -3.5, 4], [-85, -3.5, 4], [-60, -3.5, 5], [-30, 1.5, 7]], roll: 0.2,
+      note: 'uphill all the way; behind the green the rough climbs steeply, on the left it falls steeply away, the right front a gentle rise' },
     surface: '{ tilt: { x: 0.011, z: -0.019 }, bumps: [{ x: 2, z: 4, amp: -2, sigma: 4 }] }',      // very steeply back to front, right to left
-    bunkers: [{ c: [370, 355], rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 5, note: 'left, the back lobe' },
-      { c: [366, 468], rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 5, note: 'left, the front lobe' },
-      { c: [520, 345], rx: 4.5, rz: 10, rot: 0.6, type: 'bunker', depth: 5, note: 'right, running back' },
+    bunkers: [{ c: [390, 338], rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 5.5, note: 'back left, deep, below the bank behind (user notes; moved a little round behind the green, out of the way of the bank on the left)' },
+      { c: [346, 478], rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 5, low: true, note: 'front left, down at the foot of the bank (user notes)' },
+      { c: [326, 404], rx: 4.5, rz: 5.5, rot: 0, type: 'bunker', depth: 5, low: true, note: 'left, down at the foot of the bank (user notes)' },
+      { c: [520, 345], rx: 4.5, rz: 10, rot: 0.6, type: 'bunker', depth: 5.5, note: 'right, running back, deep, below the bank behind (user notes)' },
       { c: [555, 405], rx: 6, rz: 5.5, rot: 0, type: 'bunker', depth: 4.5, note: 'front right' }] },
   { yds: 554, back: 6, par: 5, hcp: 1, desc: 'The long par 5: a narrowing lay-up, then over the creek', ob: 40, wind: [11, 170], stimp: 11.5, halfWidth: 16, firstCut: 5, treeGap: 3,
     ref: [[477, 1782], [355, 1155], [433, 682], [459, 298]],      // (the tee is below the screenshot: 233 yds back from the first target)
     path: [[477, 1782], [430, 1560], [382, 1420], [372, 1300], [355, 1155], [360, 1000], [372, 900], [388, 800], [408, 682], [412, 600], [415, 520], [425, 480], [440, 400], [459, 298]],
-    stations: [[[382, 1420], 50, 51], [[372, 1300], 51, 52], [[355, 1155], 54, 54], [[360, 1000], 50, 50], [[372, 900], 47, 47], [[388, 800], 42, 42], [[408, 682], 37, 37], [[412, 600], 34, 34], [[415, 520], 31, 31], [[424, 483], 26, 24],
+    // (user notes 2026-12-06: "a tee box at the top of a hill, slopes down quite steeply into the fairway below"; "this
+    //  fairway to be very wide at the start, and then as you approach the fairway bunker, it narrows. But this isn't the
+    //  main tree line narrowing ... the light rough kind of pinches in the fairway around that landing zone where the
+    //  bunker is"; "some small trees, single small trees peppered in on that light rough"; "some heavy rough around the
+    //  river". The fairway was 29-31 yds across to 300 yds out: now 48 from where it starts (140 yds) to 185, 22 through
+    //  the landing zone (250-280, the bunker's), then as it was. The first cut holds out to 29 yds either side
+    //  (lightTo) from the tee to 300, so the trees stand there, a few yards wider than before)
+    stations: [[[382, 1420], 83, 83], [[372, 1300], 80, 80], [[362, 1210], 52, 52], [[356, 1120], 38, 38], [[358, 1050], 38, 38], [[360, 1000], 42, 42], [[372, 900], 47, 47], [[388, 800], 42, 42], [[408, 682], 37, 37], [[412, 600], 34, 34], [[415, 520], 31, 31], [[424, 483], 26, 24],
       [[441, 396], 20, 20], [[450, 350], 18, 18]],
+    lightTo: [[[382, 1420], 29, 29], [[355, 1155], 29, 29], [[360, 1000], 27, 27], [[372, 900], 19, 19]],
     gaps: [[[425, 479], [441, 398]]],                           // the creek and the tall grass in front of the green
     green: { c: [459, 298], rx: 12, rz: 17, rot: 0, shape: egg(-90, 0.04) }, pinOff: [2, -6],
-    terrain: { profile: [[0, 0], [0.6, -8.5], [1, -8.5]], roll: 0.2, note: 'a long, steady descent off the tee through the first half, then fairly flat to the creek and the green (user direction 2026-12-04: "a little bit steeper and a little bit longer, so it flattens out later": was 6 m over the first half)' },
+    terrain: { tee: [7, 90], profile: [[0, 0], [0.6, -8.5], [1, -8.5]], roll: 0.2, note: 'a tee on top of a hill, 23 ft up, falling steeply to the fairway below (user notes 2026-12-06); then a long, steady descent through the first half, then fairly flat to the creek and the green (user direction 2026-12-04: "a little bit steeper and a little bit longer, so it flattens out later": was 6 m over the first half)' },
     surface: '{ tilt: { x: 0.002, z: -0.003 }, tiers: [{ x: 0, z: 1, ang: -Math.PI / 2, rise: 8, width: 9 }], bumps: [{ x: -5, z: 6, amp: -2, sigma: 4 }] }',      // flat at the back, then down to the front
     bunkers: [{ c: [418, 1075], rx: 5, rz: 7.5, rot: 0.1, type: 'fbunker', depth: 3, note: 'right edge of the landing zone' }],
     water: [{ c: [432, 440], rx: 26, rz: 3, rot: 0.15 }],        // the creek across the fairway
-    fescue: [{ c: [432, 442], rx: 30, rz: 9, rot: 0.15 }] },     // the tall grass either side of it
+    fescue: [{ c: [432, 442], rx: 30, rz: 9, rot: 0.15 }],       // the tall grass either side of it
+    heavyRough: [{ c: [432, 441], rx: 40, rz: 15, rot: 0.15 }],  // heavy rough round them, to the fairway's edges either side (user notes 2026-12-06)
+    // small single trees peppered in the light rough beside the landing zone (user notes 2026-12-06), yards from the tee
+    trees: [{ at: [-62, -215], h: 8 }, { at: [-70, -250], h: 7 }, { at: [-62, -284], h: 8.5 }, { at: [-61, -316], h: 7.5 },
+      { at: [-25, -224], h: 7 }, { at: [-20, -246], h: 8 }, { at: [-22, -300], h: 7.5 }, { at: [-23, -328], h: 8 }] },
   { yds: 146, back: 5, par: 3, hcp: 17, desc: 'Short par 3 to a sliver of green pinched by sand', ob: 34, wind: [9, 60], stimp: 12.5, halfWidth: 12, firstCut: 5, treeGap: 3,
     ref: [[487, 1368], [454, 455]],
     path: [[487, 1368], [478, 1100], [468, 835], [460, 700], [452, 600], [462, 468]],

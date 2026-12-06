@@ -7871,18 +7871,19 @@
           hardpan: [], water: [],
         },
         {
-          name: 'Hole 6', par: 3, si: 8, desc: 'Long par 3 to a green falling hard to the front', ob: 38, wind: { mph: 10, from: 20 }, stimp: 12.5,
-          path: [[0, 0], [-2, -91], [-3, -118], [-4, -169], [-5, -198], [-9, -223]],
+          name: 'Hole 6', par: 3, si: 8, desc: 'Uphill par 3 to a green falling hard to the front, and steeply away on the left', ob: 38, wind: { mph: 10, from: 20 }, stimp: 12.5,
+          path: [[0, 0], [-1, -51], [-2, -78], [-3, -129], [-4, -158], [-8, -183]],
           halfWidth: 10, firstCut: 5, treeGap: 3,
-          fairway: [[-3, -118, 10.5, 11], [-4, -130, 11, 11.5], [-4, -169, 11, 12], [-5, -198, 10.5, 11], [-6, -209, 8, 9], [-7, -214, 5, 5.5]],
-          terrain: { profile: [[0, 0], [1, 3]], table: 0.8, roll: 0.2 },
-          green: { x: -9, z: -223, rx: 9.5, rz: 13, rot: 0.48, shape: [[1, -0.06, 270], [3, 0.06, 90]] }, pin: [-11, -226],
+          fairway: [[-2, -78, 10.5, 11], [-3, -90, 11, 11.5], [-3, -129, 11, 12], [-4, -158, 10.5, 11], [-5, -169, 8, 9], [-6, -174, 5, 5.5]],
+          terrain: { profile: [[0, 0], [1, 3]], skirt: [[0, 2, 8], [40, 2, 8], [80, 0, 10], [125, -0.6, 15], [170, -1, 12], [-150, -2.5, 6], [-120, -3.5, 4], [-85, -3.5, 4], [-60, -3.5, 5], [-30, 1.5, 7]], roll: 0.2 },
+          green: { x: -8, z: -183, rx: 9.5, rz: 13, rot: 0.48, shape: [[1, -0.06, 270], [3, 0.06, 90]] }, pin: [-10, -186],
           greenSurface: { tilt: { x: 0.011, z: -0.019 }, bumps: [{ x: 2, z: 4, amp: -2, sigma: 4 }] },
           bunkers: [
-            { x: -26, z: -235, rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 5 },
-            { x: -27, z: -214, rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 5 },
-            { x: 3, z: -237, rx: 4.5, rz: 10, rot: 0.6, type: 'bunker', depth: 5 },
-            { x: 9, z: -226, rx: 6, rz: 5.5, rot: 0, type: 'bunker', depth: 4.5 },
+            { x: -22, z: -199, rx: 5.5, rz: 5, rot: 0, type: 'bunker', depth: 5.5 },
+            { x: -30, z: -172, rx: 5.5, rz: 6, rot: 0, type: 'bunker', depth: 5, low: true },
+            { x: -34, z: -186, rx: 4.5, rz: 5.5, rot: 0, type: 'bunker', depth: 5, low: true },
+            { x: 4, z: -197, rx: 4.5, rz: 10, rot: 0.6, type: 'bunker', depth: 5.5 },
+            { x: 10, z: -186, rx: 6, rz: 5.5, rot: 0, type: 'bunker', depth: 4.5 },
           ],
           hardpan: [], water: [],
         },
@@ -7890,15 +7891,16 @@
           name: 'Hole 7', par: 5, si: 1, desc: 'The long par 5: a narrowing lay-up, then over the creek', ob: 40, wind: { mph: 11, from: 170 }, stimp: 11.5,
           path: [[0, 0], [-19, -88], [-36, -139], [-40, -184], [-46, -237], [-44, -294], [-40, -331], [-34, -368], [-27, -411], [-25, -442], [-24, -471], [-20, -486], [-15, -515], [-8, -553]],
           halfWidth: 12.5, firstCut: 5, treeGap: 3,
-          fairway: [[-36, -139, 14.5, 14.5], [-40, -184, 14.5, 15], [-46, -237, 15.5, 15.5], [-44, -294, 14.5, 14.5], [-40, -331, 13.5, 13.5], [-34, -368, 12, 12], [-27, -411, 10.5, 10.5], [-25, -442, 10, 10], [-24, -471, 9, 9], [-21, -485, 7.5, 7], [-15, -517, 5.5, 5.5], [-11, -534, 5, 5]],
+          fairway: [[-36, -139, 24, 24], [-40, -184, 23, 23], [-44, -217, 15, 15], [-46, -250, 11, 11], [-45, -276, 11, 11], [-44, -294, 12, 12], [-40, -331, 13.5, 13.5], [-34, -368, 12, 12], [-27, -411, 10.5, 10.5], [-25, -442, 10, 10], [-24, -471, 9, 9], [-21, -485, 7.5, 7], [-15, -517, 5.5, 5.5], [-11, -534, 5, 5]],
+          lightTo: [[-36, -139, 29, 29], [-46, -237, 29, 29], [-44, -294, 27, 27], [-40, -331, 19, 19]],
           fairwayGaps: [[[-20, -486], [-15, -516]]],
-          terrain: { profile: [[0, 0], [0.6, -8.5], [1, -8.5]], roll: 0.2 },
+          terrain: { tee: [7, 90], profile: [[0, 0], [0.6, -8.5], [1, -8.5]], roll: 0.2 },
           green: { x: -8, z: -553, rx: 12, rz: 17, rot: 0, shape: [[1, -0.04, 270], [3, 0.04, 90]] }, pin: [-6, -559],
           greenSurface: { tilt: { x: 0.002, z: -0.003 }, tiers: [{ x: 0, z: 1, ang: -Math.PI / 2, rise: 8, width: 9 }], bumps: [{ x: -5, z: 6, amp: -2, sigma: 4 }] },
           bunkers: [
             { x: -23, z: -266, rx: 5, rz: 7.5, rot: 0.1, type: 'fbunker', depth: 3 },
           ],
-          hardpan: [], water: [{ x: -18, z: -501, rx: 26, rz: 3, rot: 0.15 }], fescue: [{ x: -18, z: -500, rx: 30, rz: 9, rot: 0.15 }],
+          hardpan: [], water: [{ x: -18, z: -501, rx: 26, rz: 3, rot: 0.15 }], fescue: [{ x: -18, z: -500, rx: 30, rz: 9, rot: 0.15 }], heavyRough: [{ x: -18, z: -500, rx: 40, rz: 15, rot: 0.15 }], trees: [{ x: -62, z: -215, h: 8 }, { x: -70, z: -250, h: 7 }, { x: -62, z: -284, h: 8.5 }, { x: -61, z: -316, h: 7.5 }, { x: -25, z: -224, h: 7 }, { x: -20, z: -246, h: 8 }, { x: -22, z: -300, h: 7.5 }, { x: -23, z: -328, h: 8 }],
         },
         {
           name: 'Hole 8', par: 3, si: 9, desc: 'Short par 3 to a sliver of green pinched by sand', ob: 34, wind: { mph: 9, from: 60 }, stimp: 12.5,
@@ -8182,6 +8184,7 @@
         const el = (o) => ({ ...o, x: o.x * YD, z: o.z * YD, rx: o.rx * YD, rz: o.rz * YD, rot: o.rot || 0 });
         h.groves = (def.groves || []).map(el);
         h.fescue = (def.fescue || []).map(el);
+        h.heavyRough = (def.heavyRough || []).map(el);
         h.specimens = (def.trees || []).map((t) => ({ x: t.x * YD, z: t.z * YD, h: t.h, r: t.r || 0 }));
         h.teeAim = def.teeAim || null;
         h.tallTrees = (def.tallTrees || []).map(el);
@@ -8209,7 +8212,14 @@
           return S[S.length - 1][j];
         };
         h.fwBase = (s, side) => Math.max(h.fw(s, side), H * 0.5);
-        h.cutHalf = (s, side) => h.fwBase(s, side) + cut;
+        const LT = (def.lightTo || []).map(([x, z, l, r]) => [nearOn(h.cl, x * YD, z * YD).s, l * YD, r * YD]).sort((a, b) => a[0] - b[0]);
+        const lightTo = (s, side) => {
+          if (!LT.length || s < LT[0][0] || s > LT[LT.length - 1][0]) return 0;
+          const j = side < 0 ? 1 : 2;
+          for (let i = 1; i < LT.length; i++) if (s <= LT[i][0]) { const a = LT[i - 1], b = LT[i], t = (s - a[0]) / (b[0] - a[0] || 1); return lerp(a[j], b[j], t * t * (3 - 2 * t)); }
+          return LT[LT.length - 1][j];
+        };
+        h.cutHalf = (s, side) => Math.max(h.fwBase(s, side) + cut, lightTo(s, side));
       }
       function pathPoint(s) {
         const cl = hole.cl; let i = 0;
@@ -8279,6 +8289,7 @@
         if ((n.s >= hole.from && n.d <= hole.fw(n.s, n.side) && !inFairwayGap(hole, n.s)) || le <= 0 || inEllipse(hole.green, x, z, 1.3) < 1) return 'fairway';
         for (const h of hole.hardpan) if (inEllipse(h, x, z) < 1) return 'hardpan';
         for (const f of hole.fescue) if (inEllipse(f, x, z) < 1) return 'fescue';
+        for (const p of hole.heavyRough) if (inEllipse(p, x, z) < 1) return 'heavy';
         return n.d <= hole.cutHalf(n.s, n.side) || le <= hole.cut || lr <= 0 ? 'light' : 'heavy';
       }
       const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -8343,7 +8354,7 @@
         slopeLie: 0.035,
       };
       const hillsFor = () => HILLS_ON && [HOLES_BASE, HOLES_T2, HOLES_T3, HOLES_T4].includes(holesFor(courseV));
-      const HILLS_DESIGNED = { bank: 0.002, bankMax: 1.5, greenFlat: [1.15, 1.6], waveLen: [70, 115], crossLen: 25, profileEase: 18, tableEdge: [1.7, 2.3], pondFlat: [6, 14], pondBank: [5.7, 9], pondGate: [0.5, 2], pondSnap: [5, 0.5], cantMax: 45, cantEase: 30 };
+      const HILLS_DESIGNED = { bank: 0.002, bankMax: 1.5, greenFlat: [1.15, 1.6], waveLen: [70, 115], crossLen: 25, profileEase: 18, tableEdge: [1.7, 2.3], pondFlat: [6, 14], pondBank: [5.7, 9], pondGate: [0.5, 2], pondSnap: [5, 0.5], cantMax: 45, cantEase: 30, skirtFrom: 3, skirtFade: [30, 60], skirtPad: [0.3, 1.2] };
       function makeTerrain(h, idx, def = null) {
         if (!hillsFor()) return null;
         const D = def && def.terrain, HD = HILLS_DESIGNED;
@@ -8384,25 +8395,38 @@
         const raw = D ? designedRaw : randomRaw;
         const tee = (x, z) => lerp(0, raw(x, z), smooth01(...HILLS.teeFlat, Math.hypot(x, z)));
         const E = tee(h.green.x, h.green.z);
-        const gb = (h.dips || []).filter((d) => d.type === 'bunker');
+        const gEdge = (x, z) => { const rg = Math.sqrt(inEllipse(h.green, x, z)); return rg > 1 ? Math.hypot(x - h.green.x, z - h.green.z) * (1 - 1 / rg) : 0; };
+        const SK = D && D.skirt && D.skirt.slice().sort((a, b) => a[0] - b[0]);
+        const skIn = SK && (() => { const p = pathPoint(Math.max(0, gS - 40)), dx = h.green.x - p.x, dz = h.green.z - p.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; })();
+        const skirtOff = (x, z) => {
+          const dE = gEdge(x, z);
+          if (!SK || dE <= 0 || dE >= HD.skirtFade[1]) return 0;
+          const dx = x - h.green.x, dz = z - h.green.z, b = Math.atan2(dx * -skIn.z + dz * skIn.x, dx * skIn.x + dz * skIn.z) / D2R;
+          let m = SK[0][1], yd = SK[0][2];
+          for (let k = 0; k < SK.length; k++) {
+            const a = SK[k], c = SK[(k + 1) % SK.length], a1 = k + 1 < SK.length ? c[0] : c[0] + 360, bb = b < a[0] ? b + 360 : b;
+            if (bb >= a[0] && bb <= a1) { const t = (bb - a[0]) / (a1 - a[0] || 1); m = lerp(a[1], c[1], t); yd = lerp(a[2], c[2], t); break; }
+          }
+          return m * smooth01(HD.skirtFrom, HD.skirtFrom + Math.max(1, yd * YD), dE) * (1 - smooth01(...HD.skirtFade, dE));
+        };
+        const gb = (h.dips || []).filter((d) => d.type === 'bunker' && !d.low);
         const onGreen = (x, z) => {
           const rg = Math.sqrt(inEllipse(h.green, x, z));
           let w = smooth01(...(D ? HD.greenFlat : HILLS.greenFlat), rg), up = table ? 1 - smooth01(...HD.tableEdge, rg) : 0;
           for (const d of gb) {
             const dx = x - d.x, dz = z - d.z;
             if (dx * dx + dz * dz < bunkerReach(d, d.qOut + 2.5) ** 2) {
-              const wb = smooth01(d.qOut + 0.9, d.qOut + 2.3, Math.sqrt(inEllipse(d, x, z)));
+              const pad = SK ? HD.skirtPad : [0.9, 2.3], wb = smooth01(d.qOut + pad[0], d.qOut + pad[1], Math.sqrt(inEllipse(d, x, z)));
               w = Math.min(w, wb); up = Math.max(up, table ? 1 - wb : 0);
             }
           }
-          return lerp(E, tee(x, z), w) + table * up;
+          return lerp(E, tee(x, z) + skirtOff(x, z), w) + table * up;
         };
         const rimLow = (w) => { let y = onGreen(w.x, w.z); for (let a = 0; a < 6.28; a += 0.5) { const u = Math.cos(a) * w.rx, v = Math.sin(a) * w.rz, c = Math.cos(w.rot || 0), s = Math.sin(w.rot || 0); y = Math.min(y, onGreen(w.x + u * c - v * s, w.z - (u * s + v * c))); } return y; };
         const rimPts = (w) => { const o = [[w.x, w.z]]; for (let a = 0; a < 6.28; a += 0.26) { const u = Math.cos(a) * w.rx, v = Math.sin(a) * w.rz, c = Math.cos(w.rot || 0), s = Math.sin(w.rot || 0); o.push([w.x + u * c - v * s, w.z - (u * s + v * c)]); } return o; };
         const ponds = D ? (h.water || []).map((w) => ({ w, y: rimLow(w), rim: rimPts(w) })) : [];
         const touch = (a, b) => inEllipse(b.w, a.w.x, a.w.z) < 1 || inEllipse(a.w, b.w.x, b.w.z) < 1 || a.rim.some(([x, z]) => b.rim.some(([x2, z2]) => (x - x2) ** 2 + (z - z2) ** 2 < HILLS.cell ** 2));
         for (let again = true; again;) { again = false; for (const a of ponds) for (const b of ponds) if (a !== b && a.y !== b.y && touch(a, b)) { a.y = b.y = Math.min(a.y, b.y); again = true; } }
-        const gEdge = (x, z) => { const rg = Math.sqrt(inEllipse(h.green, x, z)); return rg > 1 ? Math.hypot(x - h.green.x, z - h.green.z) * (1 - 1 / rg) : 0; };
         const G = E + table, snapOk = (p) => !p.snap && Math.abs(p.y - G) < HD.pondSnap[1];
         for (const p of ponds) if (snapOk(p) && p.rim.some(([x, z]) => gEdge(x, z) < HD.pondSnap[0])) { p.y = G; p.snap = true; }
         for (let again = true; again;) { again = false; for (const a of ponds) for (const b of ponds) if (a.snap && snapOk(b) && touch(a, b)) { b.y = G; b.snap = true; again = true; } }
@@ -8425,19 +8449,31 @@
           }
           return y;
         };
-        const M = HILLS.margin, c = HILLS.cell, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
-        const nx = Math.ceil((mapFullBounds.v1 - mapFullBounds.v0 + 2 * M) / c) + 1, nz = Math.ceil((mapFullBounds.u1 - mapFullBounds.u0 + 2 * M) / c) + 1;
-        const H = new Float32Array(nx * nz);
-        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-          const x = x0 + i * c, z = z0 + j * c, edge = Math.min(i, j, nx - 1 - i, nz - 1 - j) * c;
-          H[j * nx + i] = final(x, z) * smooth01(0, HILLS.edgeFade, edge);
-        }
-        const at = (x, z) => {
-          const fx = clamp((x - x0) / c, 0, nx - 1.001), fz = clamp((z - z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
+        const M = HILLS.margin, x0 = mapFullBounds.v0 - M, z0 = -mapFullBounds.u1 - M;
+        const grid = (c) => {
+          const nx = Math.ceil((mapFullBounds.v1 - mapFullBounds.v0 + 2 * M) / c) + 1, nz = Math.ceil((mapFullBounds.u1 - mapFullBounds.u0 + 2 * M) / c) + 1;
+          return { c, nx, nz, H: new Float32Array(nx * nz) };
+        };
+        const read = (G, x, z) => {
+          const { c, nx, nz, H } = G, fx = clamp((x - x0) / c, 0, nx - 1.001), fz = clamp((z - z0) / c, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * nx + i;
           return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + nx] * (1 - u) + H[k + nx + 1] * u) * v;
         };
+        let Gd = grid(HILLS.cell);
+        for (let j = 0; j < Gd.nz; j++) for (let i = 0; i < Gd.nx; i++) {
+          const x = x0 + i * Gd.c, z = z0 + j * Gd.c, edge = Math.min(i, j, Gd.nx - 1 - i, Gd.nz - 1 - j) * Gd.c;
+          Gd.H[j * Gd.nx + i] = final(x, z) * smooth01(0, HILLS.edgeFade, edge);
+        }
+        if (SK) {
+          const F = grid(HILLS.cell / 2), near = (Math.max(h.green.rx, h.green.rz) + HD.skirtFade[1] + 8) ** 2;
+          for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) {
+            const x = x0 + i * F.c, z = z0 + j * F.c;
+            F.H[j * F.nx + i] = (x - h.green.x) ** 2 + (z - h.green.z) ** 2 < near ? final(x, z) : read(Gd, x, z);
+          }
+          Gd = F;
+        }
+        const { c, nx, nz, H } = Gd, at = (x, z) => read(Gd, x, z);
         const e = c / 2;
-        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E + table, x0, z0, nx, nz, cell: c, H };
+        return { at, grad: (x, z) => ({ x: (at(x + e, z) - at(x - e, z)) / (2 * e), z: (at(x, z + e) - at(x, z - e)) / (2 * e) }), green: E + table, x0, z0, nx, nz, cell: c, H, skirt: skirtOff };
       }
       const groundH = (x, z) => (hole.terr ? hole.terr(x, z) : 0) + bunkerH(x, z);
       function hillRiseNear(b) {
@@ -8476,6 +8512,7 @@
         band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
         for (const l of hole.lanes) band((s) => l.wAt(s) + (l.rough ? 0 : hole.cut), 0, [hex(GROUND_COL.light)], false, l.cl);
         hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
+        hole.heavyRough.forEach((p) => blob(p, g.createPattern(noise, 'repeat')));
         hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
         band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
         for (const l of hole.lanes) if (!l.rough) band((s) => l.wAt(s), 0, ['#57a844', '#4d9a3c'], false, l.cl);
@@ -8701,6 +8738,7 @@
         if (!T) {
           holeCourseG.add(ribbon(hole.cutHalf, 0, [0x3f8232], 1));
           hole.hardpan.forEach((h) => oval(h, 0x8d7c57, 2));
+          hole.heavyRough.forEach((p) => oval(p, GROUND_COL.heavy, 2));
           hole.fescue.forEach((f) => oval(f, GROUND_COL.fescue, 2));
           holeCourseG.add(ribbon(hole.fw, hole.from, [0x57a844, 0x4d9a3c], 3, (s) => inFairwayGap(hole, s)));
           for (const l of hole.lanes) { holeCourseG.add(ribbon((s) => l.wAt(s) + (l.rough ? 0 : hole.cut), 0, [0x3f8232], 1, null, l.cl)); if (!l.rough) holeCourseG.add(ribbon((s) => l.wAt(s), 0, [0x57a844, 0x4d9a3c], 3, null, l.cl)); }
@@ -8748,7 +8786,7 @@
         };
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
-          if (n.d < hole.fwBase(n.s, n.side) + (onHardpan ? 5 : hole.cut + hole.treeGap)) continue;
+          if (n.d < (onHardpan ? hole.fwBase(n.s, n.side) + 5 : hole.cutHalf(n.s, n.side) + hole.treeGap)) continue;
           if (hole.lanes.length && laneEdge(hole, x, z) < hole.cut + hole.treeGap) continue;
           if (n.d > 95 && r() < 0.8) continue;
           if (isOB(x, z) && r() < 0.7) continue;
@@ -8823,6 +8861,7 @@
         if (h.fwShaped) band(h.cutHalf, 0, '#3f8232'); else strip(h.halfW + h.cut, 0, '#3f8232');
         (h.lanes || []).forEach((l) => lane(l, l.rough ? 0 : h.cut, '#3f8232'));
         h.hardpan.forEach((p) => blob(p, '#8d7c57'));
+        (h.heavyRough || []).forEach((p) => blob(p, '#28591f'));
         (h.fescue || []).forEach((f) => blob(f, '#8a8648'));
         if (h.fwShaped) band(h.fw, h.from, '#5cae48', true); else strip(h.halfW, h.from, '#5cae48', true);
         (h.lanes || []).forEach((l) => { if (!l.rough) lane(l, 0, '#5cae48'); });

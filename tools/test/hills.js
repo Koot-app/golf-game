@@ -107,16 +107,43 @@
     const got = (D.profile || []).map(([f, m]) => [m - (D.tee && f * sF > D.tee[1] * YD ? D.tee[0] : 0), at(f * sF)]);
     if (D.tee && !(at(D.tee[1] * YD) < -0.8 * D.tee[0])) { hawOk = false; hnotes.push(`${i + 1}: the tee isn't up`); }
     let fmax = 0; for (let s = Math.max(h.from, D.tee ? D.tee[1] * YD : 0); s < sF; s += 3) { const p = g.pathPoint(s), gr = h.terrGrad(p.x, p.z); fmax = Math.max(fmax, Math.hypot(gr.x, gr.z)); }
+    // (a skirt, the 6th since 2026-12-06: the ground round the green is its own, so a profile point inside its reach is
+    //  read with the skirt's offset there added to what the notes want)
+    if (D.skirt) got.forEach((p, k) => { const q = g.pathPoint(Math.max(0, D.profile[k][0] * sF)); p[0] = +(p[0] + T.skirt(q.x, q.z)).toFixed(1); });
     const [grn, pnd] = levels(h); let bnk = 0;
-    for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) for (const d of h.dips) if (d.type === 'bunker') bnk = Math.max(bnk, slope(...pt(d, a, r)));
+    // (a low greenside bunker sits down on the skirt's ground, at the foot of its bank, as a fairway bunker sits on its
+    //  slope: its middle under 8%, and well below the green)
+    for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4, 0.8, 0.98]) for (const d of h.dips) if (d.type === 'bunker' && !d.low) bnk = Math.max(bnk, slope(...pt(d, a, r)));
+    for (const d of h.dips) if (d.low) {
+      let s = 0; for (let a = 0; a < 6.28; a += 0.3) for (const r of [0, 0.4]) s = Math.max(s, slope(...pt(d, a, r)));
+      const below = T.green - h.terr(d.x, d.z);
+      if (!(below > 2) || s > 0.08) { hawOk = false; hnotes.push(`${i + 1}: a low bunker ${below.toFixed(1)} m below the green, ${(s * 100).toFixed(0)}% across its middle`); }
+    }
     const table = D.table ? T.green - at(sF - 10) : null;
-    out.push(`  ${i + 1}  ${got.map(([w, v]) => `${w} → ${v.toFixed(1)}`).join(', ').padEnd(52)}  ${T.green.toFixed(1).padStart(5)}   ${(fmax * 100).toFixed(1).padStart(5)}%        ${(grn * 100).toFixed(1)}% / ${(bnk * 100).toFixed(1)}% / ${(pnd * 100).toFixed(1)}%        ${table === null ? '' : `up ${table.toFixed(1)} m`}`);
+    // (the skirt: at each of its bearings, a little past where its bank ends, the ground is about m from the green's level)
+    const skirt = [];
+    if (D.skirt) {
+      const p0 = g.pathPoint(Math.max(0, h.length - 40)), ux = h.green.x - p0.x, uz = h.green.z - p0.z, ul = Math.hypot(ux, uz), D2R = Math.PI / 180;
+      for (const [deg, m, yd] of D.skirt) {
+        const b = deg * D2R, ox = (ux * Math.cos(b) - uz * Math.sin(b)) / ul, oz = (uz * Math.cos(b) + ux * Math.sin(b)) / ul;
+        let r = 0; while (g.inEllipse(h.green, h.green.x + ox * r, h.green.z + oz * r) < 1) r += 0.1;
+        // (past the bank's foot, and past the level pad round any greenside bunker on the way: HD.skirtPad)
+        let out2 = 3 + yd * YD + 2;
+        const inPad = (o) => h.dips.some((d) => d.type === 'bunker' && !d.low && Math.sqrt(g.inEllipse(d, h.green.x + ox * (r + o), h.green.z + oz * (r + o))) < d.qOut + 1.4);
+        while (out2 < 30 && inPad(out2)) out2 += 1;
+        const x = h.green.x + ox * (r + out2), z = h.green.z + oz * (r + out2), got2 = h.terr(x, z) - T.green;
+        skirt.push(`${deg}° ${got2.toFixed(1)}`);
+        // (the rough banks up to 1.5 m more at the sides and behind)
+        if (got2 - m < -1 || got2 - m > 2) { hawOk = false; hnotes.push(`${i + 1}: ${got2.toFixed(1)} m at ${deg}° where the skirt wants ${m}`); }
+      }
+    }
+    out.push(`  ${i + 1}  ${got.map(([w, v]) => `${w} → ${v.toFixed(1)}`).join(', ').padEnd(52)}  ${T.green.toFixed(1).padStart(5)}   ${(fmax * 100).toFixed(1).padStart(5)}%        ${(grn * 100).toFixed(1)}% / ${(bnk * 100).toFixed(1)}% / ${(pnd * 100).toFixed(1)}%        ${table === null ? '' : `up ${table.toFixed(1)} m`}${skirt.length ? `skirt ${skirt.join(', ')}` : ''}`);
     for (const [w, v] of got) if (Math.abs(v - w) > 0.5 + 2 * (D.roll || 0)) { hawOk = false; hnotes.push(`${i + 1}: ${v.toFixed(1)} m where the notes want ${w}`); }
     if (fmax > 0.08) { hawOk = false; hnotes.push(`${i + 1}: ${(fmax * 100).toFixed(0)}% on the fairway`); }
     if (grn > 0.01 || bnk > 0.01 || pnd > 0.01) { hawOk = false; hnotes.push(`${i + 1}: not level (green ${(grn * 100).toFixed(1)}%, bunkers ${(bnk * 100).toFixed(1)}%, ponds ${(pnd * 100).toFixed(1)}%)`); }
     if (D.table && !(table > 0.6 * D.table)) { hawOk = false; hnotes.push(`${i + 1}: the tabletop is only ${table.toFixed(1)} m up`); }
   }
-  say(hawOk, `Hawthorne's ground is as the notes have it: the climbs and falls along each hole, steady, the greens, bunkers and ponds level, the 6th and 9th up on tabletops${hnotes.length ? ` (${hnotes.join('; ')})` : ''}`);
+  say(hawOk, `Hawthorne's ground is as the notes have it: the climbs and falls along each hole, steady, the greens, bunkers and ponds level, the 9th up on a tabletop, the ground round the 6th green as its skirt has it${hnotes.length ? ` (${hnotes.join('; ')})` : ''}`);
   // BLACKWATER NATIONAL, designed (user notes 2026-12-03 and the course's own hole guide): Hawthorne's checks (the
   // heights along the line, fairways under 8%, the greens, greenside bunkers and ponds level, the tabletops up), and:
   // a hole with no climb or fall stays flat, the 3rd's fairway tilts down to the left, and the 7th's green stands

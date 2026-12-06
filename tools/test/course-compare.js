@@ -18,7 +18,7 @@
       m.water += h.water.length; m.fescue += h.fescue.length;
       if (def.par > 3) {                                   // the landing zone: 200 to 270 yds off the tee
         const w = [], tl = [];
-        for (let s = 200 * YD; s <= 270 * YD; s += 5 * YD) { w.push((h.fw(s, 1) + h.fw(s, -1)) / YD); tl.push((h.fwBase(s, 1) + h.fwBase(s, -1)) / 2 / YD + (h.cut + h.treeGap) / YD); }
+        for (let s = 200 * YD; s <= 270 * YD; s += 5 * YD) { w.push((h.fw(s, 1) + h.fw(s, -1)) / YD); tl.push((h.cutHalf(s, 1) + h.cutHalf(s, -1)) / 2 / YD + h.treeGap / YD); }      // (the first cut may reach past the fairway's own: lightTo)
         m.width.push(avg(w)); m.minWidth.push(Math.min(...w)); m.treeLine.push(avg(tl));
       }
       // the green: its area, its average and steepest slope, and how narrow it is
