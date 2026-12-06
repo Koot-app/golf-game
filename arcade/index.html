@@ -9928,6 +9928,7 @@
         if (swing.active) return;
         if (sk.on) return skBlocked();
         hp.on = true; document.body.classList.add('hole'); closeDrop(true);
+        if (state.practice) togglePractice();
         Object.assign(hp, { ball: { x: 0, z: 0 }, strokes: 0, putts: 0, pen: 0, lastFrom: null, onTee: true, done: false, history: [], frame: null, aimPin: false, mapZoom: 0, grUser: null });
         if (round.on) applyRoundConditions();
         state.badStreak = 0;

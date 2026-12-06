@@ -15063,6 +15063,9 @@
         if (sk.on) return skBlocked();
         /*<tour>*/if (careerOn && demo) clearDemo();                   // demos are for the range
         /*</tour>*/hp.on = true; document.body.classList.add('hole'); closeDrop(true);
+        // every hole starts with practice swings off (user report 2026-12-06: a match began with it on. P toggled it
+        // somewhere before, e.g. in a match when a press wasn't open, and it stayed on; "I don't want this on by default ever")
+        if (state.practice) togglePractice();
         Object.assign(hp, { ball: { x: 0, z: 0 }, strokes: 0, putts: 0, pen: 0, lastFrom: null, onTee: true, done: false, history: [], frame: null, aimPin: false, mapZoom: 0, grUser: null });
         if (round.on) applyRoundConditions();
         state.badStreak = 0;
