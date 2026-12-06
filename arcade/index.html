@@ -12252,11 +12252,11 @@
           else if (!isPutt() && !isChip()) setGreenRead(!greenRead.open, true);
           return;
         }
+        if (c === 'KeyT' && !e.repeat) return clearTrails();
         if (isPutt()) return puttKey(c, e);
         if (isChip() && chipKey(c, e)) return;
         if (c === 'KeyC' && !e.repeat && !hp.on && !isChip() && state.view !== 'address' && !swing.active) return setMode('chip');
         if (c === 'KeyP' && !e.repeat) return togglePractice();
-        if (c === 'KeyT' && !e.repeat) return clearTrails();
         if (c === 'KeyR' && !e.repeat) return resetShot();
         if (c === 'KeyV' && !e.repeat) {
           const i = FLIGHT_CAMS.findIndex(([k]) => k === state.flightCam);
