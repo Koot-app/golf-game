@@ -11583,7 +11583,7 @@
         const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
         return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
       }
-      const windText = (mph, from, holeI = null) => mph && from === null ? `${holeI === null ? mph : windRead(mph, 0, holeI).txt} mph, its direction shifting`
+      const windText = (mph, from, holeI = null) => mph && from === null ? `${holeI === null ? mph : windRead(mph, 0, holeI).txt} mph, its direction drawn on the day`
         : mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
       function applyRoundConditions() {
         const w = HOLE.wind || { mph: 0, from: 0 };
@@ -11599,7 +11599,7 @@
         setText('htPar', `Par ${HOLE.par}`);
         setText('htDist', `${yds} yards to the pin`);
         setText('htDesc', HOLE.desc || '');
-        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${''}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
+        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         clearTimeout(holeTitleTimer); holeTitleTimer = setTimeout(() => el.classList.remove('on'), 2700);
       }
