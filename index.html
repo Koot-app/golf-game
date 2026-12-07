@@ -15377,7 +15377,8 @@
       function setupNextShot() {
         shot = null; puttRun = null; telemetry = null;
         resetShotSetup();                                      // (each stroke from the stock shot)
-        if (hp.escapeHeight != null) { state.height = hp.escapeHeight; hp.escapeHeight = null; }     // (suggestClub raised it to get out of a bunker)
+        /*<tour>*/shiftWind();                                 // (a career round: the wind turns for each stroke)
+        /*</tour>*/if (hp.escapeHeight != null) { state.height = hp.escapeHeight; hp.escapeHeight = null; }     // (suggestClub raised it to get out of a bunker)
         saveHoleProgress();                                    // where the ball lies now, and the strokes so far (audit 1.4)
         /*<tour>*/if (round.match && !hp.onTee && !hp.done) setTimeout(() => npcTakeTurns(), 0);     // a match: is the rival away?
         if (liveOn() && !hp.done) { liveRecord(); setTimeout(() => liveTakeTurns(), 0); }    // a live 1v1: your stroke to your friend, then whose turn
@@ -16465,13 +16466,13 @@
         /*<tour>*/const mm = mode === 'match' && career && career.match, nn = mm && npcById(mm.npc);
         /*</tour>*/$('roundIntro').querySelector('.card-h span').textContent = /*<tour>*/mm ? `Match vs ${npcName(nn)} · course preview` : /*</tour>*/`🕹 Arcade · ${arcOf().name} · course preview`;
         $('roundIntro').querySelector('.ri-note').textContent = /*<tour>*/mm
-          ? `${mm.format === 'skins' ? `Skins at ${money(mm.stake)} a hole against ${nn.first} “${nn.nick}”: win a hole outright to take its skin; a halved hole carries it to the next.` : `Match play for ${money(mm.stake)} against ${nn.first} “${nn.nick}”: win the most holes. Whoever is 2 down may double the prize.`} Your own stats and bag; each hole's wind and greens are fixed. Teeing off pays the ${money(MATCH.fee[mm.tier])} green fee. Leaving before it's decided forfeits the entry.`
+          ? `${mm.format === 'skins' ? `Skins at ${money(mm.stake)} a hole against ${nn.first} “${nn.nick}”: win a hole outright to take its skin; a halved hole carries it to the next.` : `Match play for ${money(mm.stake)} against ${nn.first} “${nn.nick}”: win the most holes. Whoever is 2 down may double the prize.`} Your own stats and bag; each hole's wind strength and greens are fixed, but the wind turns: a new direction for every shot. Teeing off pays the ${money(MATCH.fee[mm.tier])} green fee. Leaving before it's decided forfeits the entry.`
           : /*</tour>*/`Arcade: everyone plays the same game. The same stats (all 8) and the same clubs ${/*<tour>*/'whatever your career'/*</tour>*//*arcade:'for everyone'*/}: a forgiving full bag (${modelName(ARCADE_BAG[0])} driver and woods, ${modelName(ARCADE_BAG[7])} irons, ${modelName(ARCADE_BAG[12])} wedges). Each hole's wind and green speed are fixed. Holes are played in order; your score goes on this course's world Top 10.`;
         /*<tour>*/const tv = mode === 'tour' && career && career.tour, TV = tv && tourById(tv.id);      // an invitational
         if (tv) {
           $('roundIntro').querySelector('.card-h span').textContent = `🏆 ${TV.name} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `Stroke play at ${TIERS[tv.tier].course} against ${tourField(TV).length === 12 ? 'all twelve rivals' : `${tourField(TV).length} rivals, the Tour players among them`}. Lowest score wins: `
-            + `${money(TV.purse[0])} · ${money(TV.purse[1])} · ${money(TV.purse[2])} for the top three. Your own stats, bag and caddie; each hole's wind and greens are fixed. `
+            + `${money(TV.purse[0])} · ${money(TV.purse[1])} · ${money(TV.purse[2])} for the top three. Your own stats, bag and caddie; each hole's wind strength and greens are fixed, but the wind turns: a new direction for every shot. `
             + `${tv.paid ? 'You\'ve paid your entry.' : `Teeing off pays the ${money(TV.entry)} entry fee.`} Leaving before the 9th is a withdrawal: no refund.`;
           $('riStart').textContent = tv.holes.length ? `Resume on hole ${tv.holes.length + 1} (Enter)` : `Tee off · ${money(TV.entry)} (Enter)`;
         }
@@ -16479,17 +16480,17 @@
         if (pv && pv.inv) {                                   // a friends invitational
           $('roundIntro').querySelector('.card-h span').textContent = `🏆 ${pv.host}'s invitational · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
-            + `${pv.n ? strokesText({ player: session.id, n: pv.n }, {}, pv.tier) : 'You get no strokes'}. Everyone plays the same holes, wind and greens on their own PC; `
+            + `${pv.n ? strokesText({ player: session.id, n: pv.n }, {}, pv.tier) : 'You get no strokes'}. Everyone plays the same holes, wind and greens on their own PC (the wind turns shot to shot, the same for everyone's 1st shot on a hole, 2nd and so on); `
             + `it settles when every card is in. You can leave and resume until ${frDate(pv.deadline)}.`;
         } else if (pv && pv.live) {                           // a live 1v1 (user request 2026-12-02)
           $('roundIntro').querySelector('.card-h span').textContent = `⚡ Live vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}, live. `
             + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. You take turns: the honour on the tee (${pv.toss === session.id ? 'you have it on the 1st' : `${pv.vsName} has it on the 1st`}), then whoever is farther from the hole. `
-            + `${pv.vsName}'s ball is the orange one. Leaving is a forfeit.`;
+            + `${pv.vsName}'s ball is the orange one. The wind turns shot to shot. Leaving is a forfeit.`;
         } else if (pv) {
           $('roundIntro').querySelector('.card-h span').textContent = `vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
-            + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. ${pv.vsName} plays the same holes, wind and greens on their own PC; `
+            + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. ${pv.vsName} plays the same holes, wind and greens on their own PC (the wind turns shot to shot, the same for both of you on each hole's 1st shot, 2nd and so on); `
             + `the match settles when both cards are in. You can leave and resume until ${frDate(pv.deadline)}.`;
         }
         if (pv && !pv.feePaid) {                              // (the green fee, 2026-12-03: as a rival match's, to the course record's holder)
@@ -16503,7 +16504,7 @@
         grid.innerHTML = '';
         let par = 0, yds = 0;
         HOLES.map((h) => variantDef(h)).forEach((def, i) => {          // (a career match: its circuit's version of the holes)
-          const geo = holeGeom(i), w = def.wind || { mph: 0, from: 0 }, len = geo.length / YD;
+          const geo = holeGeom(i), w = /*<tour>*/mode !== 'test' && def.wind ? { ...def.wind, from: null } : /*</tour>*/def.wind || { mph: 0, from: 0 }, len = geo.length / YD;     // (a career round's: its direction turns shot to shot, shiftWind)
           par += def.par; yds += len;
           const cell = document.createElement('div');
           cell.className = 'ri-hole';
@@ -23305,7 +23306,9 @@
         if (!m) return { lo: 0, hi: 0, mid: 0, exact: true, txt: '0' };
         const perF = Math.max(0, statF(state.perception)), perF1 = Math.min(1, perF);     // (past 10: the band narrows on to the true number)
         if (windRead.session === undefined) windRead.session = (Math.random() * 4294967296) >>> 0;     // (the session's, set on first use)
-        let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(from || 0) + 1, 2246822519);
+        // (on a hole the direction is left out: a career round's wind turns shot to shot, shiftWind, and a new band each
+        //  shot would let the true strength be read off where they overlap)
+        let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(holeI >= 0 ? 0 : from || 0) + 1, 2246822519);
         for (const ch of (courseV && courseV.course) || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
         const u = rng32(h >>> 0)();
         const half = m * Math.max(0, lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF)) + lerp(TUNE.windReadMph, 0, perF1);
@@ -23313,24 +23316,45 @@
         const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
         return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
       }
-      // (holeI given: the strength as read through Perception, windRead; left out: the true number)
-      const windText = (mph, from, holeI = null) => mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
+      // (holeI given: the strength as read through Perception, windRead; left out: the true number. from null: a career
+      //  round's hole before it's played, its direction still to come, shiftWind)
+      const windText = (mph, from, holeI = null) => mph && from === null ? `${holeI === null ? mph : windRead(mph, 0, holeI).txt} mph, its direction shifting`
+        : mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
       function applyRoundConditions() {
         const w = HOLE.wind || { mph: 0, from: 0 };
         state.windMph = w.mph; state.windDir = w.from;
         $('inWind').value = w.mph; $('inWindDir').value = w.from;
         orientFlags(); syncPanel();                          // (the hole's title card shows the wind and greens: showHoleTitle)
       }
+      /*<tour>*/
+      // SHIFTING WIND (user request 2026-12-07, career rounds only: rival matches, invitationals and friend rounds): a hole's
+      // wind keeps its strength, but its direction is random, a new one for every stroke, the tee shot too, anywhere round
+      // the compass. It is drawn from the round, the hole and the stroke number, so leaving and resuming brings back the
+      // same wind, and in a friend round everyone's 2nd shot on a hole has the same wind. The arcade keeps each hole's own
+      // fixed wind (its Top 10s are on the same conditions for everyone).
+      const windShifts = () => !!(careerOn && round.on && (round.match || round.tour || round.pvp));
+      function shotWindDir(holeI, stroke) {
+        const r = round.match || round.tour || round.pvp;
+        let h = (Number.isInteger(r.salt) ? r.salt : 0) ^ Math.imul(holeI + 1, 2654435761) ^ Math.imul(stroke + 1, 40503);
+        for (const ch of Number.isInteger(r.salt) ? '' : String(r.id || '')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+        return Math.floor(rng32(h >>> 0)() * 72) * 5;           // (to 5°, as the wind sliders go)
+      }
+      function shiftWind() {
+        if (!windShifts() || !hp.on) return;
+        state.windDir = shotWindDir(hp.holeIdx, hp.strokes);
+        $('inWindDir').value = state.windDir; orientFlags();
+      }
+      /*</tour>*/
       // the title card as you step onto a tee: the hole, its par, the yardage, what it looks like, and the conditions
       let holeTitleTimer = 0;
       function showHoleTitle() {
-        const el = $('holeTitle'), yds = Math.round(pinDist() / YD), w = round.on ? (HOLE.wind || { mph: 0, from: 0 }) : { mph: state.windMph, from: state.windDir };
+        const el = $('holeTitle'), yds = Math.round(pinDist() / YD), w = round.on /*<tour>*/&& !windShifts() /*</tour>*/? (HOLE.wind || { mph: 0, from: 0 }) : { mph: state.windMph, from: state.windDir };
         setText('htCourse', courseV && courseV.course ? courseV.course : round.on && !round.match && !round.tour && !round.pvp ? arcOf().name : '');
         setText('htNum', HOLE.name || `Hole ${hp.holeIdx + 1}`);
         setText('htPar', `Par ${HOLE.par}`);
         setText('htDist', `${yds} yards to the pin`);
         setText('htDesc', HOLE.desc || '');
-        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
+        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${/*<tour>*/w.mph && windShifts() ? ', turning shot to shot' : /*</tour>*/''}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         clearTimeout(holeTitleTimer); holeTitleTimer = setTimeout(() => el.classList.remove('on'), 2700);
       }
@@ -23345,8 +23369,8 @@
           const s = scores[i], c = i === cur ? ' class="cur"' : '';
           head += `<th${c}>${i + 1}</th>`;
           parRow += `<td${c}>${pars[i]}</td>`;
-          const hw = winds[i] || { mph: 0, from: 0 };           // arrow = where the wind blows, up = toward the green
-          windRow += `<td${c} title="${windText(hw.mph, hw.from, read ? i : null)}">${hw.mph ? `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span> ${read ? windRead(hw.mph, hw.from, i).txt : hw.mph}` : '–'}</td>`;
+          const hw = winds[i] || { mph: 0, from: 0 };           // arrow = where the wind blows, up = toward the green (↻: it turns shot to shot)
+          windRow += `<td${c} title="${windText(hw.mph, hw.from, read ? i : null)}">${hw.mph ? `${hw.from === null ? '↻' : `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span>`} ${read ? windRead(hw.mph, hw.from || 0, i).txt : hw.mph}` : '–'}</td>`;
           if (s) {
             const d = s.strokes - s.par, cls = d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 1 ? 'bogey' : d >= 2 ? 'double' : '';
             run += d;
@@ -23427,7 +23451,7 @@
         const cur = hp.on && !hp.done ? hp.holeIdx : -1;
         // your row carries your name (a career's, else your profile's; the test round's standard player is just "Score")
         const myName = /*<tour>*/careerOn && career ? career.name : session ? session.name : /*</tour>*/'Score';
-        const { head, parRow, windRow, scRow, ptRow, pnRow, tpRow, totPar } = cardRows(HOLES.map((h) => h.par), HOLES.map((h) => variantDef(h).wind), round.scores, myName, cur, true);
+        const { head, parRow, windRow, scRow, ptRow, pnRow, tpRow, totPar } = cardRows(HOLES.map((h) => h.par), HOLES.map((h) => /*<tour>*/windShifts() ? { ...variantDef(h).wind, from: null } : /*</tour>*/variantDef(h).wind), round.scores, myName, cur, true);
 
         // a career match: the rival's scores and the match, hole by hole
         /*<tour>*/let mRows = '';
@@ -26034,7 +26058,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },

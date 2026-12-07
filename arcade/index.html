@@ -11575,7 +11575,7 @@
         if (!m) return { lo: 0, hi: 0, mid: 0, exact: true, txt: '0' };
         const perF = Math.max(0, statF(state.perception)), perF1 = Math.min(1, perF);
         if (windRead.session === undefined) windRead.session = (Math.random() * 4294967296) >>> 0;
-        let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(from || 0) + 1, 2246822519);
+        let h = windRead.session ^ Math.imul(holeI + 2, 2654435761) ^ Math.imul(m, 40503) ^ Math.imul(Math.round(holeI >= 0 ? 0 : from || 0) + 1, 2246822519);
         for (const ch of (courseV && courseV.course) || '') h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
         const u = rng32(h >>> 0)();
         const half = m * Math.max(0, lerp(TUNE.windReadHalf[0], TUNE.windReadHalf[1], perF)) + lerp(TUNE.windReadMph, 0, perF1);
@@ -11583,7 +11583,8 @@
         const lo = Math.max(1, Math.min(m, Math.round(m + bias - half))), hi = Math.max(m, Math.round(m + bias + half));
         return { lo, hi, mid: (lo + hi) / 2, exact: lo === hi, txt: lo === hi ? String(lo) : `${lo}–${hi}` };
       }
-      const windText = (mph, from, holeI = null) => mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
+      const windText = (mph, from, holeI = null) => mph && from === null ? `${holeI === null ? mph : windRead(mph, 0, holeI).txt} mph, its direction shifting`
+        : mph ? `${holeI === null ? mph : windRead(mph, from, holeI).txt} mph ${['into you', 'into, off the right', 'from the right', 'helping, off the right', 'helping', 'helping, off the left', 'from the left', 'into, off the left'][Math.round((((from % 360) + 360) % 360) / 45) % 8]}` : 'calm';
       function applyRoundConditions() {
         const w = HOLE.wind || { mph: 0, from: 0 };
         state.windMph = w.mph; state.windDir = w.from;
@@ -11598,7 +11599,7 @@
         setText('htPar', `Par ${HOLE.par}`);
         setText('htDist', `${yds} yards to the pin`);
         setText('htDesc', HOLE.desc || '');
-        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
+        setText('htCond', `Wind ${windText(w.mph, w.from, hp.holeIdx)}${''}${round.on ? ` · greens Stimp ${holeStimp()}` : ''}`);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         clearTimeout(holeTitleTimer); holeTitleTimer = setTimeout(() => el.classList.remove('on'), 2700);
       }
@@ -11611,7 +11612,7 @@
           head += `<th${c}>${i + 1}</th>`;
           parRow += `<td${c}>${pars[i]}</td>`;
           const hw = winds[i] || { mph: 0, from: 0 };
-          windRow += `<td${c} title="${windText(hw.mph, hw.from, read ? i : null)}">${hw.mph ? `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span> ${read ? windRead(hw.mph, hw.from, i).txt : hw.mph}` : '–'}</td>`;
+          windRow += `<td${c} title="${windText(hw.mph, hw.from, read ? i : null)}">${hw.mph ? `${hw.from === null ? '↻' : `<span style="display:inline-block;transform:rotate(${hw.from + 180}deg)">↑</span>`} ${read ? windRead(hw.mph, hw.from || 0, i).txt : hw.mph}` : '–'}</td>`;
           if (s) {
             const d = s.strokes - s.par, cls = d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 1 ? 'bogey' : d >= 2 ? 'double' : '';
             run += d;
