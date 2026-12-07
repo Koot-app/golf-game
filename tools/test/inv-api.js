@@ -97,10 +97,12 @@
   const rv = (cid, o) => ((rl.find((h) => h.ch === cid) || {}).vs || []).find((v) => v.id === ids[o]);
   say(rl.length === 3 && rv(sid, 'H').r === 'won' && rv(fid, 'A').r === 'lost' && rv(id, 'H').r === vsOf('B', id, 'H').r,
     `B's trophy room for a visitor: ${rl.length} invitational lines with records (skins vs H ${rv(sid, 'H') && rv(sid, 'H').r}, the forfeit vs A ${rv(fid, 'A') && rv(fid, 'A').r})`);
-  // ---- 7. the Tour's course (COURSE4_PLAN.md, 2026-11-27): closed to players without the circuit; two who have it play
-  // a stroke-play invitational on Blackwater's pars, and a career saved on tier 4 stays on tier 4
+  // ---- 7. the Tour's course (COURSE4_PLAN.md, 2026-11-27): open to friends without the circuit (user request
+  // 2026-12-06: friends play any course); two on the Tour play a stroke-play invitational on Blackwater's pars, and a
+  // career saved on tier 4 stays on tier 4
   r = await post(H.token, 'invite', { to: [A.id], format: 'stroke', stake: 10, tier: 4, hcp: 'off' });
-  say(r.status === 400, `tier 4 with nobody on the Tour: refused "${r.error}"`);
+  say(r.status === 200 && r.challenge && r.challenge.tier === 4, `tier 4 with nobody on the Tour: friends can still play it (${r.status} ${r.error || ''})`);
+  if (r.challenge) await post(H.token, 'cancel', { id: r.challenge.id });
   const T1 = await mk('Tp' + tag, 2, 4), T2 = await mk('Tq' + tag, 6, 4);
   if (!T1.token || !T2.token) return out.concat('sign-ups for the Tour refused (rate limit?)').join('\n');
   const t4 = ((await post(T1.token, 'load', {}, '/api/profile')).career || {});

@@ -418,7 +418,6 @@ async function invAction(ch, action, me, b) {
     if (ch.accepted[me]) return ch;
     const c = await getCareer(me);
     if (!c) throw fail(404, 'You have no career');
-    if ((c.tierMax || 1) < ch.tier) throw fail(400, 'You need that circuit open');
     await takeStake(me, ch, E, `You need $${E} to accept`);
     ch.accepted[me] = true; ch.held[me] = true;
     await putCh(ch);
@@ -524,7 +523,7 @@ module.exports = async (req, res) => {
       const [cMe, cTo] = await Promise.all([getCareer(me), getCareer(to)]);
       if (!cTo) return send(404, { error: 'No player with that name' });
       if (!cMe) return send(400, { error: 'Your career isn\'t on the server yet — open the clubhouse and try again' });
-      if ((cMe.tierMax || 1) < tier || (cTo.tierMax || 1) < tier) return send(400, { error: 'Pick a circuit you both have open' });
+      // (any course, open or not: friends can play all four, user request 2026-12-06; the circuits only lock the rivals)
       const E = stake * (format === 'skins' ? HOLES : 1);
       if ((cMe.cash || 0) < E) return send(400, { error: `You need $${E} to put that up` });
       if ((cTo.cash || 0) < E) return send(400, { error: `${cTo.name} can't cover $${E}` });
@@ -568,8 +567,7 @@ module.exports = async (req, res) => {
       if (!cMe) return send(400, { error: 'Your career isn\'t on the server yet — open the clubhouse and try again' });
       const missing = to.filter((_, k) => !cs[k + 1]);
       if (missing.length) return send(404, { error: `No player called ${missing.join(', ')}` });
-      const shut = cs.filter((c) => (c.tierMax || 1) < tier).map((c, k) => (c === cMe ? 'you' : c.name));
-      if (shut.length) return send(400, { error: `That circuit isn't open to ${shut.join(', ')}` });
+      // (any of the four courses, whoever has which open: user request 2026-12-06)
       const E = stake * (format === 'skins' ? HOLES : 1);
       if ((cMe.cash || 0) < E) return send(400, { error: `You need $${E} to put that up` });
       const sets = await redis([me, ...to].map((p) => ['SMEMBERS', `golf:chs:${p}`]));
@@ -680,7 +678,6 @@ module.exports = async (req, res) => {
         if (ch.live && Date.now() > ch.created + LIVE_ANSWER_MS) throw fail(400, 'That live challenge has run out: ask for another');
         const [cFrom, cTo] = await Promise.all([getCareer(ch.from), getCareer(ch.to)]);
         if (!cFrom || !cTo) throw fail(404, 'That player has no career');
-        if ((cFrom.tierMax || 1) < ch.tier || (cTo.tierMax || 1) < ch.tier) throw fail(400, 'You both need that circuit open');
         ch.strokes = strokesFor(ch, cFrom, cTo);               // the strokes as of now, fixed for the round
         const E = escrowOf(ch), short = (p) => (p === me ? `You need $${E} to accept` : `${ch.names[p]} doesn't have $${E} any more`);
         // (audit 1.6: with escrow records a retry after a lost write takes nothing twice; an older challenge as before)

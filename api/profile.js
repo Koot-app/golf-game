@@ -486,7 +486,11 @@ module.exports = async (req, res) => {
       }
       const tm = await tierMaxOf(id, S);
       if (tm < 0) return send(409, { error: 'A new season has begun: that round was last season\'s' });
-      if (tm < t) return send(403, { error: 'You haven\'t played that course' });
+      // a course not open to this player counts only from a friend round there (friends play any course: user request
+      // 2026-12-06): a challenge of theirs on this course, named by the green fee's key (p<challenge>) or the record's ch
+      const cid = action === 'greenfee' ? String(b.match || '').replace(/^p/, '') : String(b.ch || '');
+      const friendRound = async () => { if (!CH_ID.test(cid)) return false; const [ch] = await getChs([cid]); return !!ch && ch.tier === t && (ch.from === id || ch.to === id || arr(ch.players).includes(id)); };
+      if (tm < t && !(await friendRound())) return send(403, { error: 'You haven\'t played that course' });
       const [nm] = await redis([['HGET', `golf:user:${id}`, 'name']]), name = NAME_RE.test(String(nm)) ? nm : id;
       if (action === 'record') {
         // a full nine there, believable: no hole better than two under its par, the round no better than one under a hole

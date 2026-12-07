@@ -9967,6 +9967,8 @@
               shots. The course, wind and greens are the same for both. It settles when both cards are in.</li>
             <li><b>🏆 Invitational</b>: invite as many friends as you like to stroke play or skins, start it once at least one
               has accepted, and everyone plays on their own time. The best net score takes the prize.</li>
+            <li><b>⛳ Any course</b>: friends can play all four courses, whether you've unlocked them or not. The rivals and
+              the career's invitationals still need you to unlock each course first.</li>
             <li><b>Settling</b>: handicap strokes come off first, the winner gets the prize, and everyone sees the shared
               scorecard. Not played in time? Whoever didn't play forfeits; if nobody did, the entries come back.</li>
             <!-- (user request 2026-12-03: friend rounds pay the green fee too, and it goes to the course record's holder) -->
@@ -17175,7 +17177,7 @@
         career.rounds = [...(career.rounds || []), { date: Date.now(), gross, par, tier: m.tier, vs: m.npc || m.vs }].slice(-HCP.keep);
         m.roundRecorded = true;
         careerSave();
-        submitRecord(m.tier, s.map((x) => x.strokes), par);  // (the course record: a better score than the plaque's goes to the server)
+        submitRecord(m.tier, s.map((x) => x.strokes), par, round.pvp === m ? m.id : '');  // (the course record: a better score than the plaque's goes to the server; a friend round names its challenge)
         const h = handicapOf(career), n = career.rounds.length;
         return `\n\nRound recorded for your handicap: ${gross} (${fmtToPar(gross - par)}) at ${TIERS[m.tier].course}. `
           + (h === null ? `${n} of ${HCP.min} rounds needed for a handicap.` : before === null ? `Your first handicap: ${fmtHcp(h)}.` : `Handicap ${fmtHcp(before)} → ${fmtHcp(h)}.`);
@@ -17745,11 +17747,12 @@
         payRecordFee.busy = false;
       }
       // a finished nine (recordCareerRound): a record? The server decides; only a score that beats the plaque is sent
-      async function submitRecord(tier, scores, par) {
+      // (ch: a friend round's challenge, which counts on a course you haven't opened: friends play any course)
+      async function submitRecord(tier, scores, par, ch = '') {
         const cur = recs && recs[tier], gross = scores.reduce((a, x) => a + x, 0);
         if (!session || (cur && cur.gross <= gross)) return;
         try {
-          const r = await profileApi('record', { tier, scores });
+          const r = await profileApi('record', { tier, scores, ...(ch ? { ch } : {}) });
           if (r.status !== 200) return;
           if (r.data.rec) recs = { ...(recs || {}), [tier]: r.data.rec };
           if (!r.data.record) return;
@@ -18526,13 +18529,15 @@
         await syncLoad();                                    // the server moved money: pick up the new cash
         openFriends(msg);
       }
-      // ---- the challenge form: format, entry (no more than both of you have), a circuit you both have open, handicap strokes
+      // ---- the challenge form: format, entry (no more than both of you have), any of the four courses, handicap strokes
+      // (FRIENDS PLAY ANY COURSE, user request 2026-12-06: "they don't have to unlock them for this sake"; the circuits
+      // still lock the rival matches and invitationals of the career)
+      const FR_TIERS = [1, 2, 3, 4];
       function openChalForm(to, live = false) {
         const p = fr.players.find((x) => x.name.toLowerCase() === to);
         if (!p) return;
         if (live && pvpBusy()) return setText('frMsg', pvpBusy());
-        const ok = [1, 2, 3, 4].filter((t) => t <= (career.tierMax || 1) && t <= (p.tierMax || 1));
-        fr.form = { to, name: p.name, p, live, format: 'match', stake: 20, tier: ok.includes(career.tier) ? career.tier : ok[ok.length - 1], hcp: 'auto', n: 0, who: to, tiers: ok };
+        fr.form = { to, name: p.name, p, live, format: 'match', stake: 20, tier: FR_TIERS.includes(career.tier) ? career.tier : 1, hcp: 'auto', n: 0, who: to, tiers: FR_TIERS };
         const ch = $('clubhouse');
         ch.classList.remove('friends'); ch.classList.add('chal');
         setText('ccErr', '');
@@ -18547,12 +18552,12 @@
         return { player: n ? (hm > ht ? session.id : f.to) : null, n, why: 'auto' };
       }
       // ---- the invitational form: the challenge form (#chChal) with .inv on: pick the friends, stroke play or skins, the
-      // entry, a circuit everyone picked has open, handicaps auto or off
+      // entry, any of the four courses (FR_TIERS), handicaps auto or off
       function openInvForm() {
         if (!career || !session) return;
         if (liveMatch()) return setText('frMsg', liveMatchMsg());
         if (!fr.players.some((p) => p.name.toLowerCase() !== session.id)) return setText('frMsg', 'Nobody else has a profile yet: get a friend to make one first.');
-        fr.form = { inv: true, picked: [], format: 'stroke', stake: 20, tier: career.tier || 1, hcp: 'auto', tiers: [1] };
+        fr.form = { inv: true, picked: [], format: 'stroke', stake: 20, tier: career.tier || 1, hcp: 'auto', tiers: FR_TIERS };
         const ch = $('clubhouse');
         ch.classList.remove('friends'); ch.classList.add('chal'); $('chChal').classList.add('inv'); $('chChal').classList.remove('live');
         setText('ccErr', '');
@@ -18566,8 +18571,6 @@
         $('ccPick').innerHTML = others.map((p) => `<button data-pick="${p.name.toLowerCase()}" class="${f.picked.includes(p.name.toLowerCase()) ? 'on' : ''}">${escH(p.name)}<i>${p.handicap === null || p.handicap === undefined ? 'no hcp' : fmtHcp(p.handicap)} · ${money(p.cash)}</i></button>`).join('');
         for (const b of $('ccFmt').children) b.classList.toggle('on', b.dataset.fmt === f.format);
         setText('ccFmtNote', { stroke: 'The lowest net total takes the whole prize', skins: 'An entry per hole from everyone; the one lowest score takes it, a tie carries' }[f.format]);
-        f.tiers = [1, 2, 3, 4].filter((t) => t <= (career.tierMax || 1) && picked.every((p) => t <= (p.tierMax || 1)));
-        if (!f.tiers.includes(f.tier)) f.tier = f.tiers[f.tiers.length - 1];
         const cap = Math.floor(career.cash / per / 5) * 5, inp = $('ccStake');
         inp.min = 5; inp.max = Math.max(5, Math.min(cap, 2000)); f.stake = clamp(f.stake, 5, +inp.max); inp.value = f.stake;
         setText('ccStakeL', sk ? 'Per skin' : 'Entry');
@@ -18575,7 +18578,7 @@
         const n = picked.length + 1, short = picked.filter((p) => (p.cash ?? 0) < f.stake * per).map((p) => p.name);
         setText('ccEscrow', `${money(f.stake * per)} from each player: yours is held from when you send it, each friend's when they accept · ${sk ? `each hole is worth up to ${money(f.stake * n)}` : `the prize is up to ${money(f.stake * n)}`}`
           + (short.length ? ` · ${short.join(', ')} can't cover it right now` : ''));
-        $('ccTier').innerHTML = [1, 2, 3, 4].map((t) => `<button data-t="${t}" class="${f.tier === t ? 'on' : ''}" ${f.tiers.includes(t) ? '' : 'disabled title="Not open to everyone you picked"'}>${TIERS[t].course}</button>`).join('');
+        $('ccTier').innerHTML = f.tiers.map((t) => `<button data-t="${t}" class="${f.tier === t ? 'on' : ''}">${TIERS[t].course}</button>`).join('');
         for (const b of $('ccHcp').children) b.classList.toggle('on', b.dataset.h === f.hcp);
         $('chChal').classList.remove('agreed');
         setText('ccStrokes', f.hcp === 'off' ? 'No strokes: gross scores' : 'Each player gets the strokes between their handicap and the best in the field (none for anyone if a player has no handicap yet), fixed when you start it');
@@ -18596,7 +18599,7 @@
         setText('ccStakeL', sk ? 'Per skin' : 'Entry');
         setText('ccStakeV', money(f.stake));
         setText('ccEscrow', `${money(f.stake * per)} from each of you: yours is held from when you send it, ${f.name}'s from when they accept · the winner takes ${sk ? 'what the skins pay' : money(2 * f.stake)}`);
-        $('ccTier').innerHTML = [1, 2, 3, 4].map((t) => `<button data-t="${t}" class="${f.tier === t ? 'on' : ''}" ${f.tiers.includes(t) ? '' : 'disabled title="Not open to both of you"'}>${TIERS[t].course}</button>`).join('');
+        $('ccTier').innerHTML = f.tiers.map((t) => `<button data-t="${t}" class="${f.tier === t ? 'on' : ''}">${TIERS[t].course}</button>`).join('');
         for (const b of $('ccHcp').children) b.classList.toggle('on', b.dataset.h === f.hcp);
         $('chChal').classList.toggle('agreed', f.hcp === 'agreed');
         $('ccWho').innerHTML = `<option value="${f.to}">${f.name}</option><option value="${session.id}">me (${session.name})</option>`;
