@@ -15207,7 +15207,7 @@
         /*<tour>*/if (round.match && !confirmForfeit()) return;       // leaving a career match early forfeits it
         if (round.pvp && !confirmLeavePvp()) return;         // a friend round can be resumed
         if (round.tour && !confirmWithdraw()) return;        // an invitational: leaving is withdrawing
-        const leftPvp = !!round.pvp && !round.over;
+        const leftPvp = !!round.pvp && !round.over, careerRound = careerOn && !!(round.match || round.tour || round.pvp);
         /*</tour>*/
         if (round.on) endRound();          // leaving the course ends a test round
         hp.on = false; document.body.classList.remove('hole');
@@ -15221,7 +15221,8 @@
         state.lie = 'fairway'; state.slope = 'flat'; state.slopeDeg = null; state.lieSeed = (state.lieSeed * 1664525 + 1013904223) >>> 0; $('inLie').value = 'fairway'; $('inSlope').value = 'flat'; state.aim = PINS[state.pin].brg; state.view = 'scout'; camReady = false;
         layoutWorld(); syncPanel(); renderBag(); txtCache.clear();
         $('tbPinL').textContent = 'Target pin'; $('panelTitle').textContent = '🎯 Driving range';
-        /*<tour>*/if (leftPvp) toast('Left the round\nResume it from 🤝 Friends in the clubhouse (J)', 2400);/*</tour>*/
+        /*<tour>*/if (leftPvp && !lv.over) toast('Left the round\nResume it from 🤝 Friends', 2400);
+        if (careerRound) roundToClubhouse(!!leftPvp);/*</tour>*/
       }
 
       // EACH SHOT FROM THE STOCK SHOT (user request 2026-12-03: "you picked a fade, you picked an extra high shot; once
@@ -16301,8 +16302,9 @@
         if (wasPvp && !confirmLeavePvp()) return;
         /*</tour>*/endRound();
         if (hp.on) leaveHole();
-        /*<tour>*/if (wasPvp) toast('Left the round\nResume it from 🤝 Friends in the clubhouse (J)', 2400);
-        else if (!wasMatch) /*</tour>*/toast('Arcade round ended', 1600);
+        /*<tour>*/if (wasPvp && !lv.over) toast('Left the round\nResume it from 🤝 Friends', 2400);
+        if ((wasMatch || wasPvp) && careerOn) roundToClubhouse(wasPvp);
+        else if (!wasMatch && !wasPvp) /*</tour>*/toast('Arcade round ended', 1600);
       }
       const doneHint = () => lbEntry.active ? 'Type your initials (or <kbd>↑</kbd><kbd>↓</kbd>) · <kbd>←</kbd><kbd>→</kbd> move · <kbd>Enter</kbd> save · <kbd>Esc</kbd> skip'
         /*<tour>*/: round.tour
@@ -21802,8 +21804,9 @@
       // and on the first course, a little more (user request 2026-12-05: "new players are going to really struggle ...
       // marginally the NPCs easier to beat"): Rolling Pines' rivals, and its invitational's field, another 0.1 a hole.
       // Hawthorne's the same (user request 2026-12-06: "make the Hawthorne NPCs marginally easier to beat"), and Cedar
-      // Hollow's (the same day: "marginally easier to beat. They're too difficult")
-      const NPC_EASE_T = { 1: 0.1, 2: 0.1, 3: 0.1 };
+      // Hollow's (the same day: "marginally easier to beat. They're too difficult"); and Hawthorne's another 0.1 again
+      // (later the same day: "marginally easier again against the NPCs. Too hard")
+      const NPC_EASE_T = { 1: 0.1, 2: 0.1, 3: 0.2 };
       const npcEase = (tier) => NPC_EASE + (NPC_EASE_T[tier] || 0);
       // is he a doubler in this match? (the share of matches is his `double`; rolled once a match, audit 4.7)
       const npcPresses = (m) => rng32(matchSeed(m, 0x5eed3301))() < npcById(m.npc).press;
@@ -22143,6 +22146,17 @@
         // couldn't pay gets there after the debt collector's visit (closeBeating); leaving for the home screen stays there.
         if (!m.unpaid) setTimeout(() => { if (careerOn && !clubOpen && !round.on && !homeOpen && !beatOpen) openClubhouse(); }, 200);
         return true;
+      }
+      // (user report 2026-12-06: "when you forfeit a match, it takes you to the driving range. It should take you to your
+      //  clubhouse screen") walking off any career round part-way (a rival match forfeited or already decided, an
+      //  invitational withdrawn from, a friend round left or a live one forfeited) ends in the clubhouse, a friend round's
+      //  on the Friends page. After the debt collector's visit (showBeating, 250 ms on) closeBeating does it; leaving for
+      //  the home screen stays there
+      function roundToClubhouse(friends) {
+        setTimeout(() => {
+          if (!careerOn || clubOpen || round.on || homeOpen || beatOpen || outOpen) return;
+          openClubhouse(); if (friends) openFriends();
+        }, 400);
       }
       function matchToClubhouse() {
         endRound();
