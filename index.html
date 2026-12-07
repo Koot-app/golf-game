@@ -17000,7 +17000,7 @@
       // pend: the saves sent whose reply never came back ({ id, cash }, the newest last). Each save stamps its id into
       // career.saveIds, so a merge can tell whether one of them reached the server after all (audit 1.1: the page was
       // closed or the connection dropped while a save was in flight) and not count its cash change a second time.
-      const sync = { ver: 0, base: null, timer: 0, busy: false, again: false, state: '', dirty: false, pend: [] };
+      const sync = { ver: 0, base: null, timer: 0, busy: false, again: false, state: '', dirty: false, pend: [], at: 0 };     // (at: when the server's copy was last loaded or saved, syncLoad)
       const SAVE_IDS = 60;                                   // save ids kept in the career (about 1 KB)
       function upgradeCareer(c) {
         if (!(c && c.v === 1 && typeof c.name === 'string' && c.stats)) return null;
@@ -17133,7 +17133,7 @@
         try {
           const r = await profileApi('save', { career: JSON.parse(sent), ver: sync.ver }, keepalive && sent.length <= KEEPALIVE_MAX);
           if (r.status === 200) {
-            sync.ver = r.data.ver; sync.base = JSON.parse(sent); sync.dirty = JSON.stringify(career) !== sent; sync.pend = [];
+            sync.ver = r.data.ver; sync.base = JSON.parse(sent); sync.dirty = JSON.stringify(career) !== sent; sync.pend = []; sync.at = Date.now();
             saveSyncMeta(); setSync('ok');
           } else if (r.status === 409 && r.data.career) { if (mergeServer(r.data.career, r.data.ver)) { sync.again = true; refreshCareerView(); } }
           else if (r.status === 401) signInExpired();
@@ -17164,7 +17164,7 @@
         }
         for (const k of Object.keys(career)) delete career[k];
         Object.assign(career, c);
-        if (session) { sync.ver = s.ver || 0; sync.base = s.base || null; sync.dirty = !!s.dirty; sync.pend = Array.isArray(s.pend) ? s.pend : []; }
+        if (session) { sync.ver = s.ver || 0; sync.base = s.base || null; sync.dirty = !!s.dirty; sync.pend = Array.isArray(s.pend) ? s.pend : []; sync.at = 0; }
         refreshCareerView();
       });
       // the server has a newer copy (another PC played): keep this PC's changes, but take the server's money movements and
@@ -17257,11 +17257,17 @@
         return true;
       }
       // fetch the server's copy (opening the clubhouse, signing in): newer than ours → take it (or merge if ours has
-      // unsent changes)
-      async function syncLoad() {
+      // unsent changes).
+      // maxAge: opening a screen passes FRESH_MS. Then a copy loaded or saved more recently than that counts as the
+      // server's own, and nothing is fetched. The ping (PING_MS) still catches a change made on the server (a gift, a
+      // payout). This was about 40 Upstash commands each time the clubhouse opened (user request 2026-12-06).
+      const FRESH_MS = 60000;
+      async function syncLoad(maxAge = 0) {
         if (!session || round.on) return;
+        if (maxAge && career && sync.at && Date.now() - sync.at < maxAge) return;
         try {
           const r = await profileApi('load');
+          if (r.status === 200) sync.at = Date.now();
           if (r.status === 401) return signInExpired();
           if (r.status === 200) {                            // the server says whether this is the admin
             takeSeason(r.data.season, false);                // (and the season: the career below is this season's)
@@ -17547,7 +17553,7 @@
           if (career.snapped.length) setText('chMsg', `Snapped: ${career.snapped.map((i) => CLUBS[i].name).join(', ')}. The pro shop will repair ${career.snapped.length > 1 ? 'them' : 'it'}.`);
           updateCareerUI(); queueMicrotask(chSetRoom);        // (another career may play another course: its clubhouse)
           setSync(session ? (sync.dirty ? 'saving' : sync.state || 'ok') : '');
-          if (session) { syncLoad(); loadFriends(true); }    // another PC may have played since; any challenges waiting?
+          if (session) { syncLoad(FRESH_MS); loadFriends(true, FRESH_MS); }    // another PC may have played since; any challenges waiting?
           loadRecords();                                     // (the lobby's course-record plaque, and the season)
           renderSeason(); checkSeason(); noticeSeason();
           if (career.ceremony || career.spCall) setTimeout(clubhouseCalls, 500);     // (an invitational won: the presentation, then a maker's rep)
@@ -17632,7 +17638,7 @@
           if (sync.dirty) queueSync(100);
         }
         if (bring && local) lsSet(CAREER.key, null);          // moved into the profile, not copied
-        fr.list = []; fr.players = []; fr.loaded = 0;
+        fr.list = []; fr.players = []; fr.loaded = 0; sync.at = 0;
         applyDevTools();
         updateCareerUI(); setSync(sync.dirty ? 'saving' : 'ok');
         return '';
@@ -17647,7 +17653,7 @@
           profileApi('logout').catch(() => { /* fine */ });
         }
         session = null; adminOk = false; lsSet('golfSession', null); playMode = ''; lsSet('golfMode', null);
-        career = null; Object.assign(sync, { ver: 0, base: null, dirty: false, state: '', pend: [] });
+        career = null; Object.assign(sync, { ver: 0, base: null, dirty: false, state: '', pend: [], at: 0 });
         updateCareerUI(); siMode = 'in';
         applyDevTools();
         closeClubhouse();
@@ -18455,7 +18461,8 @@
       const CH_API = '/api/challenge';
       const FR_FMT = { match: 'Match play', stroke: 'Stroke play', skins: 'Skins' };
       const fr = { list: [], players: [], loaded: 0, busy: false, form: null, sending: false, err: '' };
-      const chApi = (action, body = {}) => apiPost(CH_API, action, body);
+      // (anything but a read changes the challenges: the next look at them fetches them again, whatever FRESH_MS says)
+      const chApi = (action, body = {}) => apiPost(CH_API, action, body).finally(() => { if (action !== 'list' && action !== 'lpoll') fr.loaded = 0; });
       // strokes received on each hole: one on every hole whose stroke index is ≤ n, two on the hardest past 9 (= api/challenge.js)
       // (tier: the course whose stroke indexes count; none = the one being played)
       const holeStrokes = (n, tier) => (tier ? holesFor(TIERS[tier]) : HOLES).map((h) => (h.si <= n ? 1 : 0) + (h.si <= n - HOLES.length ? 1 : 0));
@@ -18480,8 +18487,10 @@
       }
       // the entries this player has held in challenges that aren't settled
       const heldCash = () => fr.list.filter((c) => (c.status === 'open' || c.status === 'pending') && c.held && c.held[session.id]).reduce((s, c) => s + escrowOf(c.format, c.stake), 0);
-      async function loadFriends(quiet = false) {
+      // maxAge: going from screen to screen passes FRESH_MS, and lists fetched more recently than that are used as they are
+      async function loadFriends(quiet = false, maxAge = 0) {
         if (!session || fr.busy) return;
+        if (maxAge && fr.loaded && !fr.err && Date.now() - fr.loaded < maxAge) { updateFriendsTile(); checkNewResults(); return; }
         fr.busy = true;
         if (!quiet) setText('frMsg', fr.loaded ? '' : 'Loading…');
         try {
@@ -18518,7 +18527,7 @@
         ch.classList.remove('hub', 'new', 'match', 'shop', 'coach', 'chal', 'trophy'); ch.classList.add('friends');
         renderFriends();
         setText('frMsg', msg);
-        loadFriends(!!msg);
+        loadFriends(!!msg, msg ? 0 : FRESH_MS);
       }
       function renderFriends() {
         const me = session.id, L = fr.list, pc = career.pvpCard;
@@ -18915,9 +18924,10 @@
       //   - presence: each poll marks you seen. Gone LIVE.dropMs, the other can claim the match: a forfeit (user's choice),
       //     or, if you never teed off, the entries come back. Leaving the round is a forfeit too.
       //  Upstash (free-tier-budget): a poll is 4 commands, every LIVE.fast ms while you wait for the other player, every
-      //  LIVE.slow ms otherwise (presence only). The server caps live matches a day.
+      //  LIVE.slow ms otherwise (presence only). The server caps live matches a day. fast was 3 s; 5 s from 2026-12-06
+      //  (user request, the free tier: about 40% off a live match's 3,000+ commands; the other's shot shows a little later).
       // =====================================================================================================
-      const LIVE = { fast: 3000, slow: 20000, dropMs: 180000, answerMs: 300000 };
+      const LIVE = { fast: 5000, slow: 20000, dropMs: 180000, answerMs: 300000 };
       const lv = { id: null, timer: 0, nextAt: 0, theirs: [], ready: { me: false, them: false }, seen: 0, now: 0, startedAt: 0, wait: null, cb: null,
         sending: false, again: false, my: { i: -1, n: 0, pos: null, holed: false }, polling: false, over: false, instant: false, turnShown: '',
         boxId: null, boxMode: null, boxTimer: 0, dismissed: [] };
@@ -19139,7 +19149,7 @@
         lv.boxTimer = setInterval(async () => {
           if (lv.boxId !== id) return;
           draw();
-          if (++n % 3) return;                                // (the countdown each second; the server every 3)
+          if (++n % 5) return;                                // (the countdown each second; the server every 5, LIVE.fast)
           if (Date.now() > c.created + LIVE.answerMs) { liveBoxHide(); await loadFriends(true); syncLoad(); return openFriends('Not answered in time: your entry is back.'); }
           let r;
           try { r = await chApi('lpoll', { id, have: 0 }); } catch { return; }
@@ -19148,7 +19158,7 @@
           else if (r.data.status !== 'pending') { liveBoxHide(); await loadFriends(true); syncLoad(); openFriends(r.data.line || 'It\'s off'); }
         }, 1000);
       }
-      // to you: the ping (every minute) says there's one; the details come from the list
+      // to you: the ping (every PING_MS) says there's one; the details come from the list
       async function liveInvited(cid) {
         if (!cid || lv.boxId === cid || lv.dismissed.includes(cid) || liveOn() || !career) return;
         await loadFriends(true);
@@ -19405,7 +19415,7 @@
         /*</tour>*/renderHome(); renderLearn(); renderSkillsTile();
         lbFetch().then(renderHomeBoard); renderHomeBoard();
         /*<tour>*/if (!homeSigned()) loadRoster();
-        else if (session) { syncLoad(); loadFriends(true); }
+        else if (session) { syncLoad(FRESH_MS); loadFriends(true, FRESH_MS); }
         /*</tour>*/
       }
       function closeHome() {
@@ -19599,8 +19609,8 @@
       // ---- the in-game HUD in the home screen's style: who's playing (top bar) and the area tabs (left panel)
       /*<tour>*/// ---- THE ADMIN PAGE (user request 2026-12-01). P on the home screen or in the clubhouse opens it, for the admin
       // only (adminOk: what the server said at sign-in or load; the server checks again on every call, api/profile.js).
-      // Every member: online now (a signed-in request in the last 2.5 minutes, and not signed out since: the game pings
-      // every minute while its tab is showing), the last sign-in (typing the password; a remembered sign-in doesn't count),
+      // Every member: online now (a signed-in request in the last 4.5 minutes, and not signed out since: the game pings
+      // every 2 minutes while it's being played), the last sign-in (typing the password; a remembered sign-in doesn't count),
       // the last time seen (any signed-in request; before this, the career's last save), cash, circuit and rounds; and a
       // gift of money with a note, which the server puts in their career (they get a toast when it reaches their game).
       let adminOpen = false, adminTimer = 0, adminList = [];
@@ -19743,17 +19753,28 @@
         toast(`🎁 ${gifts.length > 1 ? `${gifts.length} gifts: ` : 'A gift: '}${money(tot)} from ${last.otherName || 'the club'}${gifts.length === 1 && last.note ? `\n“${last.note}”` : ''}`, 5000);
         careerSave(); updateMeChip();
       }
-      // still here: a ping each minute while signed in and the tab is showing (the admin page's "online"); if the server's
-      // copy of the career has moved on (a gift, a payout), fetch it
-      setInterval(async () => {
-        if (!session || document.visibilityState !== 'visible') return;
+      // still here: a ping every PING_MS while signed in and the tab is showing (the admin page's "online"); if the
+      // server's copy of the career has moved on (a gift, a payout), fetch it, and if it hasn't, ours counts as just loaded
+      // (syncLoad's FRESH_MS).
+      // Not after PING_IDLE_MS with no mouse, key or touch (user request 2026-12-06: a tab left open and showing cost
+      // about 340 Upstash commands an hour, see the free-tier budget); the first input after that pings at once.
+      // PING_MS was a minute; 2 the same day, for the same budget (a gift or a live invitation shows up to 2 minutes
+      // later; "online" on the server is 4.5 minutes to match).
+      const PING_IDLE_MS = 5 * 60000, PING_MS = 2 * 60000;
+      let lastInput = Date.now();
+      async function pingNow() {
+        if (!session || document.visibilityState !== 'visible' || Date.now() - lastInput > PING_IDLE_MS) return;
         try {
           const r = await profileApi('ping');
           if (r.status === 401) return signInExpired();
           if (r.status === 200 && career && (r.data.ver > sync.ver || r.data.season > seasonOf(career)) && !sync.busy && !round.on) syncLoad();     // (or a new season has begun)
+          else if (r.status === 200 && career && r.data.ver === sync.ver && !sync.dirty && !sync.busy) sync.at = Date.now();
           if (r.status === 200 && r.data.liveInvite) liveInvited(r.data.liveInvite);      // a friend wants to play you live, now
         } catch { /* offline: the next one */ }
-      }, 60000);
+      }
+      setInterval(pingNow, PING_MS);
+      const noteInput = () => { const was = Date.now() - lastInput > PING_IDLE_MS; lastInput = Date.now(); if (was) pingNow(); };
+      for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, noteInput, { capture: true, passive: true });
       /*</tour>*/
       /*arcade: function updateMeChip() {} */
       /*<tour>*/function updateMeChip() {
@@ -25904,6 +25925,7 @@
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
+        PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)

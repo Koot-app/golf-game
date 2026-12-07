@@ -33,6 +33,7 @@ function run0([cmd, ...a]) {
   switch (cmd.toUpperCase()) {
     case 'SET': { const k = a[0]; if (a.includes('NX') && alive(k)) return null; kv.set(k, String(a[1])); const ei = a.indexOf('EX'); if (ei > 0) exp.set(k, Date.now() + a[ei + 1] * 1000); return 'OK'; }
     case 'GET': return alive(a[0]) ? kv.get(a[0]) : null;
+    case 'MGET': return a.map((k) => (alive(k) ? kv.get(k) : null));
     case 'EXPIRE': if (!alive(a[0])) return 0; exp.set(a[0], Date.now() + a[1] * 1000); return 1;
     case 'TTL': return !alive(a[0]) ? -2 : exp.has(a[0]) ? Math.ceil((exp.get(a[0]) - Date.now()) / 1000) : -1;
     case 'DEL': return kv.delete(a[0]) || hashes.delete(a[0]) ? 1 : 0;

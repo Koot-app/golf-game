@@ -39,6 +39,14 @@ async function redis(commands) {
   return out.map((x) => x.result);
 }
 
+// many string keys at once: one MGET, which Upstash counts as ONE command however many keys (a GET each was a command
+// each: the Friends list cost 2 a member; free-tier budget, user request 2026-12-06) -> [value or null, ...]
+async function mget(keys) {
+  if (!keys.length) return [];
+  const [rows] = await redis([['MGET', ...keys]]);
+  return rows || keys.map(() => null);
+}
+
 // the request's JSON body, always as an object ({} for anything else). (Audit 3.9: Vercel parses the body itself, and a
 // body that wasn't an object, say a bare number, fell through to reading the stream it had already read, so the
 // function waited until it timed out.)
@@ -62,4 +70,4 @@ async function rateLimit(key, max, windowS) {
   return count <= max;
 }
 
-module.exports = { findCreds, redis, readBody, clientIp, rateLimit };
+module.exports = { findCreds, redis, mget, readBody, clientIp, rateLimit };

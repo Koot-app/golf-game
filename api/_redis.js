@@ -1,7 +1,7 @@
 // Shared helpers for the API functions (Vercel doesn't deploy files starting with "_" as endpoints): sessions and the
 // career on the server. The storage itself (Upstash Redis, the request body, the rate limit) is in _store.js, and is
 // passed on from here unchanged, so every function can keep asking this file for it.
-const { findCreds, redis, readBody, clientIp, rateLimit } = require('./_store');
+const { findCreds, redis, mget, readBody, clientIp, rateLimit } = require('./_store');
 
 // the profile id of a request's session (Authorization: Bearer <token>), or null. An admin's session is stored as
 // "<id>#<credential fingerprint>" and only counts while that credential is the current one, so changing the admin
@@ -98,4 +98,4 @@ async function setNextSeason(next) {
 const { isAdmin, adminCred } = require('./_admins');
 const { normCareer, summaryOf, seasonOf, freshCareer, recKey } = require('./_career');
 
-module.exports = { findCreds, redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason };
+module.exports = { findCreds, redis, mget, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason };

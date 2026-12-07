@@ -12,7 +12,7 @@
 //     showcase { name }                   -> { player: { name, trophies, titles, tierMax, rounds, history, showcase, cards } }  their trophy room
 //     buyshow { owner, key, price }       -> { ok, price, cash }  buy (and destroy) a trophy or framed scorecard off their wall
 //                                            (only a win the challenge records confirm, and only at the price the buyer saw)
-//     ping                                -> { ver }  "still here" (the game sends it every minute while signed in); the
+//     ping                                -> { ver }  "still here" (the game sends it every 2 minutes while played); the
 //                                            career's version, so a game can pick up a change made on the server (a gift)
 //   THE TROPHY RACE (user request 2026-12-05; _career.js TROPHY_BASE): one owner a piece a season, prices compounding weekly
 //     trophies                            -> { owners: { <piece>: [names] }, week, start }  who owns what this season
@@ -54,7 +54,7 @@
 // people reuse passwords. Saves are compare-and-set on `ver`, so a copy that's out of date never overwrites a newer one.
 
 const crypto = require('crypto');
-const { redis, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason } = require('./_redis');
+const { redis, mget, readBody, clientIp, rateLimit, sessionId, sessionValue, tokenOf, SESSION_S, CAS, updateCareer, getSeason, setNextSeason } = require('./_redis');
 const { isAdmin, adminCred } = require('./_admins');
 const { arr, num, tierOf, plain, goodRounds, handicapOf, normCareer, outcomeFor, invPairs, COURSES, seasonOf, freshCareer, recKey, FRESH,
   TROPHY_BASE, troStart, troWeek, troPrice, troSell, unbringTrophies } = require('./_career');
@@ -71,7 +71,7 @@ const ID_RE = /^[a-z0-9 _-]{3,12}$/;                // a profile id: the name lo
 // this player must be in it, and the result and the money are the record's. Lines that don't check out are dropped.
 const wallPrice = (h) => Math.max(50, Math.round(Math.abs(h.net || 0) * 2));
 const CH_ID = /^[a-f0-9]{16}$/;
-const getChs = async (ids) => (ids.length ? (await redis(ids.map((x) => ['GET', `golf:ch:${x}`]))).map(parse) : []);
+const getChs = async (ids) => (await mget(ids.map((x) => `golf:ch:${x}`))).map(parse);
 // a settled challenge as one player's history line (the same line payOut writes), or null if it isn't theirs / settled
 function lineFromRecord(ch, who) {
   if (!ch || ch.status !== 'done' || !ch.result || (ch.from !== who && ch.to !== who)) return null;
@@ -163,9 +163,9 @@ const SIGNUPS_PER_DAY = +process.env.GOLF_SIGNUPS_PER_DAY || 300;
 // ping costs as much as an allowed one, so it never saved anything)
 const PER_MIN = { save: 120, load: 60, players: 30, showcase: 60, buyshow: 20, password: 10, members: 30, gift: 30, record: 10, greenfee: 10, recordclear: 10, season: 10,
   trophies: 30, buytrophy: 20, selltrophy: 20 };
-// presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every minute), and
-// the largest single gift
-const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 150000, GIFT_MAX = 1000000;
+// presence (the admin page): how long "seen" is kept, how recent counts as online (the game pings every 2 minutes while
+// played, 2026-12-06 for the free tier: two pings and a bit; = api/challenge.js), and the largest single gift
+const SEEN_S = 180 * 24 * 3600, ONLINE_MS = 270000, GIFT_MAX = 1000000;
 const signedIn = (id) => redis([['HSET', `golf:user:${id}`, 'lastLogin', String(Date.now())], ['SET', `golf:seen:${id}`, String(Date.now()), 'EX', SEEN_S]]);
 // A small summary of each player (golf:sum:<id>), for the sign-in screen and Friends lists, so they no longer read every
 // player's whole career (up to 200 of them, each up to 250,000 characters) on every call. Written with each save here,
@@ -179,7 +179,7 @@ async function summaries(ids) {
   return (await rawSummaries(ids)).map((s) => seasonSum(s, S));
 }
 async function rawSummaries(ids) {
-  const rows = ids.length ? await redis(ids.map((p) => ['GET', `golf:sum:${p}`])) : [];
+  const rows = await mget(ids.map((p) => `golf:sum:${p}`));     // (one command for all: free-tier budget, 2026-12-06)
   const out = rows.map(parse);
   const missing = ids.filter((_, i) => !out[i]);
   if (missing.length) {
@@ -444,7 +444,7 @@ module.exports = async (req, res) => {
         const list = (ids || []).slice(0, 500);
         const sums = await summaries(list);
         const users = list.length ? await redis(list.map((p) => ['HMGET', `golf:user:${p}`, 'name', 'created', 'lastLogin', 'lastLogout'])) : [];
-        const seen = list.length ? await redis(list.map((p) => ['GET', `golf:seen:${p}`])) : [];
+        const seen = await mget(list.map((p) => `golf:seen:${p}`));
         const now = Date.now();
         const members = list.map((p, i) => {
           const [name, created, lastLogin, lastLogout] = Array.isArray(users[i]) ? users[i] : [], s = sums[i] || {}, sn = +seen[i] || 0;
@@ -578,7 +578,7 @@ module.exports = async (req, res) => {
       // the framed scorecards: the settled challenges themselves (both cards), for whoever looks at the wall
       const sc = c.showcase && typeof c.showcase === 'object' ? c.showcase : {}, strs = (a, n) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, n) : []);
       const cids = strs(sc.cards, 20).filter((x) => /^[a-f0-9]{16}$/.test(x));
-      const chs = cids.length ? await redis(cids.map((x) => ['GET', `golf:ch:${x}`])) : [];
+      const chs = await mget(cids.map((x) => `golf:ch:${x}`));
       const cards = {};
       chs.map(parse).forEach((ch) => {
         if (!ch || ch.status !== 'done' || (ch.from !== who && ch.to !== who) || !ch.result) return;
@@ -691,7 +691,7 @@ module.exports = async (req, res) => {
       const [ids] = await redis([['SMEMBERS', 'golf:players']]);
       const list = (ids || []).slice(0, 200);
       // (online: for a live 1v1, the friend must be here now. One GET a player: the same "seen" the admin page reads)
-      const [sums, seen] = await Promise.all([summaries(list), list.length ? redis(list.map((p) => ['GET', `golf:seen:${p}`])) : []]), now = Date.now();
+      const [sums, seen] = await Promise.all([summaries(list), mget(list.map((p) => `golf:seen:${p}`))]), now = Date.now();
       const players = sums.map((s, i) => (s ? { ...s, online: +seen[i] > now - ONLINE_MS } : s)).filter((s) => s && NAME_RE.test(String(s.name)))     // (audit 3.3: the summaries)
         .map((s) => ({ name: s.name, tierMax: s.tierMax, cash: s.cash, rep: s.rep, handicap: s.handicap, rounds: s.rounds, trophies: s.trophies, online: s.online }));
       return send(200, { players });

@@ -34,7 +34,7 @@
 // updateCareer() (compare-and-set on the career), each step marked in `held` / `paid` so nothing is taken or paid twice.
 
 const crypto = require('crypto');
-const { redis, readBody, sessionId, updateCareer, rateLimit, getSeason } = require('./_redis');
+const { redis, mget, readBody, sessionId, updateCareer, rateLimit, getSeason } = require('./_redis');
 const { seasonOf, freshCareer, normCareer } = require('./_career');
 // SEASONS (user request 2026-12-02, _career.js): a challenge belongs to the season it was made in (ch.season; none =
 // season 1). One still pending or being played when a new season starts is called off (seasonEnd): nothing is paid or
@@ -65,7 +65,7 @@ const MAX_STAKE = 100000;
 const LIVE_ANSWER_MS = 5 * 60 * 1000;
 const LIVE_DROP_MS = +process.env.GOLF_LIVE_DROP_MS || 3 * 60 * 1000;
 const LIVE_PER_DAY = +process.env.GOLF_LIVE_PER_DAY || 8;
-const ONLINE_MS = 150000;                        // = api/profile.js: seen this recently is online
+const ONLINE_MS = 270000;                      // = api/profile.js: seen this recently is online
 const liveKey = (cid) => `golf:live:${cid}`;
 const LIVE_TYPES = ['full', 'chip', 'putt', 'pen'];
 // a player's shots as sent: [{ i hole, n strokes after it, f [x, z] from, t [x, z] to, ty, h holed }], cleaned
@@ -129,7 +129,7 @@ async function getCh(cid) {
 // slowed down and could time out); a bad id gives null
 async function getChs(cids) {
   const ok = cids.filter((c) => /^[a-f0-9]{16}$/.test(String(c)));
-  const rows = ok.length ? await redis(ok.map((c) => ['GET', `golf:ch:${c}`])) : [];
+  const rows = await mget(ok.map((c) => `golf:ch:${c}`));     // (one command for all: free-tier budget)
   const by = new Map(ok.map((c, i) => [c, parse(rows[i])]));
   return cids.map((c) => by.get(c) || null);
 }

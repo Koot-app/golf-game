@@ -9,6 +9,7 @@ const H = (k) => { if (!hashes.has(k)) hashes.set(k, new Map()); return hashes.g
 function run([cmd, ...a]) {
   switch (cmd) {
     case 'GET': return kv.has(a[0]) ? kv.get(a[0]) : null;
+    case 'MGET': return a.map((k) => (kv.has(k) ? kv.get(k) : null));
     case 'SET': if (a.includes('NX') && kv.has(a[0])) return null; kv.set(a[0], String(a[1])); return 'OK';
     case 'DEL': return kv.delete(a[0]) ? 1 : 0;
     case 'INCR': { const v = (+kv.get(a[0]) || 0) + 1; kv.set(a[0], String(v)); return v; }
