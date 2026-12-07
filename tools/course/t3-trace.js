@@ -150,7 +150,8 @@ const H = [
       { c: [490, 390], rx: 6.5, rz: 5, rot: -0.3, type: 'bunker', depth: 4.5, note: 'back right' }],
     fescue: [{ c: [478, 1345], rx: 24, rz: 44 }] },              // low fescue to carry off the tee
 ];
-// (width: the fairways are set up at 0.87 of the traced width. As traced they averaged 35 yds across in the landing
-// zone; at first 0.78, about 27, the tightest of the courses. User request 2026-12-06: every fairway 10-15% wider,
-// so 0.87 (+11.5%), about 29.5: still a little under Blackwater's, the hardest course's, 29.7.)
-build('HOLES_T3', H, { width: 0.87 });
+// (width: the fairways are set up at 0.96 of the traced width. As traced they averaged 35 yds across in the landing
+// zone; at first 0.78, about 27, the tightest of the courses. User requests 2026-12-06: every fairway 10-15% wider,
+// so 0.87 (+11.5%), about 29.5, a little under Blackwater's 29.7; then another 10%, 0.96: now wider than
+// Blackwater's, which stays the hardest course on its water, sand, length and greens.)
+build('HOLES_T3', H, { width: 0.96 });
