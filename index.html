@@ -11285,11 +11285,14 @@
         tempoPure: 1.75,                 // the reading (puttTempo) that is a pure 1.00×: a golf rhythm, back about twice as long as through.
                                          // A smooth stroke whose backstroke takes twice the time from the top to the ball reads 1.71–1.75
                                          // (user, 2026-12-01: pure was 1:1, the same pace back and through, so a golfer's 2:1 read as a jab)
-        tempoForgive: 2,                 // every putter's pure window (tempoZone) is this many times as wide (user, 2026-12-02: getting
+        tempoForgive: 3,                 // every putter's pure window (tempoZone) is this many times as wide (user, 2026-12-02: getting
                                          // the rhythm right was far too hard. One 2:1 stroke reads 0.86–1.18 by how the hand moves, wider
-                                         // than the blade's ±8%. The putters keep their order: blades still forgive rhythm more)
-        tempoRamp: 0.25,                 // tempo past the putter's green zone ramps to the full fault over this much (was 0.15: just
-                                         // outside the window now costs a little, not nearly the whole fault)...
+                                         // than the blade's ±8%. The putters keep their order: blades still forgive rhythm more).
+                                         // 2 → 3 on 2026-12-06 ("very difficult to get the golf tempo right ... widen the pure window
+                                         // again"): the starting White Hot ±17% → ±26%; an average hand reads pure 83% → 96% with the
+                                         // blade (tools/test/putt-fix12.js)
+        tempoRamp: 0.35,                 // tempo past the putter's green zone ramps to the full fault over this much (was 0.15, then
+                                         // 0.25 until 2026-12-06: just outside the window costs a little, not nearly the whole fault)...
         tempoGrow: 0.25,                 // ...and the pace it costs keeps growing past it at this share of the ramp's rate, so a quicker
         tempoFaultMax: 3,                // jab runs further and a deeper decel stops shorter (up to this many ramps out): no floor or ceiling
                                          // to park on (putting audit PT11: past the ramp every jab, or every decel, was the same ball).
