@@ -186,5 +186,5 @@ const H = [
       { c: [614, 913], rx: 7.5, rz: 9.6, rot: 0, type: 'fbunker', depth: 3, note: 'the right-hand cluster' }] },
 ];
 // (width: the fairways are set up at 0.85 of the traced width. As traced they averaged 38 yds across in the landing
-// zone, wider than the muni's 31; the hardest course shouldn't play wider than the first: about 32. Hawthorne is 0.96.)
+// zone, wider than the muni's 31; the hardest course shouldn't play wider than the first: about 32. Hawthorne is 1.06.)
 build('HOLES_T4', H, { width: 0.85 });
