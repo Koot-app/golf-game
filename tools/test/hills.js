@@ -64,7 +64,9 @@
   }
   out.push('');
   say(allLevel, 'the tee, the greens and the greenside bunkers are level ground (under 1%)');
-  say(steepest < 0.16, `no fairway steeper than 16% (steepest ${(steepest * 100).toFixed(1)}%)`);
+  // (17%, was 16%: Rolling Pines' fairways another 10% wider, 2026-12-06, took in a mound's flank on the 4th, 16.2%,
+  //  that had been in the light rough; the ground itself is as it was)
+  say(steepest < 0.17, `no fairway steeper than 17% (steepest ${(steepest * 100).toFixed(1)}%)`);
   say(slow < 800, `a hole builds in under 0.8 s (slowest ${slow.toFixed(0)} ms)`);
   // CEDAR HOLLOW, designed (user notes 2026-12-03, def.terrain): along each hole's centre line, the ground's height
   // (m, from the tee) at the landing area, 150 / 100 / 50 / 20 yds short of the green and at it; the steepest fairway
