@@ -14651,6 +14651,7 @@
         const fl = puttRun.res.flags.length ? puttRun.res.flags.join(' · ') + '\n' : '';
         const where = `${Math.abs(long) < 0.03 ? 'pin high' : `${fmtFtIn(long)} ${long > 0 ? 'long' : 'short'}`}, ${Math.abs(side) < 0.03 ? 'on line' : `${fmtFtIn(side)} ${side > 0 ? 'right' : 'left'}`}`;
         toast(q.holed ? `${fl}HOLED IT\nfrom ${green.distFt < 10 ? green.distFt.toFixed(1) : green.distFt.toFixed(0)} ft` : `${fl}${q.lip ? 'LIPPED OUT · ' : ''}${fmtFtIn(left)} left\n${where}`, 4500);
+        /*<tour>*/crowdReact({ putt: true, holed: q.holed, lip: q.lip, left, fromFt: green.distFt });/*</tour>*/      // (CROWD SOUNDS: the Championship's gallery)
         skShotDone({ holed: q.holed, leftFt: left / FT, longFt: long / FT });
       }
 
@@ -15283,6 +15284,131 @@
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
         if (SFX.on && !quiet) { sfxInit(); sfxPlay('driver', 0.5); }       // (switched on: hear it)
       }
+      /*<tour>*/
+      // CROWD SOUNDS (user request 2026-12-07: "Add crowd sounds for the Blackwater Championship"). The gallery (THE
+      // GALLERY) is heard as well as seen, in that event only: a murmur between shots that goes quiet when you step in to
+      // the ball and stays quiet while it's moving; applause for a good shot, louder the better; a roar and applause for one
+      // that drops from off the green, or a long putt that drops; a groan for one that lips out or just misses, or finds
+      // the water or goes out of bounds. There are no recordings of a crowd: they're made here from noise, once, the first
+      // time they're wanted. The murmur: a dozen voices' syllables, swelling and falling, in a voice's band. The applause:
+      // 140 people's claps, each a short burst of noise, each person at their own pace. The roar and the groan: noise
+      // through a voice's formants, the roar rising, the groan falling. Sound: Off silences them with the rest.
+      // My choices, told to the user: what the crowd reacts to and how loud (crowdReact).
+      const CROWD = { murmur: 0.14, clap: 0.7, roar: 0.45, groan: 0.3, bufs: null, out: null, mur: null, last: null, n: 0, heard: 0 };
+      function crowdBufs() {
+        if (CROWD.bufs || !SFX.ctx) return CROWD.bufs;
+        const ac = SFX.ctx, sr = ac.sampleRate, rnd = rng32(424242);
+        CROWD.out = ac.createGain(); CROWD.out.connect(ac.destination);     // (every crowd sound goes out through this one)
+        const mk = (sec, fill) => { const b = ac.createBuffer(1, Math.round(sec * sr), sr); fill(b.getChannelData(0)); return b; };
+        const norm = (d, pk) => { let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); if (m) for (let i = 0; i < d.length; i++) d[i] *= pk / m; };
+        const noise = mk(2, (d) => { for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; });
+        // the murmur: 12 voices, each talking in bursts of syllables (3-6 a second) with pauses, each its own tone; 8 s,
+        // its last half second faded into its start so it loops without a seam (loopEnd)
+        const X = Math.round(0.5 * sr);
+        const murmur = mk(8, (d) => {
+          const V = Array.from({ length: 12 }, () => ({ syl: (3 + rnd() * 3) / sr, ph: rnd() * 6.28, talk: (0.08 + rnd() * 0.2) / sr, tp: rnd() * 6.28, lp: 0, k: 0.08 + rnd() * 0.25, a: 0.5 + rnd() * 0.5 }));
+          for (let i = 0; i < d.length; i++) {
+            let s = 0;
+            for (const v of V) {
+              v.lp += ((rnd() * 2 - 1) - v.lp) * v.k;
+              const syl = Math.sin(6.283 * v.syl * i + v.ph) ** 2, talk = Math.max(0, Math.sin(6.283 * v.talk * i + v.tp) + 0.3);
+              s += v.lp * syl * talk * v.a;
+            }
+            d[i] = s;
+          }
+          const L = d.length; for (let i = 0; i < X; i++) { const k = i / X; d[i] = d[i] * k + d[L - X + i] * (1 - k); }
+          norm(d, 0.9);
+        });
+        // the applause: 140 people, each starting within the first third of a second, clapping 3.2 to 5.8 times a second
+        // for 2 to 4 s, building then dying away; a clap is 14 ms of noise, high-passed by the hands' own tone
+        const clap = mk(4.5, (d) => {
+          const L = d.length, n = Math.round(0.014 * sr), tau = 0.0035 * sr;
+          for (let p = 0; p < 140; p++) {
+            const rate = 3.2 + rnd() * 2.6, t0 = rnd() * 0.35, dur = 2 + rnd() * 2.2, amp = 0.4 + rnd() * 0.6, tone = 0.2 + rnd() * 0.6;
+            for (let t = t0; t < Math.min(4.4, t0 + dur); t += (0.9 + rnd() * 0.2) / rate) {
+              const e = amp * Math.min(1, (t - t0) / 0.15 + 0.3) * Math.max(0, 1 - Math.max(0, t - t0 - dur * 0.6) / (dur * 0.4)) * (0.7 + rnd() * 0.3);
+              const s0 = Math.round(t * sr); let lp = 0;
+              for (let i = 0; i < n && s0 + i < L; i++) { const w = rnd() * 2 - 1; lp += (w - lp) * tone; d[s0 + i] += (w - lp) * e * Math.exp(-i / tau); }
+            }
+          }
+          norm(d, 0.9);
+        });
+        CROWD.bufs = { noise, murmur, clap, loopEnd: (murmur.length - X) / sr };
+        return CROWD.bufs;
+      }
+      // the crowd's voice: noise through three formants, gliding from f0 (× each) to f1 over `glide` seconds
+      function crowdVoice(t, gain, env, f0, f1, glide, Q) {
+        const ac = SFX.ctx, B = CROWD.bufs, src = ac.createBufferSource(), g = ac.createGain();
+        src.buffer = B.noise; src.loop = true; g.gain.setValueAtTime(0, t);
+        env.forEach(([dt, v]) => g.gain.linearRampToValueAtTime(v * gain, t + dt));
+        for (const [f, q] of [[1, Q], [1.7, Q], [3.9, Q * 1.3]]) {
+          const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+          bp.frequency.setValueAtTime(f0 * f, t); bp.frequency.linearRampToValueAtTime(f1 * f, t + glide);
+          src.connect(bp); bp.connect(g);
+        }
+        g.connect(CROWD.out); src.start(t); src.stop(t + env[env.length - 1][0] + 0.1);
+      }
+      // kind: 'clap' (k: how big, 0.3 polite to 1.2), 'roar' (with applause after it) or 'groan'
+      function crowdPlay(kind, k = 1) {
+        CROWD.last = { kind, k, heard: false }; CROWD.n++;
+        if (!SFX.on || !SFX.ctx || !galleryOn() || !crowdBufs()) return false;
+        if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
+        const ac = SFX.ctx, t = ac.currentTime + 0.02;
+        if (kind === 'clap' || kind === 'roar') {
+          const at = kind === 'roar' ? t + 0.3 : t, src = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter();
+          src.buffer = CROWD.bufs.clap; src.playbackRate.value = 0.94 + Math.random() * 0.12;
+          lp.type = 'lowpass'; lp.frequency.value = 5200;
+          const len = 1.6 + 2.4 * clamp(k, 0, 1);                 // (a polite ripple is short, an ovation runs on)
+          g.gain.setValueAtTime(CROWD.clap * Math.min(1.2, k), at); g.gain.setValueAtTime(CROWD.clap * Math.min(1.2, k), at + len * 0.6); g.gain.linearRampToValueAtTime(0, at + len);
+          src.connect(lp); lp.connect(g); g.connect(CROWD.out); src.start(at); src.stop(at + len + 0.05);
+        }
+        if (kind === 'roar') crowdVoice(t, CROWD.roar * k, [[0.35, 1], [1.4, 0.85], [3.6, 0]], 470, 560, 0.45, 2.2);
+        if (kind === 'groan') crowdVoice(t, CROWD.groan * k, [[0.2, 1], [0.7, 0.8], [1.7, 0]], 520, 330, 1.4, 3.5);
+        CROWD.last.heard = true; CROWD.heard++;
+        return true;
+      }
+      // what the gallery makes of a shot, when the ball has stopped (or dropped). ev: a putt { putt, holed, lip, left (m),
+      // fromFt }, a chip { chip, holed, left, surf }, a full shot { holed, surf, toPin (yds), total (yds), tee, par }
+      function crowdReact(ev) {
+        if (!galleryOn() || !hp.on) return null;
+        let r = null;
+        if (ev.putt) {
+          if (ev.holed) r = ev.fromFt >= 20 ? ['roar', 1] : ev.fromFt >= 6 ? ['clap', 0.85] : ['clap', 0.35];
+          else if (ev.fromFt >= 6 && (ev.lip || ev.left < 0.45)) r = ['groan', 1];
+          else if (ev.fromFt >= 35 && ev.left < 0.9) r = ['clap', 0.4];          // (a long one laid dead)
+        } else if (ev.chip) {
+          if (ev.holed) r = ['roar', 1.1];
+          else if (ev.left < 0.4) r = ['groan', 0.8];                              // (it nearly went in)
+          else if (ev.left < 1) r = ['clap', 0.8];
+          else if ((ev.surf === 'green' || ev.surf === 'fringe') && ev.left < 3) r = ['clap', 0.4];
+        } else {
+          if (ev.holed) r = ['roar', 1.25];
+          else if (ev.surf === 'water' || ev.surf === 'ob') r = ['groan', 0.9];
+          else if (ev.surf === 'green') r = ev.toPin <= 4 ? ['clap', 1.1] : ev.toPin <= 12 ? ['clap', 0.8] : ['clap', 0.45];
+          else if (ev.tee && ev.par >= 4 && ev.surf === 'fairway' && ev.total >= 270) r = ['clap', 0.45];
+        }
+        if (r) crowdPlay(r[0], r[1]);
+        CROWD.ev = { ...ev, r };                                  // (for tools/test/crowd-sound.js)
+        return r;
+      }
+      // the murmur: on between shots (looking down the hole), quiet once you step in to the ball and while it's moving;
+      // gone when the event is over
+      function crowdTick() {
+        const live = galleryOn() && hp.on, want = live && SFX.on && state.view === 'scout' && !swing.active;
+        if (!SFX.ctx || (!live && !CROWD.mur)) return;
+        if (live && !CROWD.mur && crowdBufs()) {
+          const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), bp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+          src.buffer = CROWD.bufs.murmur; src.loop = true; src.loopEnd = CROWD.bufs.loopEnd;
+          bp.type = 'bandpass'; bp.frequency.value = 600; bp.Q.value = 0.5; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = 0;
+          src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(CROWD.out); src.start();
+          CROWD.mur = { src, g, on: false };
+        }
+        const M = CROWD.mur; if (!M) return;
+        if (!live) { M.g.gain.setTargetAtTime(0, SFX.ctx.currentTime, 0.3); M.src.stop(SFX.ctx.currentTime + 1.5); CROWD.mur = null; return; }
+        if (want !== M.on) { M.on = want; M.g.gain.setTargetAtTime(want ? CROWD.murmur : 0, SFX.ctx.currentTime, want ? 0.8 : 0.15); }
+      }
+      setInterval(crowdTick, 250);
+      /*</tour>*/
 
       // =====================================================================================================
       //  SHOT
@@ -15347,6 +15473,7 @@
         const carry = n.carry, roll = Math.max(0, n.total - n.carry);
         toast(shot.holed ? `${flagsTxt ? flagsTxt + '\n' : ''}CHIPPED IN!` : `${flagsTxt ? flagsTxt + '\n' : ''}${carry.toFixed(carry < 10 ? 1 : 0)} yd carry · ${roll.toFixed(roll < 10 ? 1 : 0)} yd roll\n${CHIP_NAME[surfKey] || surfKey} · ${fmtFtIn(left)} from the pin${tiltTag}`, 4500);
         skShotDone({ holed: shot.holed, leftFt: left / FT, axis: shot.res.axis, surf: surfKey });
+        /*<tour>*/crowdReact({ chip: true, holed: shot.holed, left, surf: surfKey });/*</tour>*/
       }
 
       function shotNumbers(s) {
@@ -15387,6 +15514,7 @@
             if (surfKey === 'ob') toast(`${flagsTxt ? flagsTxt + '\n' : ''}OUT OF BOUNDS\nStroke and distance: +1 penalty · R to play again from where you hit it`, 5200);
             else if (surfKey === 'water') toast(`${flagsTxt ? flagsTxt + '\n' : ''}IN THE WATER\n+1 penalty · R to take your drop`, 5200);
             else toast(shot.holed ? 'HOLED OUT!' : `${flagsTxt ? flagsTxt + '\n' : ''}${shapeName(shot.res)} · ${n.carry.toFixed(0)} carry · ${n.total.toFixed(0)} total\n${surf.name}${tiltTag} · ${fmtToPin(n.toPin * YD)} to the pin`, 4200);
+            /*<tour>*/crowdReact({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total, tee: hp.onTee, par: HOLE.par });/*</tour>*/
           } else {
             tiltFromLie(Math.abs(f.p.x) > 95 ? 'light' : 'fairway');      // the range's rough starts 95 m either side of the centre line
             const flagsTxt = shot.res.flags.length ? shot.res.flags.join(' · ') + '\n' : '';
@@ -26254,7 +26382,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
