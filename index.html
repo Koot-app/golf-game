@@ -13187,6 +13187,7 @@
         });
         if (changed) { holeTreeMesh.instanceMatrix.needsUpdate = true; holeTreeGhost.instanceMatrix.needsUpdate = true; if (holeTrunkMesh) holeTrunkMesh.instanceMatrix.needsUpdate = true; }
         treeClearAt = { x: bx, z: bz, aim: aimDeg };
+        /*<tour>*/galleryPose(bx, bz, aimDeg);/*</tour>*/                // (THE GALLERY: the crowd steps aside the same way)
       }
       // Swing audit S3.5: a tree is a trunk with its canopy raised off the ground (it was a solid cone from the ground up,
       // so there was no punching out under the branches). The canopy is a cone from TREE.base of the tree's height to its
@@ -13661,6 +13662,190 @@
           if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
         }
       }
+      /*<tour>*/
+      // THE GALLERY (user request 2026-12-07: "for the last invitational ... the course lined with a crowd like you would
+      // see in a real tournament"). In the Blackwater Championship only, each hole is built with a crowd: behind gallery
+      // ropes GALLERY.rope metres outside the light rough down both sides (thicker off the tee, through the landing zone
+      // and on the way into the green), a ring round the green that leaves its front open, a horseshoe behind the tee,
+      // and a grandstand behind the 9th green. They're scenery, standing still, and not solid: a ball flies through them
+      // and finishes in the rough where they stand (the trees, unlike them, are obstacles). Drawn as the trees are,
+      // instanced: one draw call for the bodies and one for the heads, about 80 triangles a person. Those near the ball
+      // and between it and the camera step aside, as the trees near it go see-through (updateTreeClearance).
+      // My choices, told to the user: the numbers, the placing, the stand, no sound and no movement yet.
+      let galleryReady = false;                              // (round and careerOn are declared further down; buildHole(0) runs first)
+      const GALLERY = { tour: 'blackwater', rope: 3, rows: [0.9, 0.65, 0.4, 0.2], rowGap: 0.8, base: 0.5, max: 3200,
+        stand: { w: 30, tiers: 5, depth: 1, rise: 0.5 } };
+      const galleryOn = () => galleryReady && careerOn && round.on && !!round.tour && round.tour.id === GALLERY.tour;
+      const gallery = { people: [], bodies: null, heads: null, stand: null, clearAt: null, objs: [], lift: 0 };
+      // the stand's ground plan: its front edge `along` 0, running back from the green on its line in, w across
+      const inStand = (st, x, z, pad = 0) => {
+        const dx = x - st.x, dz = z - st.z, a = dx * st.ux + dz * st.uz, l = dx * -st.uz + dz * st.ux;
+        return a > -pad && a < st.d + pad && Math.abs(l) < st.w / 2 + pad;
+      };
+      // where the 9th's grandstand goes: behind the green, square to the line the hole comes in on, clear of sand, water,
+      // the green and the stakes (null if there's no such place within 30 m of the green's back)
+      function planStand() {
+        const g = hole.green, cl = hole.cl, a = cl[cl.length - 1], b = cl[Math.max(0, cl.length - 12)];
+        let ux = a.x - b.x, uz = a.z - b.z; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
+        let t = 0; while (t < 200 && inEllipse(g, g.x + ux * t, g.z + uz * t) < 1) t += 0.5;
+        const S = GALLERY.stand, d = S.tiers * S.depth;
+        // (the widest that fits, as near the green as it goes: the 9th's green is 50 m long and set at an angle, and its
+        //  out of bounds runs round close behind it)
+        for (const w of [S.w, S.w * 0.8, S.w * 0.6]) for (let extra = 9; extra <= 27; extra += 2) {
+          const st = { x: g.x + ux * (t + extra), z: g.z + uz * (t + extra), ux, uz, w, d };
+          let ok = true;
+          for (let p = 0; p <= d && ok; p += 1) for (let q = -w / 2; q <= w / 2 && ok; q += 1.5) {
+            const x = st.x + ux * p - uz * q, z = st.z + uz * p + ux * q;
+            if (isOB(x, z) || inEllipse(g, x, z, 1.35) < 1 || hole.water.some((wt) => inEllipse(wt, x, z, 1.15) < 1) || hole.bunkers.some((bk) => inEllipse(bk, x, z, 1.3) < 1)) ok = false;
+          }
+          if (ok) return st;
+        }
+        return null;
+      }
+      // may a spectator stand at (x, z)? Off the fairway and the light rough (rope metres past it), out of the sand, the
+      // water, the green's surrounds and a second route, inside the stakes, not in a tree's trunk or the stand's footprint
+      function galleryFree(x, z, corridor = true) {
+        if (corridor) { const n = pathNear(x, z); if (n.d < hole.cutHalf(n.s, n.side) + GALLERY.rope) return false; }
+        if (hole.lanes.length && laneEdge(hole, x, z) < hole.cut + GALLERY.rope) return false;
+        if (inEllipse(hole.green, x, z, 1.5) < 1 || hole.water.some((w) => inEllipse(w, x, z, 1.15) < 1)) return false;
+        if (hole.bunkers.some((b) => inEllipse(b, x, z, 1.25) < 1) || Math.abs(bunkerH(x, z)) > 0.02) return false;
+        if (gallery.stand && inStand(gallery.stand, x, z, 1)) return false;
+        if (isOB(x, z)) return false;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          for (const k of treeGrid.get(`${Math.floor(x / TREE_CELL) + i},${Math.floor(z / TREE_CELL) + j}`) || []) {
+            const t = holeTrees[k]; if (Math.hypot(t.x - x, t.z - z) < 0.7) return false;
+          }
+        }
+        return true;
+      }
+      const GALLERY_SHIRTS = [0xf4f4f4, 0xffffff, 0x1f2f5c, 0x2b4c8c, 0x8fb8e0, 0xc62f2f, 0xe86a5a, 0xf2c94c, 0x3c7d4a, 0x9bd17a, 0xe79ac0, 0x7a7f87, 0x222428, 0xd9cdb3, 0x6b4f9e, 0xf08a24];
+      function buildGallery(idx, add) {
+        const r = rng32(7331 + idx * 53), P = gallery.people;
+        P.length = 0;
+        const put = (x, z, y = null) => { if (P.length < GALLERY.max) P.push({ x, z, y: y === null ? groundH(x, z) : y, s: 0.92 + r() * 0.16, c: r(), k: r() }); };
+        const cl = hole.cl, par = HOLE.par;
+        // down both sides of the hole, behind the ropes
+        const ropes = [];
+        for (let i = 0; i < cl.length - 1; i++) {
+          const a = cl[i], b = cl[i + 1], ds = b.s - a.s;
+          if (a.s < 22 || !ds || inEllipse(hole.green, a.x, a.z, 1.8) < 1) continue;
+          const tx = (b.x - a.x) / ds, tz = (b.z - a.z) / ds, toGreen = hole.length - a.s;
+          const dens = GALLERY.base * (a.s < 70 ? 1.5 : 1) * (par >= 4 && Math.abs(a.s - 240 * YD) < 35 * YD ? 1.7 : 1) * (toGreen < 80 ? 2 : 1);
+          for (const sg of [1, -1]) {
+            const nx = sg * -tz, nz = sg * tx, edge = hole.cutHalf(a.s, sg) + GALLERY.rope;
+            const rx = a.x + nx * (edge - 0.4), rz = a.z + nz * (edge - 0.4);
+            ropes.push(galleryFree(rx, rz, false) ? { x: rx, z: rz, i, sg } : null);
+            GALLERY.rows.forEach((pr, row) => {
+              const want = dens * pr * ds / 0.8;
+              for (let n = Math.floor(want + r()); n > 0; n--) {
+                const u = r() * ds, off = edge + 0.5 + row * GALLERY.rowGap + (r() - 0.5) * 0.4;
+                const x = a.x + tx * u + nx * off, z = a.z + tz * u + nz * off;
+                if (galleryFree(x, z)) put(x, z);
+              }
+            });
+          }
+        }
+        // round the green: rows from 10 m off its edge, its front left open (the corridor rule)
+        const g = hole.green;
+        for (let ang = 0; ang < Math.PI * 2; ang += 0.012) {
+          const cx = Math.cos(ang), cz = Math.sin(ang);
+          let lo = 0, hi = 200; for (let it = 0; it < 18; it++) { const m = (lo + hi) / 2; if (inEllipse(g, g.x + cx * m, g.z + cz * m) < 1) lo = m; else hi = m; }
+          GALLERY.rows.forEach((pr, row) => {
+            if (r() > pr * 1.1) return;
+            const t = lo + 10 + row * GALLERY.rowGap + (r() - 0.5) * 0.5, x = g.x + cx * t, z = g.z + cz * t;
+            if (galleryFree(x, z)) put(x, z);
+          });
+        }
+        // behind the tee: a horseshoe 9 to 13 m back, nobody in front of it
+        const f = cl[Math.min(6, cl.length - 1)], fl = Math.hypot(f.x, f.z) || 1;
+        for (let ang = 0; ang < Math.PI * 2; ang += 0.07) {
+          const cx = Math.cos(ang), cz = Math.sin(ang);
+          if ((cx * f.x + cz * f.z) / fl > 0.2) continue;
+          GALLERY.rows.forEach((pr, row) => {
+            if (r() > pr) return;
+            const t = 9 + row * GALLERY.rowGap * 1.2 + r() * 0.4, x = cx * t, z = cz * t;
+            if (galleryFree(x, z, false)) put(x, z);
+          });
+        }
+        // the 9th's grandstand: tiers stepping up away from the green, a row of people on each
+        const st = gallery.stand;
+        if (st) {
+          const S = GALLERY.stand, mat = new THREE.MeshLambertMaterial({ color: 0x7c838d });
+          let y0 = Infinity; for (const p of [0, st.d]) for (const q of [-st.w / 2, 0, st.w / 2]) y0 = Math.min(y0, groundH(st.x + st.ux * p - st.uz * q, st.z + st.uz * p + st.ux * q));
+          st.y0 = y0;
+          for (let k = 0; k < S.tiers; k++) {
+            const top = y0 + S.rise * (k + 1), bot = y0 - 1.5, a0 = k * S.depth, len = st.d - a0;
+            const box = new THREE.Mesh(new THREE.BoxGeometry(st.w, top - bot, len), mat);
+            box.position.set(st.x + st.ux * (a0 + len / 2), (top + bot) / 2, st.z + st.uz * (a0 + len / 2));
+            box.rotation.y = Math.atan2(st.ux, st.uz); add(box);
+            for (let q = -st.w / 2 + 0.5; q <= st.w / 2 - 0.5; q += 0.75) if (r() < 0.92) put(st.x + st.ux * (a0 + 0.5) - st.uz * q, st.z + st.uz * (a0 + 0.5) + st.ux * q, top);
+          }
+          const board = new THREE.Mesh(new THREE.BoxGeometry(st.w, 2.2, 0.2), new THREE.MeshLambertMaterial({ color: 0x1f4a2e }));
+          board.position.set(st.x + st.ux * (st.d + 0.1), y0 + S.rise * S.tiers + 1.1, st.z + st.uz * (st.d + 0.1)); board.rotation.y = Math.atan2(st.ux, st.uz); add(board);
+        }
+        // the figures: a body (trousers, then the shirt: one colour a person) and a head
+        const body = new THREE.CylinderGeometry(0.2, 0.16, 1.25, 6, 2).toNonIndexed(); body.translate(0, 0.625, 0);
+        { const p = body.attributes.position, c = [];
+          for (let i = 0; i < p.count; i += 3) { const k = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 < 0.62 ? 0.32 : 1; for (let j = 0; j < 3; j++) c.push(k, k, k); }
+          body.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); }
+        const head = new THREE.SphereGeometry(0.12, 7, 5); head.translate(0, 1.38, 0);
+        const n = Math.max(1, P.length);
+        const B = new THREE.InstancedMesh(body, new THREE.MeshLambertMaterial({ vertexColors: true }), n), Hd = new THREE.InstancedMesh(head, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+        const col = new THREE.Color();
+        P.forEach((p, i) => {
+          col.setHex(GALLERY_SHIRTS[Math.floor(p.c * GALLERY_SHIRTS.length)]).offsetHSL(0, 0, (p.k - 0.5) * 0.08); B.setColorAt(i, col);
+          Hd.setColorAt(i, col.setHSL(0.06 + p.k * 0.03, 0.45, 0.28 + p.c * 0.42));
+        });
+        B.count = Hd.count = P.length; B.frustumCulled = Hd.frustumCulled = false;
+        gallery.bodies = B; gallery.heads = Hd; gallery.clearAt = null;
+        galleryPose(-1e9, -1e9, 0);
+        add(B); add(Hd);
+        // the ropes, on stakes, where they're clear of sand, water and a second route
+        const segs = [], stakes = [];
+        for (let i = 0; i < ropes.length - 2; i++) {
+          const p = ropes[i], q = ropes[i + 2];
+          if (!p || !q || p.sg !== q.sg || q.i !== p.i + 1) continue;
+          segs.push(p.x, groundH(p.x, p.z) + 0.8, p.z, q.x, groundH(q.x, q.z) + 0.8, q.z);
+          if (p.i % 3 === 0) stakes.push(p);
+        }
+        if (segs.length) {
+          const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+          const rope = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xf2f2f2 })); rope.frustumCulled = false; add(rope);
+          const sk = new THREE.CylinderGeometry(0.035, 0.035, 0.9, 5); sk.translate(0, 0.45, 0);
+          const SK = new THREE.InstancedMesh(sk, new THREE.MeshLambertMaterial({ color: 0xe9e9e9 }), Math.max(1, stakes.length)), m4 = new THREE.Matrix4();
+          stakes.forEach((p, i) => SK.setMatrixAt(i, m4.makeTranslation(p.x, groundH(p.x, p.z), p.z)));
+          SK.count = stakes.length; SK.frustumCulled = false; add(SK);
+        }
+      }
+      // the people near the ball, and between it and the cameras, step aside (as updateTreeClearance does the trees)
+      function galleryPose(bx, bz, aimDeg) {
+        const B = gallery.bodies, Hd = gallery.heads;
+        if (!B || !gallery.people.length) return;
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+        const a = aimDeg * D2R, fx = Math.sin(a), fz = -Math.cos(a), rx = -fz, rz = fx, ax = bx + rx * 2.5, az = bz + rz * 2.5;
+        let changed = false;
+        gallery.people.forEach((p, i) => {
+          const dx = p.x - bx, dz = p.z - bz, fw = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+          const away = Math.hypot(dx, dz) < 5 || (fw < 3 && fw > -16 && Math.abs(lat) < 3.5) || Math.hypot(p.x - ax, p.z - az) < 2.5;
+          if (away === p.away && gallery.clearAt) return;
+          p.away = away; changed = true;
+          const k = away ? 0 : p.s;
+          m4.compose(ps.set(p.x, p.y, p.z), q, sc.set(k, k, k)); B.setMatrixAt(i, m4); Hd.setMatrixAt(i, m4);
+        });
+        if (changed) { B.instanceMatrix.needsUpdate = true; Hd.instanceMatrix.needsUpdate = true; }
+        gallery.clearAt = { x: bx, z: bz, aim: aimDeg };
+      }
+      const galleryInfo = () => ({ on: galleryOn(), people: gallery.people.length, stand: !!gallery.stand, shown: gallery.people.filter((p) => !p.away).length,
+        render: { ...renderer.info.render } });
+      const galleryShow = (v) => { for (const o of [gallery.bodies, gallery.heads]) if (o) o.visible = v; };
+      // putting, the course is dropped below the green's own ground (layoutWorld), which hid the crowd: the gallery, its
+      // stand and ropes go back up by as much, so the people round the green are still there to see
+      function galleryLift(dy) {
+        if (!gallery.objs || gallery.lift === dy) return;
+        gallery.lift = dy;
+        for (const o of gallery.objs) o.position.y = (o.userData.y0 ??= o.position.y) + dy;
+      }
+      /*</tour>*/
 
       // ---- CAREER TIERS (CAMPAIGN_PLAN.md, chunk 8): each circuit plays nine holes as its own course: its green speed and
       // wind, the country club's tighter OB, more trees. The muni plays the holes as written; the club and the country club
@@ -13870,7 +14055,8 @@
         treeGrid.clear(); treeClearAt = null;
         // (groves, layFairway: stands of trees inside the hole, on a jittered 7 m grid with a random stream of their own,
         // so the scattered trees are where they were)
-        const keepOff = (x, z) => inEllipse(hole.green, x, z, 2.4) < 1 || hole.bunkers.some((b) => inEllipse(b, x, z, 1.5) < 1) || hole.water.some((w) => inEllipse(w, x, z, 1.1) < 1) || Math.hypot(x, z) < 14;
+        /*<tour>*/gallery.stand = galleryOn() && idx === HOLES.length - 1 ? planStand() : null;     // (THE GALLERY: the 9th's grandstand, kept clear of trees)
+        /*</tour>*/const keepOff = (x, z) => inEllipse(hole.green, x, z, 2.4) < 1 || hole.bunkers.some((b) => inEllipse(b, x, z, 1.5) < 1) || hole.water.some((w) => inEllipse(w, x, z, 1.1) < 1) || Math.hypot(x, z) < 14/*<tour>*/ || (!!gallery.stand && inStand(gallery.stand, x, z, 4))/*</tour>*/;
         const groveAt = [], rg = rng32(9001 + idx * 7);
         for (const gv of hole.groves) {
           const c = Math.cos(gv.rot), s = Math.sin(gv.rot);
@@ -13921,6 +14107,9 @@
         const postMesh = new THREE.InstancedMesh(post, new THREE.MeshLambertMaterial({ color: 0xf6f6f6, emissive: 0x333333 }), Math.max(1, hole.obPosts.length));
         hole.obPosts.forEach((s, i) => postMesh.setMatrixAt(i, m4.compose(ps.set(s.x, tY(s.x, s.z), s.z), q, sc.set(1, 1, 1))));
         postMesh.count = hole.obPosts.length; postMesh.frustumCulled = false; holeCourseG.add(postMesh);
+        /*<tour>*/gallery.people.length = 0; gallery.bodies = gallery.heads = null; gallery.objs = []; gallery.lift = 0;
+        if (galleryOn()) buildGallery(idx, (o) => { holeCourseG.add(o); gallery.objs.push(o); });     // THE GALLERY: the Blackwater Championship's crowd
+        /*</tour>*/
 
         setText('tbHoleL', `${def.name} · Par ${def.par}`);
         setText('mapTitle', `${def.name} · Par ${def.par}`);
@@ -15247,7 +15436,8 @@
             //  rises more than the 3 m it's dropped, and the fairway stood up through the putting surface: dropped below it)
             const rise = putt ? hillRiseNear(b) : 0;
             holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 - rise : drop) - ty, -(-b.x * s + b.z * c));
-          } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
+            /*<tour>*/galleryLift(putt ? 3.02 + rise : 0);/*</tour>*/          // (THE GALLERY: back up to the green's level, in sight round it)
+          } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z);/*<tour>*/ galleryLift(0);/*</tour>*/ }
           holeGreenG.visible = !green3d;
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);   // keep the camera out of the trees (those trees are not obstacles)
         }
@@ -16946,6 +17136,7 @@
         ['composure', 'Composure', 'shrugs off bad shots'], ['perception', 'Perception', 'reads lies, greens and wind · tighter from bad lies']];
       /*<tour>*/
       let career = null, careerOn = false, clubOpen = false, careerOwnStats = null;
+      galleryReady = true;                                   // (THE GALLERY: round and careerOn exist from here)
       /*</tour>*/
       let arcadePractice = false;                            // (outside a career, the range plays the arcade's bag and stats: applyDevTools sets it, arcadeBagOn reads it)
 /*<tour>*/
@@ -26063,7 +26254,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
