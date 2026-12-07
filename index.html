@@ -13683,7 +13683,9 @@
         //  be possible to cut over the trees. But I don't want it to be so easy that a driver can just hit over all the
         //  trees ... a little bit taller at first": 10–22 m → 11.5–25 m, no wider. tools/test/tree-cut.js: a stock drive
         //  across the trees clears them on 39% of cut lines at Mid, 52% at High 2 (Power 6); it was 48% and 61%)
-        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 2.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, treeTall: 1.15, bunkerDepth: 1.3/*<tour>*/, rep: 120, entry: 500, desc: 'Long, narrow and tree-lined, deep sand, lightning greens, high rollers', career: { stimpAdd: 2, windMult: 1.2 }/*</tour>*/ },
+        // (stimpAdd, user request 2026-12-06: the greens "a little bit slower": a foot off, career and arcade alike
+        //  (2.5 → 1.5, career 2 → 1), about 13.6 and 13.1 on average: still quicker than Cedar Hollow's, under Blackwater's)
+        3: { course: 'Hawthorne Country Club', holes: HOLES_T3, stimpAdd: 1.5, windMult: 1.3, mirror: false, obMult: 0.8, treeMult: 1.6, treeTall: 1.15, bunkerDepth: 1.3/*<tour>*/, rep: 120, entry: 500, desc: 'Long, narrow and tree-lined, deep sand, lightning greens, high rollers', career: { stimpAdd: 1, windMult: 1.2 }/*</tour>*/ },
         // (COURSE4_PLAN.md, user request 2026-11-27: a fourth course, traced from screenshots, and the hardest: the
         //  longest, water on five holes, the quickest greens and the most wind. The name is made up.)
         4: { course: 'Blackwater National', holes: HOLES_T4, stimpAdd: 3, windMult: 1.4, mirror: false, obMult: 0.8, treeMult: 1.5, bunkerDepth: 1.3/*<tour>*/, rep: 320, entry: 25000, desc: 'The hardest test: the longest course, water on five holes, the quickest greens, the biggest prizes'/*</tour>*/ },
