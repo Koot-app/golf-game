@@ -17439,7 +17439,8 @@
         setText('chRank', `${rankOf(career.rep || 0)} · ${CAREER.tiers[career.tier]} circuit`);
         {   // the sponsors' sign in the lobby: your contract, or whether a deal is on the table
           const S = sponsorOf(), n = S ? career.sponsor.left : 0;
-          setText('chSpLine', S ? `${S.brand} · ${n} match${n === 1 ? '' : 'es'} left` : sponsorLevel() ? 'A deal is on the table' : 'Win an invitational to get a deal');
+          setText('chSpLine', (S ? `${S.brand} · ${n} match${n === 1 ? '' : 'es'} left` : sponsorLevel() ? 'A deal is on the table' : 'Win an invitational to get a deal')
+            + (merchOn() ? ` · 👕 your line: day ${career.merch.paid} of ${career.merch.days}` : ''));
           // your caddie, your sponsor and your trophy room, each a tile of its own under the name (user request
           // 2026-12-05: they were a small line beside the rank, "make that stuff a little bit bigger"); a click opens the room
           const cd = caddieOf(), nT = collectionOf(career.trophies).n;
@@ -17560,7 +17561,7 @@
           if (session) { syncLoad(FRESH_MS); loadFriends(true, FRESH_MS); }    // another PC may have played since; any challenges waiting?
           loadRecords();                                     // (the lobby's course-record plaque, and the season)
           renderSeason(); checkSeason(); noticeSeason();
-          if (career.ceremony || career.spCall) setTimeout(clubhouseCalls, 500);     // (an invitational won: the presentation, then a maker's rep)
+          if (career.ceremony || career.spCall || career.mcCall || merchOn()) setTimeout(clubhouseCalls, 500);     // (an invitational won: the presentation, then a maker's rep; your own line's royalties)
         }
       }
       function closeClubhouse() {
@@ -22259,6 +22260,7 @@
         // your sponsor's appearance fee, and a level of deals this win has opened
         if (o.sp) rows += `<tr><td>💼 ${o.sp.brand} appearance fee</td><td>${o.sp.over ? (o.sp.renew ? 'contract up · renewal earned' : 'contract up · it lapses') : `${o.sp.left} match${o.sp.left === 1 ? '' : 'es'} left`}</td><td class="mw">+${money(o.sp.fee)}</td></tr>`;
         if (o.spOpen) rows += `<tr><td>💼 Sponsors are calling</td><td colspan="2">${SPONSOR.level[o.spOpen]} are on the table at the sponsors' desk</td></tr>`;
+        if (merchShows(o.mc)) rows += `<tr${o.mc.start ? ' class="good"' : ''}><td>👕 Your own line</td><td colspan="2">${merchWhat(o.mc)}</td></tr>`;
         const left = HOLES.length - round.scores.filter(Boolean).length;
         const playOn = ctx.kind === 'match' && left > 0;
         $('ocCard').className = `oc-card ${mood}`;
@@ -22492,8 +22494,9 @@
         const spay = sponsorPay(T.tier);
         const spOpen = sponsorLevel() > lv0 ? sponsorLevel() : 0;      // (a level of deals just opened)
         if (spOpen) career.spCall = { lv: spOpen, tour: T.id, at: Date.now() };     // (a maker comes over in the clubhouse: sponsorCall)
+        const mc = merchAfterTour(T, place === 1);           // (your own line: all five in a row)
         const marker = collectMarker();                     // money owed comes out of the prize (audit 7.1)
-        t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, shown: false };
+        t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, mc, shown: false };
         if (place === 1) career.titles = [...(career.titles || []), { id: T.id, date: Date.now(), score: me.total }];
         if (place === 1) {                                   // (the trophy presentation, in the clubhouse: ceremonyShow)
           const ru = st[1];
@@ -22509,7 +22512,7 @@
         careerSave(); updateCareerUI();
         return (place === 1 ? `🏆 YOU WIN THE ${T.short.toUpperCase()}! +${money(prize)} · reputation +${rep}\nThe trophy is in your trophy room.`
           : prize ? `You finish ${ord}${countback}: +${money(prize)} · reputation +${rep}` : `You finish ${ord} of ${st.length}${countback}: out of the money (${money(T.entry)} entry).`) + markerText(marker)
-          + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '');
+          + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '') + merchText(mc);
       }
       // leaving part-way is a withdrawal (the entry fee is gone)
       function confirmWithdraw() {
@@ -22519,6 +22522,7 @@
         const T = tourById(t.id);
         career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place: 99, result: `withdrew from the ${T.short}`, net: -T.entry, date: Date.now() });
         career.spRun = 0;                                    // (sponsors: a withdrawal ends the streak of wins)
+        career.mcRun = [];                                   // (and the run for your own line)
         Object.assign(t, { settled: true, place: 0, prize: 0, wd: true });
         careerSave(); archiveRound();
         return true;
@@ -22539,6 +22543,8 @@
       function clubhouseCalls() {
         if (!career || !clubOpen || round.on || spAsk || cerOpen || outOpen || beatOpen) return;
         if (career.ceremony) return ceremonyShow();
+        if (career.mcCall) return merchCall();               // (your own line: the licensing agent, then the royalties each day)
+        merchTick();
         if (career.spCall) sponsorCall();
       }
       function ceremonyShow() {
@@ -22667,6 +22673,101 @@
       }
       const sponsorPayText = (p) => (!p ? '' : `\n💼 ${p.brand} appearance fee +${money(p.fee)}`
         + (p.over ? (p.renew ? ' · the contract is up, and you\'ve earned the renewal (the sponsors\' desk)' : ' · the contract is up: no title in it, so it lapses') : ` · ${p.left} match${p.left === 1 ? '' : 'es'} left`));
+      // ---- YOUR OWN LINE (user request 2026-12-07: "by winning all consecutive invitationals, so winning all 5 in a row
+      //      in any order, you gain your own merchandise line ... you receive the royalties of that deal over the next
+      //      10 days ... money every day ... $20,000 per day"). An unbroken run of invitational wins (a loss or a
+      //      withdrawal ends it) that takes in every one of the five events, in any order, puts your name on a line of
+      //      merchandise. It pays MERCH.perDay in royalties a day for MERCH.days days: the first day's the next time you're
+      //      in the clubhouse, then one every 24 hours from the win. A day you're not in is paid when you're back
+      //      (merchPay), so nothing is lost by missing one. The user's: all five in a row, any order, 10 days, $20,000 a
+      //      day. Mine: winning an event again inside the run doesn't break it; the run starts over once the line is
+      //      earned; earning it again while a line is still paying adds MERCH.days more days to it; it sits beside an
+      //      equipment sponsor (it isn't one, and changes nothing in the bag).
+      //      career.mcRun = the events won in the run (settleTour) · career.merch = { at, days, paid, perDay, total, n }
+      //      · career.mcCall = the announcement waiting in the clubhouse (merchCall) · a new season starts without them
+      const MERCH = { perDay: 20000, days: 10, dayMs: 24 * 3600 * 1000 };
+      // the events won in the run so far (a career from before this: read from its history)
+      function merchRun() {
+        if (!career) return [];
+        if (Array.isArray(career.mcRun)) return career.mcRun.filter((id) => tourById(id));
+        const got = [], h = career.history || [];
+        for (let i = h.length - 1; i >= 0; i--) { if (!h[i] || !h[i].tour) continue; if (h[i].place !== 1) break; if (!got.includes(h[i].tour)) got.unshift(h[i].tour); }
+        return got;
+      }
+      const merchOn = () => !!(career && career.merch && career.merch.paid < career.merch.days);
+      const merchName = () => `The ${career.name} Collection`;
+      const merchNext = () => career.merch.at + career.merch.paid * MERCH.dayMs;      // (when the next day's royalties are due)
+      // after an invitational: the run moves on (or ends), and five of five starts a line (or adds to the one paying)
+      function merchAfterTour(T, won) {
+        const before = merchRun();
+        let run = won ? [...new Set([...before, T.id])] : [];
+        const out = { n: run.length, grew: run.length > before.length, lost: won ? 0 : before.length, start: false, more: false };
+        if (won && run.length >= TOURS.length) {
+          const m = career.merch;
+          out.start = true; out.more = merchOn();
+          if (out.more) { m.days += MERCH.days; m.n = (m.n || 1) + 1; }
+          else career.merch = { at: Date.now(), days: MERCH.days, paid: 0, perDay: MERCH.perDay, total: 0, n: ((m && m.n) || 0) + 1 };
+          career.mcCall = { tour: T.id, more: out.more, at: Date.now() };
+          run = [];                                            // (the next line takes all five again)
+        }
+        career.mcRun = run;
+        return out;
+      }
+      const merchWhat = (r) => (r.start ? (r.more ? `all ${TOURS.length} again: ${MERCH.days} more days of royalties` : `all ${TOURS.length} in a row: ${money(MERCH.perDay)} a day for ${MERCH.days} days`)
+        : r.grew ? `${r.n} of the ${TOURS.length} invitationals won in a row` : `the run is over (it was ${r.lost} of ${TOURS.length})`);
+      const merchShows = (r) => !!(r && (r.start || r.grew || r.lost >= 2));
+      const merchText = (r) => (!merchShows(r) ? '' : !r.start ? `\n👕 Your own line: ${merchWhat(r)}`
+        : r.more ? `\n👕 All ${TOURS.length} invitationals in a row again: ${MERCH.days} more days of royalties from your own line (the clubhouse)`
+          : `\n👕 All ${TOURS.length} invitationals in a row: your own line of merchandise, ${money(MERCH.perDay)} a day for ${MERCH.days} days (the clubhouse)`);
+      // the royalties due: a day's for every 24 hours since the win, the first at once, MERCH.days in all
+      function merchPay() {
+        if (!merchOn()) return null;
+        const m = career.merch, due = Math.min(m.days, 1 + Math.floor(Math.max(0, Date.now() - m.at) / MERCH.dayMs)), n = due - m.paid;
+        if (n <= 0) return null;
+        const amt = n * m.perDay;
+        career.cash += amt; m.paid = due; m.total = (m.total || 0) + amt;
+        careerSave(); updateCareerUI();
+        return { n, amt, day: due, days: m.days, last: due >= m.days };
+      }
+      function merchTick() {
+        const p = merchPay();
+        if (p) toast(`👕 Royalties from ${merchName()}: +${money(p.amt)}${p.n > 1 ? ` for ${p.n} days` : ''} · day ${p.day} of ${p.days}${p.last ? ' · the last of them' : ''}`, 4200);
+        return p;
+      }
+      // the sponsors' desk: the run, and the line paying
+      function merchPanel() {
+        const run = merchRun(), m = career.merch;
+        const steps = TOURS.map((T) => `<span class="${run.includes(T.id) ? 'on' : ''}">${run.includes(T.id) ? '✓' : '○'} ${T.short}</span>`).join('');
+        let h = `<div class="sp-deal mc-line"><b>👕 Your own line</b> · win all ${TOURS.length} invitationals in a row, in any order, and your name goes on a line of merchandise: `
+          + `${money(MERCH.perDay)} a day in royalties for ${MERCH.days} days. A loss or a withdrawal starts the run again.`;
+        if (merchOn()) {
+          const left = merchNext() - Date.now(), hrs = Math.max(1, Math.ceil(left / 3600000));
+          h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · the next ${money(m.perDay)} ${left <= 0 ? 'is due now' : `in about ${hrs} hour${hrs === 1 ? '' : 's'}`}`;
+        } else if (m) h += `<br>${escH(merchName())} has run its course: ${money(m.total || 0)} in royalties.`;
+        return `${h}<div class="sp-steps">${steps}</div></div>`;
+      }
+      // THE ANNOUNCEMENT: the next time you're in the clubhouse after the win (after the presentation), the licensing
+      // agent's card, with the first day's royalties. "See it at the sponsors' desk" goes there.
+      function merchCall() {
+        const c = career && career.mcCall;
+        if (!c || !clubOpen || spAsk || cerOpen || outOpen || beatOpen || round.on) return;
+        delete career.mcCall; careerSave();                   // (once)
+        const T = tourById(c.tour), m = career.merch;
+        if (!m) return clubhouseCalls();
+        const p = merchPay();
+        const say = c.more ? `All five again, and not one loss in between. ${escH(merchName())} is flying off the racks: we're adding ${MERCH.days} more days to the deal.`
+          : 'Five invitationals, five trophies, and not one loss in between. Everybody on the circuit wants to dress like you now, so we\'d like to put your name on a line of our own: shirts, caps, the lot. You don\'t lift a finger: the royalties come to you every day.';
+        openSpAsk(`<div class="oc-kick">After ${T ? `the ${T.short}` : 'your win'}</div><div class="cd-face sp">👕</div><div class="oc-big">${escH(merchName())}</div>`
+          + `<div class="oc-sub">All ${TOURS.length} invitationals won in a row</div>`
+          + `<div class="oc-say sp-say">“${say}”<i>— the licensing agent</i></div>`
+          + spAskRows([
+            ['Royalties', `${money(m.perDay)} a day<small>${c.more ? `${m.days - m.paid} days still to come` : `For ${m.days} days: ${money(m.perDay * m.days)} in all`}. Paid when you come by the clubhouse; a day you miss is paid when you're back.</small>`],
+            p ? ['Today', `+${money(p.amt)}<small>Day ${p.day} of ${p.days}. Your cash: ${money(career.cash)}</small>`, 'good'] : null,
+            ['Your sponsor', 'Carries on as it is<small>This is your own line, not an equipment deal: nothing in your bag changes.</small>'],
+          ])
+          + '<div class="oc-btns"><button id="spAskNo">Close (Esc)</button><button id="spAskYes" class="go">💼 See it at the sponsors\' desk (Enter)</button></div>',
+        () => openSponsors());
+      }
       // what a deal makes you play, as chips
       function sponsorKit(S) {
         const names = (ids) => ids.map((id) => (CLUB_MODELS[id] ? CLUB_MODELS[id].name : PUTTERS[id].name.replace(`${S.brand} `, ''))).join(' or ');
@@ -22728,6 +22829,7 @@
         if (cur) now += `<div class="sp-deal"><b>💼 Signed with ${cur.brand}</b> · ${plural(sp.left)} of ${SPONSOR.term} left · ${money(sponsorFee(cur, career.tier))} a match at ${TIERS[career.tier].course} · ${money(sp.paid || 0)} paid so far<br>`
           + `${sp.title ? '✓ You won an invitational under this contract: the renewal is yours when it\'s up.' : 'Win an invitational before it\'s up to earn the renewal. If you don\'t, the deal lapses and your streak starts again.'}</div>`;
         else if (!lv) now += '<div class="sp-deal">No deals on the table yet. Win an invitational and the putter makers will call.</div>';
+        now += merchPanel();
         // the deals your bag already qualifies for, as it is (a lock: the streak hasn't opened that one yet)
         const canSign = (S) => lv >= S.lv && (!cur || S.lv > cur.lv);
         const fits = SPONSORS.filter((S) => S !== cur && !sponsorSwaps(S).length);
@@ -25931,7 +26033,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
