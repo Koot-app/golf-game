@@ -22683,9 +22683,10 @@
       //      day. Mine: winning an event again inside the run doesn't break it; the run starts over once the line is
       //      earned; earning it again while a line is still paying adds MERCH.days more days to it; it sits beside an
       //      equipment sponsor (it isn't one, and changes nothing in the bag).
-      //      career.mcRun = the events won in the run (settleTour) · career.merch = { at, days, paid, perDay, total, n }
+      //      (perDay: $20,000 at first; the user raised it to $50,000 the same day. A line pays at the rate now in force.)
+      //      career.mcRun = the events won in the run (settleTour) · career.merch = { at, days, paid, total, n }
       //      · career.mcCall = the announcement waiting in the clubhouse (merchCall) · a new season starts without them
-      const MERCH = { perDay: 20000, days: 10, dayMs: 24 * 3600 * 1000 };
+      const MERCH = { perDay: 50000, days: 10, dayMs: 24 * 3600 * 1000 };
       // the events won in the run so far (a career from before this: read from its history)
       function merchRun() {
         if (!career) return [];
@@ -22706,7 +22707,7 @@
           const m = career.merch;
           out.start = true; out.more = merchOn();
           if (out.more) { m.days += MERCH.days; m.n = (m.n || 1) + 1; }
-          else career.merch = { at: Date.now(), days: MERCH.days, paid: 0, perDay: MERCH.perDay, total: 0, n: ((m && m.n) || 0) + 1 };
+          else career.merch = { at: Date.now(), days: MERCH.days, paid: 0, total: 0, n: ((m && m.n) || 0) + 1 };
           career.mcCall = { tour: T.id, more: out.more, at: Date.now() };
           run = [];                                            // (the next line takes all five again)
         }
@@ -22724,7 +22725,7 @@
         if (!merchOn()) return null;
         const m = career.merch, due = Math.min(m.days, 1 + Math.floor(Math.max(0, Date.now() - m.at) / MERCH.dayMs)), n = due - m.paid;
         if (n <= 0) return null;
-        const amt = n * m.perDay;
+        const amt = n * MERCH.perDay;
         career.cash += amt; m.paid = due; m.total = (m.total || 0) + amt;
         careerSave(); updateCareerUI();
         return { n, amt, day: due, days: m.days, last: due >= m.days };
@@ -22742,7 +22743,7 @@
           + `${money(MERCH.perDay)} a day in royalties for ${MERCH.days} days. A loss or a withdrawal starts the run again.`;
         if (merchOn()) {
           const left = merchNext() - Date.now(), hrs = Math.max(1, Math.ceil(left / 3600000));
-          h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · the next ${money(m.perDay)} ${left <= 0 ? 'is due now' : `in about ${hrs} hour${hrs === 1 ? '' : 's'}`}`;
+          h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · the next ${money(MERCH.perDay)} ${left <= 0 ? 'is due now' : `in about ${hrs} hour${hrs === 1 ? '' : 's'}`}`;
         } else if (m) h += `<br>${escH(merchName())} has run its course: ${money(m.total || 0)} in royalties.`;
         return `${h}<div class="sp-steps">${steps}</div></div>`;
       }
@@ -22761,7 +22762,7 @@
           + `<div class="oc-sub">All ${TOURS.length} invitationals won in a row</div>`
           + `<div class="oc-say sp-say">“${say}”<i>— the licensing agent</i></div>`
           + spAskRows([
-            ['Royalties', `${money(m.perDay)} a day<small>${c.more ? `${m.days - m.paid} days still to come` : `For ${m.days} days: ${money(m.perDay * m.days)} in all`}. Paid when you come by the clubhouse; a day you miss is paid when you're back.</small>`],
+            ['Royalties', `${money(MERCH.perDay)} a day<small>${c.more ? `${m.days - m.paid} days still to come` : `For ${m.days} days: ${money(MERCH.perDay * m.days)} in all`}. Paid when you come by the clubhouse; a day you miss is paid when you're back.</small>`],
             p ? ['Today', `+${money(p.amt)}<small>Day ${p.day} of ${p.days}. Your cash: ${money(career.cash)}</small>`, 'good'] : null,
             ['Your sponsor', 'Carries on as it is<small>This is your own line, not an equipment deal: nothing in your bag changes.</small>'],
           ])
