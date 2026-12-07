@@ -20574,11 +20574,11 @@
       // THE TROPHY RACE (user request 2026-12-05: the pieces count toward your wealth on the money list, "appreciate in
       // value ... compound regardless of whether you bought them or whether they're in the for sale category still", and
       // "only one player can own them. That way it's kind of a race. You buy them early, so you get them before someone
-      // else does, and they compound longer"). The user's choices: 10% a week, compounding, for 13 weeks; an owner can sell
+      // else does, and they compound longer"). The user's choices: 10% a week (15% from 2026-12-07), compounding, for 13 weeks; an owner can sell
       // one back for 75% of that week's price, and it goes back on sale; season 1 counts its weeks from Monday 7 December.
       // A piece's price (t.price is week 0's) is the same on sale and in a case. The server keeps who owns what and sells
       // them (api/profile.js buytrophy / selltrophy); the same numbers are in api/_career.js TROPHY_BASE / TRO: keep both alike.
-      const TRO = { rate: 0.10, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
+      const TRO = { rate: 0.15, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
       const troNow = () => Date.now() + (window.__troClock || 0);        // (the tests move it, with the dev server's /__clock)
       const troStart = () => (season && season.no > 1 && season.start > 0 ? season.start : TRO.s1);
       const troWeek = (now = troNow()) => Math.max(0, Math.min(TRO.weeks, Math.floor((now - troStart()) / TRO.week)));

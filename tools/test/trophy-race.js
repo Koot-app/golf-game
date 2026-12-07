@@ -1,5 +1,5 @@
 // THE TROPHY RACE (user request, 2026-12-05): the trophy room's pieces count toward your worth on the money list, their
-// prices compound 10% a week for 13 weeks (on sale or in a case alike), each piece has ONE owner a season (whoever buys
+// prices compound 15% a week for 13 weeks (on sale or in a case alike), each piece has ONE owner a season (whoever buys
 // it first), and an owner can sell one back to the shop for 75% of that week's price, which puts it back on sale.
 // Season 1's weeks count from Monday 7 December 2026; pieces bought before the race stay with whoever has them.
 //   needs a FRESH dev server (the season's list is filled in from the careers the first time it's read):
@@ -32,7 +32,7 @@
   const gp = T('goldputter');
   say(g.troWeek() === 0 && price('goldputter') === 75000, `week 0 (the race's first week): the golden putter is ${price('goldputter')}`);
   await clock(6); const p6 = price('goldputter'); await clock(13); const p13 = price('goldputter'); await clock(30); const p30 = price('goldputter');
-  say(p6 === 132870 && p13 === 258920 && p30 === p13 && g.troWeek() === 13, `10% a week, compounding: week 6 ${p6}, week 13 ${p13}, and it stops there (week 30: ${p30})`);
+  say(p6 === 173480 && p13 === 461460 && p30 === p13 && g.troWeek() === 13, `15% a week, compounding: week 6 ${p6}, week 13 ${p13}, and it stops there (week 30: ${p30})`);
   await clock(0);
 
   // ---- a career brought from a PC: its pieces go back to the shop at what they cost
@@ -65,7 +65,7 @@
   await clock(6);
   const lp6 = price('ledger'), ls6 = sellP('ledger'), w6 = (await api('trophies', {}, A.token)).data.week;
   const s1 = await api('selltrophy', { id: 'ledger', price: ls6 }, A.token), ac2 = (await load(A.token)).career;
-  say(w6 === 6 && lp6 === 2210 && ls6 === 1660 && s1.status === 200 && ac2.cash === 300000 - 1250 + 1660 && !ac2.trophies.includes('ledger') && !(ac2.troPaid || {}).ledger,
+  say(w6 === 6 && lp6 === 2890 && ls6 === 2170 && s1.status === 200 && ac2.cash === 300000 - 1250 + 2170 && !ac2.trophies.includes('ledger') && !(ac2.troPaid || {}).ledger,
     `week ${w6}: the ledger is ${lp6}; A sells it back for ${ls6} (${s1.status}): cash ${ac2.cash}, gone from the case`);
   const s2 = await api('selltrophy', { id: 'ledger', price: ls6 }, A.token);
   const b4 = await api('buytrophy', { id: 'ledger', price: lp6 }, B.token);
@@ -91,9 +91,9 @@
   g.openClubhouse(); await sleep(600); g.openTrophies(); await sleep(1200);
   const row = (id) => [...document.querySelectorAll('#trList .tr-row')].find((r) => r.querySelector(`[data-buytr="${id}"], [data-selltr="${id}"]`) || r.textContent.includes(T(id).name));
   const txt = (id) => (row(id) ? row(id).textContent.replace(/\s+/g, ' ') : '');
-  say(/Paid \$2,210/.test(txt('ledger')) && /Sell back · \$1,660/.test(txt('ledger')) && /Owned by/.test(txt('jug')) && new RegExp(A.name).test(txt('jug')) && !!row('goldputter').querySelector('[data-buytr]'),
+  say(/Paid \$2,890/.test(txt('ledger')) && /Sell back · \$2,170/.test(txt('ledger')) && /Owned by/.test(txt('jug')) && new RegExp(A.name).test(txt('jug')) && !!row('goldputter').querySelector('[data-buytr]'),
     `B's room: ledger "${txt('ledger').slice(-60)}" · jug "${txt('jug').slice(-30)}" · the golden putter for sale`);
-  say(/10% every week/.test($('trList').textContent) && /week 6 of 13/.test($('trList').textContent), `the room says how prices rise: "${($('trList').querySelector('.tr-grow') || {}).textContent.slice(0, 90)}…"`);
+  say(/15% every week/.test($('trList').textContent) && /week 6 of 13/.test($('trList').textContent), `the room says how prices rise: "${($('trList').querySelector('.tr-grow') || {}).textContent.slice(0, 90)}…"`);
   const cash0 = g.career.cash;
   row('gutta').querySelector('[data-selltr]').click(); await sleep(2500);
   say(!g.career.trophies.includes('gutta') && g.career.cash === cash0 + sellP('gutta') && /back on sale/.test($('trMsg').textContent),

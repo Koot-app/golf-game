@@ -130,7 +130,7 @@ const recKey = (t, season = 1) => (season > 1 ? `golf:rec:s${season}:${t}` : `go
 // "appreciate in value ... compound regardless of whether you bought them or whether they're in the for sale category
 // still", and "only one player can own them. That way it's kind of a race"). Each piece has one owner a season (the
 // server's list: api/profile.js troRegistry). Its price goes up TRO.rate every week of the season, compounding, for
-// TRO.weeks weeks (the user's choices: 10% a week, stopping at 13), the same price for a piece on sale and one in a
+// TRO.weeks weeks (the user's choices: 10% a week, stopping at 13; 15% from 2026-12-07), the same price for a piece on sale and one in a
 // case. An owner can sell one back to the shop for TRO.sell of that week's price, and it goes back on sale. Season 1
 // has no start date: its weeks count from TRO.s1 (Monday 7 December 2026, midnight US Eastern, as season 2's start).
 // The same numbers and formula are in index.html (TROPHIES, troPrice): keep both alike.
@@ -139,7 +139,7 @@ const TROPHY_BASE = {
   longnose: [9000, 'long-nose putter'], featherie: [15000, 'featherie ball'], flag: [22500, 'signed 18th-hole flag'], jug: [37500, 'silver claret jug'],
   blazer: [50000, 'champion\'s tartan blazer'], goldputter: [75000, 'golden putter'],
 };
-const TRO = { rate: 0.10, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
+const TRO = { rate: 0.15, weeks: 13, sell: 0.75, s1: Date.UTC(2026, 11, 7, 5, 0, 0), week: 7 * 86400000 };
 const troStart = (S) => (S && S.no > 1 && S.start > 0 ? S.start : TRO.s1);
 const troWeek = (S, now = Date.now()) => Math.max(0, Math.min(TRO.weeks, Math.floor((now - troStart(S)) / TRO.week)));
 const troPrice = (id, S, now = Date.now()) => (TROPHY_BASE[id] ? Math.round((TROPHY_BASE[id][0] * (1 + TRO.rate) ** troWeek(S, now)) / 10) * 10 : 0);
