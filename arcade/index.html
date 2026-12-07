@@ -3114,6 +3114,37 @@
       order: -1;
     }
 
+    #mapCard #btnTips {
+      position: relative;
+      top: 0 !important;
+      left: auto;
+      transform: none;
+      padding: 3px 11px;
+      font-size: 11.5px;
+      letter-spacing: normal;
+      text-transform: none;
+      white-space: nowrap;
+      box-shadow: 0 0 0 2px rgba(255, 224, 102, .25);
+    }
+
+    body.tipsNew:not(.tips) #mapCard #btnTips {
+      animation-name: tipsPulseHere;
+    }
+
+    @keyframes tipsPulseHere {
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 2px rgba(255, 224, 102, .3);
+        transform: scale(1);
+      }
+
+      50% {
+        box-shadow: 0 0 0 8px rgba(255, 224, 102, 0), 0 0 16px 4px rgba(255, 224, 102, .7);
+        transform: scale(1.06);
+      }
+    }
+
     #windDial {
       display: flex;
       align-items: center;
@@ -10024,7 +10055,7 @@
       function enterHole() {
         if (swing.active) return;
         if (sk.on) return skBlocked();
-        hp.on = true; document.body.classList.add('hole'); closeDrop(true);
+        hp.on = true; document.body.classList.add('hole'); placeTips(); closeDrop(true);
         if (state.practice) togglePractice();
         Object.assign(hp, { ball: { x: 0, z: 0 }, strokes: 0, putts: 0, pen: 0, lastFrom: null, onTee: true, done: false, history: [], frame: null, aimPin: false, mapZoom: 0, grUser: null });
         if (round.on) applyRoundConditions();
@@ -10036,6 +10067,10 @@
         setupNextShot(); camReady = false;
         showHoleTitle();
       }
+      function placeTips() {
+        const b = $('btnTips');
+        if (hp.on) $('mapCard').querySelector('.card-h').append(b); else $('topCenter').prepend(b);
+      }
       function selectHole(idx) {
         if (swing.active) { $('inHole').value = String(hp.holeIdx); return; }
         hp.holeIdx = ((idx % HOLES.length) + HOLES.length) % HOLES.length;
@@ -10045,7 +10080,7 @@
       function leaveHole() {
         if (swing.active) return;
         if (round.on) endRound();
-        hp.on = false; document.body.classList.remove('hole');
+        hp.on = false; document.body.classList.remove('hole'); placeTips();
         setGreenRead(false); closeDrop(true);
         state.badStreak = 0;
         for (const t of trails.splice(0)) { t.group.removeFromParent(); t.dispose(); }

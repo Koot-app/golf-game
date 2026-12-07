@@ -4973,6 +4973,39 @@
       order: -1;
     }
 
+    /* on a hole it's in the hole map's header, on the left, so the shot counter and the wind dial are centred on their
+       own (placeTips; user request 2026-12-06: "move that to maybe the left-hand side ... center those 2 tiles") */
+    #mapCard #btnTips {
+      position: relative;
+      top: 0 !important;
+      left: auto;
+      transform: none;
+      padding: 3px 11px;
+      font-size: 11.5px;
+      letter-spacing: normal;
+      text-transform: none;
+      white-space: nowrap;
+      box-shadow: 0 0 0 2px rgba(255, 224, 102, .25);
+    }
+
+    body.tipsNew:not(.tips) #mapCard #btnTips {
+      animation-name: tipsPulseHere;
+    }
+
+    @keyframes tipsPulseHere {
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 2px rgba(255, 224, 102, .3);
+        transform: scale(1);
+      }
+
+      50% {
+        box-shadow: 0 0 0 8px rgba(255, 224, 102, 0), 0 0 16px 4px rgba(255, 224, 102, .7);
+        transform: scale(1.06);
+      }
+    }
+
     #windDial {
       display: flex;
       align-items: center;
@@ -10095,7 +10128,7 @@
     <!-- a hole's title card, for a couple of seconds as you step onto the tee; and the shot counter while you play it -->
     <div id="holeTitle"><small id="htCourse"></small><i id="htNum">Hole 1</i><b id="htPar">Par 5</b><span id="htDist"></span><em id="htDesc"></em><small id="htCond"></small></div>
     <div id="topCenter">
-      <!-- caddie tips: on a hole, in the row left of the shot counter; on the greens, under the wind dial -->
+      <!-- caddie tips: on the practice greens, under the wind dial; on a hole placeTips moves it to the hole map's header -->
       <button id="btnTips" title="Caddie tips: how the wind, your shot shape, your lie and the difficulty work (I)">💡 <span id="btnTipsTxt">Caddie tips</span> <kbd>I</kbd></button>
       <div id="holeBadge"><span><b id="hbHole">Hole 1</b><i id="hbPar">Par 5</i></span><span class="hb-shot"><i id="hbShotL">Shot</i><b id="hbShot">1</b></span><span><b id="hbDist">—</b><i>to the pin</i></span><!--<tour>--><span class="hb-npc" id="hbNpc"><i id="hbNpcL">Him</i><b id="hbNpcN">0</b><u id="hbNpcW">on the tee</u></span><!--</tour>--></div>
       <!-- the wind, front and centre (user request): an arrow for where it blows relative to your aim (up = toward the
@@ -15216,7 +15249,7 @@
         if (swing.active) return;
         if (sk.on) return skBlocked();
         /*<tour>*/if (careerOn && demo) clearDemo();                   // demos are for the range
-        /*</tour>*/hp.on = true; document.body.classList.add('hole'); closeDrop(true);
+        /*</tour>*/hp.on = true; document.body.classList.add('hole'); placeTips(); closeDrop(true);
         // every hole starts with practice swings off (user report 2026-12-06: a match began with it on. P toggled it
         // somewhere before, e.g. in a match when a press wasn't open, and it stayed on; "I don't want this on by default ever")
         if (state.practice) togglePractice();
@@ -15233,6 +15266,12 @@
         /*</tour>*/
         showHoleTitle();                                     // the hole's title card, for a couple of seconds
       }
+      // THE CADDIE-TIPS BUTTON'S PLACE: on a hole, in the hole map's header on the left (user request 2026-12-06, so the
+      // shot counter and the wind dial sit centred); on the practice greens, under the wind dial in the top centre
+      function placeTips() {
+        const b = $('btnTips');
+        if (hp.on) $('mapCard').querySelector('.card-h').append(b); else $('topCenter').prepend(b);
+      }
       function selectHole(idx) {
         if (swing.active) { $('inHole').value = String(hp.holeIdx); return; }
         hp.holeIdx = ((idx % HOLES.length) + HOLES.length) % HOLES.length;
@@ -15247,7 +15286,7 @@
         const leftPvp = !!round.pvp && !round.over, careerRound = careerOn && !!(round.match || round.tour || round.pvp);
         /*</tour>*/
         if (round.on) endRound();          // leaving the course ends a test round
-        hp.on = false; document.body.classList.remove('hole');
+        hp.on = false; document.body.classList.remove('hole'); placeTips();
         setGreenRead(false); closeDrop(true);
         state.badStreak = 0;
         for (const t of trails.splice(0)) { t.group.removeFromParent(); t.dispose(); }
