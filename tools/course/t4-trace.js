@@ -188,5 +188,6 @@ const H = [
 // (width: the fairways are set up at 0.85 of the traced width. As traced they averaged 38 yds across in the landing
 // zone, wider than the muni's 31; the hardest course shouldn't play wider than the first: about 32. Hawthorne is 1.06.
 // User request 2026-12-07, "marginally wider": 0.85 → 0.935 (+10%), about 29.7 → 32.7 yds, still the narrowest of the
-// four; and the light rough "a little wider" too, firstCut 5 → 6 on every hole.)
-build('HOLES_T4', H, { width: 0.935 });
+// four; and the light rough "a little wider" too, firstCut 5 → 6 on every hole. Then the same day, "a little wider
+// too": another 10%, 1.03.)
+build('HOLES_T4', H, { width: 1.03 });
