@@ -21970,8 +21970,9 @@
       // marginally the NPCs easier to beat"): Rolling Pines' rivals, and its invitational's field, another 0.1 a hole.
       // Hawthorne's the same (user request 2026-12-06: "make the Hawthorne NPCs marginally easier to beat"), and Cedar
       // Hollow's (the same day: "marginally easier to beat. They're too difficult"); and Hawthorne's another 0.1 again
-      // (later the same day: "marginally easier again against the NPCs. Too hard")
-      const NPC_EASE_T = { 1: 0.1, 2: 0.1, 3: 0.2 };
+      // (later the same day: "marginally easier again against the NPCs. Too hard"); and Blackwater's, the same step
+      // (user request 2026-12-07: "Make Blackwater NPCs marginally easier")
+      const NPC_EASE_T = { 1: 0.1, 2: 0.1, 3: 0.2, 4: 0.1 };
       const npcEase = (tier) => NPC_EASE + (NPC_EASE_T[tier] || 0);
       // is he a doubler in this match? (the share of matches is his `double`; rolled once a match, audit 4.7)
       const npcPresses = (m) => rng32(matchSeed(m, 0x5eed3301))() < npcById(m.npc).press;
