@@ -24,7 +24,7 @@
 const { kidney, egg, build } = require('./trace-lib');
 const H = [
   // real hole 10
-  { yds: 434, par: 4, hcp: 6, desc: 'Dogleg right round a stand of trees to a two-lobed green', ob: 40, wind: [10, 300], stimp: 11.5, halfWidth: 17, firstCut: 5, treeGap: 4,
+  { yds: 434, par: 4, hcp: 6, desc: 'Dogleg right round a stand of trees to a two-lobed green', ob: 40, wind: [10, 300], stimp: 11.5, halfWidth: 17, firstCut: 6, treeGap: 4,
     ref: [[452, 1556], [260, 900], [459, 401]],
     path: [[452, 1556], [400, 1380], [330, 1180], [280, 1020], [262, 900], [278, 780], [310, 680], [355, 590], [400, 510], [453, 438]],
     stations: [[[355, 1260], 35, 40], [[318, 1150], 45, 48], [[290, 1060], 50, 50], [[268, 950], 50, 52], [[263, 880], 50, 50], [[275, 790], 45, 45], [[300, 700], 45, 45], [[340, 615], 45, 42], [[373, 557], 42, 39], [[381, 542], 15, 15], [[420, 485], 32, 30]],
@@ -42,7 +42,7 @@ const H = [
       { c: [235, 804], rx: 5, rz: 6.8, rot: 0, type: 'fbunker', depth: 3, note: 'left rough at the corner' }],
     groves: [{ c: [395, 900], rx: 16, rz: 35, rot: 0 }] },      // the trees the hole bends round
   // real hole 11
-  { yds: 352, par: 4, hcp: 10, desc: 'Tee shot up the right, then a short iron over the pond', ob: 40, wind: [8, 200], stimp: 12, halfWidth: 17, firstCut: 5, treeGap: 4,
+  { yds: 352, par: 4, hcp: 10, desc: 'Tee shot up the right, then a short iron over the pond', ob: 40, wind: [8, 200], stimp: 12, halfWidth: 17, firstCut: 6, treeGap: 4,
     ref: [[462, 1568], [623, 776], [458, 400]],
     path: [[462, 1568], [480, 1400], [510, 1200], [545, 1000], [590, 850], [623, 776], [600, 680], [540, 540], [471, 410]],
     stations: [[[478, 1420], 40, 45], [[495, 1300], 50, 50], [[515, 1180], 55, 55], [[540, 1050], 55, 55], [[570, 920], 55, 55], [[610, 800], 55, 55], [[618, 735], 45, 45], [[616, 708], 32, 32]],
@@ -64,7 +64,7 @@ const H = [
     water: [{ c: [519, 540], rx: 12.5, rz: 20, rot: 0.3 }, { c: [589.5, 634.5], rx: 15, rz: 18, rot: 0.6 }],       // the pond between the fairway and the green: 80 yds of it on the diagonal, the lower end the wider
     trees: [{ c: [494, 249], h: 18 }, { c: [507, 621], h: 16 }] },
   // real hole 12
-  { yds: 455, par: 4, hcp: 4, desc: 'Long and narrow between the trees, out of bounds left', ob: 34, wind: [11, 160], stimp: 11.5, halfWidth: 17, firstCut: 5, treeGap: 3,
+  { yds: 455, par: 4, hcp: 4, desc: 'Long and narrow between the trees, out of bounds left', ob: 34, wind: [11, 160], stimp: 11.5, halfWidth: 17, firstCut: 6, treeGap: 3,
     ref: [[464, 1568], [568, 938], [460, 390]],
     path: [[464, 1568], [480, 1400], [505, 1200], [540, 1050], [568, 938], [560, 800], [530, 650], [500, 540], [470, 411]],
     stations: [[[485, 1380], 35, 40], [[500, 1250], 40, 45], [[520, 1120], 45, 50], [[548, 1010], 50, 52], [[568, 938], 52, 52], [[562, 820], 52, 48], [[540, 700], 48, 44], [[515, 600], 44, 40], [[498, 526], 40, 38], [[494, 511], 14, 14], [[480, 470], 30, 30]],
@@ -74,7 +74,7 @@ const H = [
     surface: '{ tilt: { x: -0.017, z: 0.009 }, bumps: [{ x: 4, z: -12, amp: 3, sigma: 4 }, { x: -4, z: 2, amp: -3, sigma: 4.5 }] }',      // falls sharply to the right and away over the back (the hole guide): the only safe miss is short
     bunkers: [] },
   // real hole 13: yds is to the middle from the app's marker; back puts the tee on the card's 199
-  { yds: 188, back: 11, par: 3, hcp: 12, desc: 'Long par 3 over the creek that wraps round the green', ob: 40, wind: [9, 20], stimp: 12, halfWidth: 14, firstCut: 5, treeGap: 4,
+  { yds: 188, back: 11, par: 3, hcp: 12, desc: 'Long par 3 over the creek that wraps round the green', ob: 40, wind: [9, 20], stimp: 12, halfWidth: 14, firstCut: 6, treeGap: 4,
     ref: [[470, 1525], [462, 435]],
     path: [[470, 1525], [467, 1300], [466, 1000], [464, 800], [462, 435]],
     stations: [[[467, 1300], 55, 55], [[466, 1000], 110, 95], [[465, 800], 115, 90], [[464, 650], 100, 90], [[463, 600], 60, 60]],
@@ -87,7 +87,7 @@ const H = [
       { c: [376, 585], rx: 12.6, rz: 1.5, rot: 0.197 }, { c: [513, 564], rx: 11.2, rz: 1.5, rot: 0.11 },      // in front of the green
       { c: [589, 470], rx: 1.5, rz: 15, rot: 0 }, { c: [571, 329], rx: 1.5, rz: 10, rot: 0.32 }, { c: [503, 250], rx: 9.5, rz: 1.5, rot: -0.3 }] },   // round its right and back (it runs on behind the back left under the trees, out of bounds; the left side is open)
   // real hole 14: the tee is below the screenshot, 247 yds back from the first target along the line
-  { yds: 577, par: 5, hcp: 8, desc: 'Long par 5 down a tree-lined corridor to a green pinched by sand', ob: 36, wind: [10, 190], stimp: 12, halfWidth: 16, firstCut: 5, treeGap: 3,
+  { yds: 577, par: 5, hcp: 8, desc: 'Long par 5 down a tree-lined corridor to a green pinched by sand', ob: 36, wind: [10, 190], stimp: 12, halfWidth: 16, firstCut: 6, treeGap: 3,
     ref: [[452, 1853], [575, 1192], [546, 715], [461, 303]],
     path: [[452, 1853], [490, 1650], [540, 1400], [575, 1192], [565, 1000], [546, 800], [546, 715], [520, 560], [490, 420], [457, 314]],
     stations: [[[500, 1600], 30, 35], [[530, 1450], 40, 42], [[560, 1300], 48, 55], [[575, 1192], 48, 58], [[568, 1050], 46, 56], [[555, 900], 46, 52], [[546, 760], 44, 48], [[535, 640], 40, 40], [[510, 520], 34, 32], [[499, 454], 30, 29], [[496, 438], 11, 11], [[478, 385], 26, 26]],
@@ -99,7 +99,7 @@ const H = [
       { c: [505, 364], rx: 4.5, rz: 8, rot: -0.48, type: 'bunker', depth: 4.5, note: 'right, pinching the front' },
       { c: [439, 463], rx: 5.2, rz: 4.9, rot: 0, type: 'bunker', depth: 4, note: 'the pot 45 yds short left' }] },
   // real hole 15
-  { yds: 481, par: 4, hcp: 2, desc: 'The hardest hole: long, straight and tight, a pond front right', ob: 36, wind: [12, 10], stimp: 12, halfWidth: 17, firstCut: 5, treeGap: 3,
+  { yds: 481, par: 4, hcp: 2, desc: 'The hardest hole: long, straight and tight, a pond front right', ob: 36, wind: [12, 10], stimp: 12, halfWidth: 17, firstCut: 6, treeGap: 3,
     ref: [[464, 1602], [523, 991], [459, 343]],
     path: [[464, 1602], [475, 1400], [495, 1200], [523, 991], [515, 800], [495, 600], [478, 450], [464, 350]],
     stations: [[[478, 1380], 30, 35], [[490, 1250], 38, 40], [[505, 1120], 45, 48], [[520, 1000], 50, 52], [[518, 880], 48, 50], [[510, 760], 45, 45], [[500, 640], 42, 42], [[488, 540], 40, 38], [[485, 512], 38, 36], [[483, 495], 13, 13], [[477, 446], 14, 14], [[472, 410], 22, 22]],
@@ -113,7 +113,7 @@ const H = [
     water: [{ c: [543, 426], rx: 13, rz: 10, rot: 0 }],         // the pond front right
     fescue: [{ c: [568, 398], rx: 12, rz: 9 }] },                // and the marsh behind it
   // real hole 16: yds is to the middle from the app's marker (205); back -5 puts the tee on the card's 200
-  { yds: 205, back: -5, par: 3, hcp: 18, desc: 'Par 3 over the creek, the pond waiting short right', ob: 40, wind: [9, 240], stimp: 12, halfWidth: 14, firstCut: 5, treeGap: 4,
+  { yds: 205, back: -5, par: 3, hcp: 18, desc: 'Par 3 over the creek, the pond waiting short right', ob: 40, wind: [9, 240], stimp: 12, halfWidth: 14, firstCut: 6, treeGap: 4,
     ref: [[470, 1535], [462, 420]],
     path: [[470, 1535], [468, 1300], [466, 1000], [464, 720], [462, 420]],
     stations: [[[468, 1300], 60, 60], [[467, 1150], 90, 80], [[466, 950], 110, 90], [[465, 800], 120, 90], [[464, 720], 100, 80]],
@@ -129,7 +129,7 @@ const H = [
       { c: [542, 708], rx: 21.7, rz: 1.5, rot: 0.04 },                                                  // the creek across the front, below the pond (as far as the out of bounds)
       { c: [382, 667], rx: 9.7, rz: 1.5, rot: -0.66 }, { c: [318, 643.5], rx: 4.6, rz: 1.5, rot: 0.39 }] },   // and its bend up the left
   // real hole 17: the tee marker is at the bottom edge of the screenshot
-  { yds: 603, par: 5, hcp: 14, desc: 'The longest hole: marsh left, sand right, a long green between bunkers', ob: 42, wind: [11, 330], stimp: 11.5, halfWidth: 18, firstCut: 5, treeGap: 4,
+  { yds: 603, par: 5, hcp: 14, desc: 'The longest hole: marsh left, sand right, a long green between bunkers', ob: 42, wind: [11, 330], stimp: 11.5, halfWidth: 18, firstCut: 6, treeGap: 4,
     ref: [[470, 1915], [427, 1247], [418, 762], [469, 347]],
     path: [[470, 1915], [455, 1600], [430, 1400], [427, 1247], [420, 1000], [418, 850], [418, 762], [432, 600], [450, 480], [460, 361]],
     terrain: { profile: [[0, 0], [0.5, 4], [1, 4]], roll: 0.25, note: 'slightly uphill through the first half, then level' },
@@ -151,7 +151,7 @@ const H = [
     water: [{ c: [433.5, 1607], rx: 22.5, rz: 1.5, rot: -0.05 }, { c: [517.5, 1601.5], rx: 11, rz: 1.5, rot: 0.3 }],      // the creek the tee shot crosses, 120 yds out (it runs on both ways, out of bounds)
     fescue: [{ c: [255, 1320], rx: 25, rz: 40 }, { c: [375, 1410], rx: 17, rz: 30 }] },      // the marsh down the left, pinching the fairway to a neck 165-220 yds out (the ponds beyond it are out of bounds)
   // real hole 18
-  { yds: 382, par: 4, hcp: 16, desc: 'Short closing hole: the fairway narrows to a neck between the bunkers, houses right', ob: 55, wind: [8, 120], stimp: 12, halfWidth: 18, firstCut: 5, treeGap: 12,
+  { yds: 382, par: 4, hcp: 16, desc: 'Short closing hole: the fairway narrows to a neck between the bunkers, houses right', ob: 55, wind: [8, 120], stimp: 12, halfWidth: 18, firstCut: 6, treeGap: 12,
     ref: [[460, 1550], [549, 1013], [463, 429]],
     // (user, 2026-12-05: "the fairway needs to get very narrow and be heavily protected by bunkers, which I don't think
     //  we're quite close enough there yet". Measured again on the screenshot, brightened under the app's yardage bubble:
@@ -186,5 +186,7 @@ const H = [
       { c: [614, 913], rx: 7.5, rz: 9.6, rot: 0, type: 'fbunker', depth: 3, note: 'the right-hand cluster' }] },
 ];
 // (width: the fairways are set up at 0.85 of the traced width. As traced they averaged 38 yds across in the landing
-// zone, wider than the muni's 31; the hardest course shouldn't play wider than the first: about 32. Hawthorne is 1.06.)
-build('HOLES_T4', H, { width: 0.85 });
+// zone, wider than the muni's 31; the hardest course shouldn't play wider than the first: about 32. Hawthorne is 1.06.
+// User request 2026-12-07, "marginally wider": 0.85 → 0.935 (+10%), about 29.7 → 32.7 yds, still the narrowest of the
+// four; and the light rough "a little wider" too, firstCut 5 → 6 on every hole.)
+build('HOLES_T4', H, { width: 0.935 });
