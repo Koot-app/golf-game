@@ -14300,9 +14300,43 @@
         /*</tour>*/
         if (hp.on) { hp.strokes++; hp.putts++; saveHoleProgress(); }
         skAttempt();
+        strikePutt(res);
+      }
+      // the ball away: res is computePutt's (v0, start, skidFt, flags); tools/test/pin-cam.js strikes one of its own
+      function strikePutt(res) {
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
-        puttRun = { sim: createPutt(green, res.v0, state.aim + res.start, res.skidFt), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null };
+        const mk = () => createPutt(green, res.v0, state.aim + res.start, res.skidFt);
+        puttRun = { sim: mk(), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null,
+          pinCam: green.distFt >= PIN_CAM.puttFt ? pinCamPlan(mk(), stepPutt, (q) => q.phase === 'roll') : null };
         state.view = 'flight';
+      }
+      // ---- THE PIN CAM (user request 2026-12-06: a long putt "that's going to be very close to the hole ... I want the
+      // camera view to ... switch to the perspective of the pin or just behind it so we can see the ball approaching the
+      // hole. Maybe we could do this for long chips too"). Once struck, a putt's or a chip's roll has no luck left in it,
+      // so at the strike a copy is run to the end. One of PIN_CAM.puttFt or more (a chip, PIN_CAM.chipYd) that drops, or
+      // stops within PIN_CAM.near of the hole, cuts for its last PIN_CAM.lead seconds to a low camera just behind the hole,
+      // looking back down the line the ball comes in on (updateCamera). A chip's cut waits until it has landed.
+      // (side: the camera stands that many degrees off the ball's line, so the flagstick isn't in front of the ball)
+      const PIN_CAM = { puttFt: 20, chipYd: 15, near: 1 * YD, lead: 3.0, minShow: 1.2, back: 1.8, up: 0.42, fov: 36, side: 16 };
+      // sim: a fresh copy of the roll (createPutt / createChip) on the green in play; step(sim, dt) as the game steps it
+      function pinCamPlan(sim, step, live) {
+        const H = 1 / 240, track = [], g = green;
+        let tLand = sim.land === undefined ? 0 : null;      // (a putt rolls from the start; a chip once it has come down)
+        for (let n = 0; live(sim) && n < 240 * 60; n++) {
+          step(sim, H);
+          if (tLand === null && sim.land) tLand = sim.t;
+          if (n % 4 === 0) track.push({ t: sim.t, x: sim.p.x, z: sim.p.z });
+        }
+        const T = sim.t, left = Math.hypot(sim.p.x - g.hole.x, sim.p.z - g.hole.z);
+        if (tLand === null || !(sim.holed || left <= PIN_CAM.near)) return null;
+        const at = Math.max(T - PIN_CAM.lead, tLand + 0.15, 0.5);
+        if (T - at < PIN_CAM.minShow) return null;
+        // the line it comes in on: from where it is at the cut to the hole (from the strike, if it's nearly there by then)
+        const k = track.find((s) => s.t >= at) || track[track.length - 1] || { x: 0, z: 0 };
+        let ux = g.hole.x - k.x, uz = g.hole.z - k.z, d = Math.hypot(ux, uz);
+        if (d < 0.5) { ux = g.hole.x; uz = g.hole.z; d = Math.hypot(ux, uz) || 1; }
+        const c = Math.cos(PIN_CAM.side * D2R), s = Math.sin(PIN_CAM.side * D2R);
+        return { at, ux: (ux * c - uz * s) / d, uz: (ux * s + uz * c) / d, cut: false, holed: !!sim.holed, left };
       }
       function updatePutt(dt) {
         if (!puttRun || puttRun.done) return;
@@ -14990,12 +15024,13 @@
       // so the wind (a compass bearing on the hole) is turned with it.
       const frameBeta = () => (hp.on && hp.frame && isChip() ? hp.frame.beta * R2D : 0);
       function launchChip(res, badAtImpact) {
-        const dir = state.aim + res.hla;
-        const flight = createChip(green, { ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release },
-          windVector(state.windMph, state.windDir - frameBeta()));
+        const dir = state.aim + res.hla, wind = windVector(state.windMph, state.windDir - frameBeta());
+        const mk = () => createChip(green, { ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release }, wind);
+        const flight = mk();
         const tracer = newTracer();
         shot = {
           flight, tracer, res, badAtImpact, age: 0, acc: 0, done: false, dir, aim: state.aim, pin: state.pin, summary: null, marked: false,
+          pinCam: Math.hypot(green.hole.x, green.hole.z) >= PIN_CAM.chipYd * YD ? pinCamPlan(mk(), stepChip, (f) => f.phase !== 'stopped' && f.phase !== 'holed') : null,     // (THE PIN CAM)
           pinRel: { x: green.hole.x, z: green.hole.z }, holed: false, chip: true, markM: state.markDist,
           readTxt: chipRead ? `${fmtBandBs(chipRead.bsLo, chipRead.bsHi)}` : '',
         };
@@ -24890,6 +24925,16 @@
           goalPos.set(cx, H, cz); goalLook.set(cx, 0, cz);
           kp = 6; kq = 8;
         };
+        // THE PIN CAM (PIN_CAM, pinCamPlan): a cut to low behind the hole, looking back down the ball's line at the ground
+        // between the cup and the ball (no more than PIN_CAM's 1.5 m out from the cup), so the ball rolls in toward you
+        const pinCamPose = (pc) => {
+          const hx = green.hole.x, hz = green.hole.z, b = ball.position;
+          if (!pc.cut) { pc.cut = true; camReady = false; camera.fov = PIN_CAM.fov; camera.updateProjectionMatrix(); }
+          goalPos.set(hx + pc.ux * PIN_CAM.back, 0, hz + pc.uz * PIN_CAM.back); goalPos.y = green.h(goalPos.x, goalPos.z) + PIN_CAM.up;
+          const bx = b.x - hx, bz = b.z - hz, bd = Math.hypot(bx, bz), m = Math.min(bd * 0.5, 1.5) / Math.max(bd, 1e-3);
+          goalLook.set(hx + bx * m, 0, hz + bz * m); goalLook.y = green.h(goalLook.x, goalLook.z);
+          fovGoal = PIN_CAM.fov; kp = 6; kq = 3.5;
+        };
         /*<tour>*/if (npcTurn) {                                          // a career match: watching the rival play
           npcCameraPose(goalPos, goalLook); fovGoal = 50; kp = 2.6; kq = 6;
         } else /*</tour>*/if (isPutt()) {
@@ -24899,7 +24944,8 @@
           const puttAddress = () => { atAddress = true; fovGoal = 40; toWorld(goalPos.set(1.75, 1.05, 0)); toWorld(goalLook.set(-0.05, 0.1, 0)); };
           const downTheLine = (far) => { toWorld(goalLook.set(0, 0, -far)); goalLook.y = green.h(goalLook.x, goalLook.z); };
           if (state.view === 'flight' && puttRun) {
-            if (puttRun.age < 0.15) puttAddress();
+            if (puttRun.pinCam && puttRun.sim.t >= puttRun.pinCam.at) pinCamPose(puttRun.pinCam);
+            else if (puttRun.age < 0.15) puttAddress();
             else {
               toWorld(goalPos.set(0, 1.0, 2.6)); goalLook.copy(ball.position);
               fovGoal = clamp(50 * 5 / Math.max(5, camPos.distanceTo(ball.position)), 14, 50);
@@ -24916,8 +24962,10 @@
           // spot, and a camera that stays where the ball was struck and zooms in on it as it flies and rolls.
           const dist = green.distFt * FT, L = Math.max(2, state.markDist);
           const onGround = (v) => { v.y = green.h(v.x, v.z); return v; };
+          const pinOn = state.view === 'flight' && shot && shot.pinCam && shot.flight.t >= shot.pinCam.at;     // (THE PIN CAM: low, so no bunker guard)
           if (state.view === 'flight' && shot) {
-            if (shot.age < 0.15) addressPose();
+            if (pinOn) pinCamPose(shot.pinCam);
+            else if (shot.age < 0.15) addressPose();
             else {
               // behind the ball and out to the side away from the golfer, so the follow-through never blocks the zoomed lens
               toWorld(goalPos.set(1.3, 2.5, 4.6)); goalLook.copy(ball.position);
@@ -24932,7 +24980,7 @@
           // back); then 4.2 m was a little too high and steep, so between the two)
           else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
           // (BUNKER: never inside a bunker's wall or bank: from deep in one the cameras ride up over the grass behind)
-          if (state.view !== 'overhead') goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
+          if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
           const b = ball.position, dist = Math.hypot(b.x, b.z);
           if (shot.age < 0.15) addressPose();                    // hold on the turf, then go with the ball
@@ -25737,6 +25785,7 @@
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,     // (hills, a trial: tools/test/hills.js)
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
+        PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,     // (the sound of the strike: tools/test/sfx.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/

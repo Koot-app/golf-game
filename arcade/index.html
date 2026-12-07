@@ -9238,9 +9238,33 @@
         sfxPutt(res);
         if (hp.on) { hp.strokes++; hp.putts++; saveHoleProgress(); }
         skAttempt();
+        strikePutt(res);
+      }
+      function strikePutt(res) {
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
-        puttRun = { sim: createPutt(green, res.v0, state.aim + res.start, res.skidFt), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null };
+        const mk = () => createPutt(green, res.v0, state.aim + res.start, res.skidFt);
+        puttRun = { sim: mk(), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null,
+          pinCam: green.distFt >= PIN_CAM.puttFt ? pinCamPlan(mk(), stepPutt, (q) => q.phase === 'roll') : null };
         state.view = 'flight';
+      }
+      const PIN_CAM = { puttFt: 20, chipYd: 15, near: 1 * YD, lead: 3.0, minShow: 1.2, back: 1.8, up: 0.42, fov: 36, side: 16 };
+      function pinCamPlan(sim, step, live) {
+        const H = 1 / 240, track = [], g = green;
+        let tLand = sim.land === undefined ? 0 : null;
+        for (let n = 0; live(sim) && n < 240 * 60; n++) {
+          step(sim, H);
+          if (tLand === null && sim.land) tLand = sim.t;
+          if (n % 4 === 0) track.push({ t: sim.t, x: sim.p.x, z: sim.p.z });
+        }
+        const T = sim.t, left = Math.hypot(sim.p.x - g.hole.x, sim.p.z - g.hole.z);
+        if (tLand === null || !(sim.holed || left <= PIN_CAM.near)) return null;
+        const at = Math.max(T - PIN_CAM.lead, tLand + 0.15, 0.5);
+        if (T - at < PIN_CAM.minShow) return null;
+        const k = track.find((s) => s.t >= at) || track[track.length - 1] || { x: 0, z: 0 };
+        let ux = g.hole.x - k.x, uz = g.hole.z - k.z, d = Math.hypot(ux, uz);
+        if (d < 0.5) { ux = g.hole.x; uz = g.hole.z; d = Math.hypot(ux, uz) || 1; }
+        const c = Math.cos(PIN_CAM.side * D2R), s = Math.sin(PIN_CAM.side * D2R);
+        return { at, ux: (ux * c - uz * s) / d, uz: (ux * s + uz * c) / d, cut: false, holed: !!sim.holed, left };
       }
       function updatePutt(dt) {
         if (!puttRun || puttRun.done) return;
@@ -9833,12 +9857,13 @@
 
       const frameBeta = () => (hp.on && hp.frame && isChip() ? hp.frame.beta * R2D : 0);
       function launchChip(res, badAtImpact) {
-        const dir = state.aim + res.hla;
-        const flight = createChip(green, { ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release },
-          windVector(state.windMph, state.windDir - frameBeta()));
+        const dir = state.aim + res.hla, wind = windVector(state.windMph, state.windDir - frameBeta());
+        const mk = () => createChip(green, { ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release }, wind);
+        const flight = mk();
         const tracer = newTracer();
         shot = {
           flight, tracer, res, badAtImpact, age: 0, acc: 0, done: false, dir, aim: state.aim, pin: state.pin, summary: null, marked: false,
+          pinCam: Math.hypot(green.hole.x, green.hole.z) >= PIN_CAM.chipYd * YD ? pinCamPlan(mk(), stepChip, (f) => f.phase !== 'stopped' && f.phase !== 'holed') : null,
           pinRel: { x: green.hole.x, z: green.hole.z }, holed: false, chip: true, markM: state.markDist,
           readTxt: chipRead ? `${fmtBandBs(chipRead.bsLo, chipRead.bsHi)}` : '',
         };
@@ -12773,12 +12798,21 @@
           goalPos.set(cx, H, cz); goalLook.set(cx, 0, cz);
           kp = 6; kq = 8;
         };
+        const pinCamPose = (pc) => {
+          const hx = green.hole.x, hz = green.hole.z, b = ball.position;
+          if (!pc.cut) { pc.cut = true; camReady = false; camera.fov = PIN_CAM.fov; camera.updateProjectionMatrix(); }
+          goalPos.set(hx + pc.ux * PIN_CAM.back, 0, hz + pc.uz * PIN_CAM.back); goalPos.y = green.h(goalPos.x, goalPos.z) + PIN_CAM.up;
+          const bx = b.x - hx, bz = b.z - hz, bd = Math.hypot(bx, bz), m = Math.min(bd * 0.5, 1.5) / Math.max(bd, 1e-3);
+          goalLook.set(hx + bx * m, 0, hz + bz * m); goalLook.y = green.h(goalLook.x, goalLook.z);
+          fovGoal = PIN_CAM.fov; kp = 6; kq = 3.5;
+        };
         if (isPutt()) {
           const dist = green.distFt * FT;
           const puttAddress = () => { atAddress = true; fovGoal = 40; toWorld(goalPos.set(1.75, 1.05, 0)); toWorld(goalLook.set(-0.05, 0.1, 0)); };
           const downTheLine = (far) => { toWorld(goalLook.set(0, 0, -far)); goalLook.y = green.h(goalLook.x, goalLook.z); };
           if (state.view === 'flight' && puttRun) {
-            if (puttRun.age < 0.15) puttAddress();
+            if (puttRun.pinCam && puttRun.sim.t >= puttRun.pinCam.at) pinCamPose(puttRun.pinCam);
+            else if (puttRun.age < 0.15) puttAddress();
             else {
               toWorld(goalPos.set(0, 1.0, 2.6)); goalLook.copy(ball.position);
               fovGoal = clamp(50 * 5 / Math.max(5, camPos.distanceTo(ball.position)), 14, 50);
@@ -12792,8 +12826,10 @@
         } else if (isChip()) {
           const dist = green.distFt * FT, L = Math.max(2, state.markDist);
           const onGround = (v) => { v.y = green.h(v.x, v.z); return v; };
+          const pinOn = state.view === 'flight' && shot && shot.pinCam && shot.flight.t >= shot.pinCam.at;
           if (state.view === 'flight' && shot) {
-            if (shot.age < 0.15) addressPose();
+            if (pinOn) pinCamPose(shot.pinCam);
+            else if (shot.age < 0.15) addressPose();
             else {
               toWorld(goalPos.set(1.3, 2.5, 4.6)); goalLook.copy(ball.position);
               fovGoal = clamp(50 * 7 / Math.max(7, camPos.distanceTo(ball.position)), 12, 50);
@@ -12804,7 +12840,7 @@
             else addressPose();
           } else if (state.view === 'overhead') overheadPose(dist, 240, 0.4);
           else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
-          if (state.view !== 'overhead') goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
+          if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
           const b = ball.position, dist = Math.hypot(b.x, b.z);
           if (shot.age < 0.15) addressPose();
@@ -13540,6 +13576,7 @@
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
+        PIN_CAM, pinCamPlan, strikePutt, launchChip,
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
