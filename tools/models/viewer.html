@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Back 9 Tour · model viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; height: 100%; background: #c4e0ec; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; }
+    #ui { position: fixed; top: 12px; left: 12px; background: rgba(14, 22, 32, .82); color: #eef4f8; padding: 10px 12px; border-radius: 8px; }
+    #ui b { display: block; margin-bottom: 6px; }
+    #ui button { margin: 2px 4px 2px 0; padding: 4px 9px; border: 0; border-radius: 5px; background: #2f4a6b; color: #fff; cursor: pointer; }
+    #ui button.on { background: #35e0ff; color: #0e1620; }
+    #stats { margin-top: 6px; opacity: .75; font-size: 12px; }
+  </style>
+  <!-- the game's own three.js (index.html: three@0.160.0) -->
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="ui">
+    <b>Back 9 Tour · models</b>
+    Trees: <button data-trees="old">Old cones</button><button data-trees="new" class="on">New mix</button><br>
+    Shirt: <button data-shirt="35e0ff" class="on">Career</button><button data-shirt="ffe066">Arcade</button>
+    <div id="stats"></div>
+  </div>
+  <script type="module">
+    // A dev-only look at models/*.glb in the game's own lighting, the trees placed the way buildHole() places them:
+    // canopy scale (0.3 h, h, 0.3 h) and trunk (TREE.trunkR, h (TREE.base + 0.05), TREE.trunkR), per-tree HSL colours.
+    // Serve the repo root (e.g. the "models" entry in .claude/launch.json) and open /tools/models/viewer.html.
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xc4e0ec);
+    scene.fog = new THREE.Fog(0xc4e0ec, 280, 1000);
+    scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x4a6b33, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff3da, 2.2); sun.position.set(-60, 120, 40); scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 2000);
+    camera.position.set(-2.4, 1.7, 4.2);
+    const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0.2, 1.0, -4); controls.update();
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(200, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x4f9a3c }));
+    scene.add(ground);
+    addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+    const lambert = (m) => new THREE.MeshLambertMaterial({ color: m.color, vertexColors: false, flatShading: true, name: m.name });
+    const load = (url) => new Promise((ok, no) => new GLTFLoader().load(url, ok, undefined, no));
+    const [golferG, treesG] = await Promise.all([load('../../models/golfer_showcase.glb'), load('../../models/trees.glb')]);
+
+    // ---- the golfer at address (the game's materials are MeshLambertMaterial, so these are too)
+    let shirt = null, tris = 0;
+    golferG.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = lambert(o.material);
+      if (o.material.name === 'b9_shirt') { if (shirt) o.material = shirt; else shirt = o.material; }
+      tris += o.geometry.index.count / 3;
+    });
+    scene.add(golferG.scene);
+
+    // ---- the trees: a stand down the right, as the game instances them
+    const geo = {}; treesG.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; });
+    const TREE = { base: 0.28, trunkR: 0.25 };
+    const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+    const spots = [];
+    for (let i = 0; i < 90; i++) spots.push({ x: (rnd() < 0.5 ? -1 : 1) * (14 + rnd() * 30), z: -10 - rnd() * 160, h: 10 + rnd() * 12, k: rnd(), c: [0.33 + rnd() * 0.04, 0.2 + rnd() * 0.08] });
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+    const leafMat = (vc) => new THREE.MeshLambertMaterial({ color: 0x2c5d2e, vertexColors: vc, flatShading: true });     // (the game's)
+    const stand = (g, list, mat) => {
+      const im = new THREE.InstancedMesh(g, mat, Math.max(1, list.length));
+      list.forEach((t, i) => {
+        const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.k * 6.283);
+        im.setMatrixAt(i, m4.compose(ps.set(t.x, 0, t.z), yaw, sc.set(t.h * 0.3, t.h, t.h * 0.3)));
+        im.setColorAt(i, col.setHSL(t.c[0], 0.42, t.c[1]));
+      });
+      im.count = list.length; return im;
+    };
+    const trunks = (g, mat) => {
+      const im = new THREE.InstancedMesh(g, mat, spots.length);
+      spots.forEach((t, i) => im.setMatrixAt(i, m4.compose(ps.set(t.x, 0, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
+      return im;
+    };
+    // the old tree: the game's 7-sided cone over a 6-sided trunk
+    const cone = new THREE.ConeGeometry(1, 1 - TREE.base, 7); cone.translate(0, TREE.base + (1 - TREE.base) / 2, 0);
+    const oldTrunk = new THREE.CylinderGeometry(0.8, 1, 1, 6); oldTrunk.translate(0, 0.5, 0);
+    const groups = { old: new THREE.Group(), new: new THREE.Group() };
+    groups.old.add(stand(cone, spots, leafMat(false)), trunks(oldTrunk, new THREE.MeshLambertMaterial({ color: 0x4a3626 })));
+    const kinds = ['tree_pine', 'tree_fir', 'tree_broadleaf'];
+    for (let k = 0; k < 3; k++) groups.new.add(stand(geo[kinds[k]], spots.filter((_, i) => i % 3 === k), leafMat(true)));
+    groups.new.add(trunks(geo.tree_trunk, new THREE.MeshLambertMaterial({ color: 0x6a4c38, vertexColors: true, flatShading: true })));
+    scene.add(groups.old, groups.new); groups.old.visible = false;
+
+    const tTris = (n) => geo[n].index.count / 3;
+    document.getElementById('stats').textContent = `golfer ${tris} tris · pine ${tTris('tree_pine')} · fir ${tTris('tree_fir')} · broadleaf ${tTris('tree_broadleaf')} · trunk ${tTris('tree_trunk')}`;
+    document.querySelectorAll('[data-trees]').forEach((b) => b.onclick = () => {
+      for (const k in groups) groups[k].visible = k === b.dataset.trees;
+      document.querySelectorAll('[data-trees]').forEach((x) => x.classList.toggle('on', x === b));
+    });
+    document.querySelectorAll('[data-shirt]').forEach((b) => b.onclick = () => {
+      shirt.color.setHex(parseInt(b.dataset.shirt, 16));
+      document.querySelectorAll('[data-shirt]').forEach((x) => x.classList.toggle('on', x === b));
+    });
+    renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+    window.__viewer = { scene, geo, ready: true };
+  </script>
+</body>
+</html>

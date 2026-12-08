@@ -10430,6 +10430,38 @@
     <script type="module">
       import * as THREE from 'three';
 
+      // ---- MODELS (user request 2026-12-08: "create some models for the game ... low poly ... improve on some of the
+      // models for our main character, maybe some of the trees"): the golfer's parts and the trees, built in Blender by
+      // tools/models/blender and exported to models/*.glb in the game's own coordinates (tools/models/README.md).
+      // Read here by a few lines of GLB, not three's GLTFLoader (the content security policy lets in three.js itself and
+      // nothing else from the CDN). Each mesh comes back as a list of { geo, mat: its material's name, color }.
+      // Awaited here, before anything else runs, so nothing below ever waits half-built. If a file can't be had in
+      // time (offline, a slow line) the game draws the figure and the cone trees it drew before: MODELS.x is then null.
+      async function loadGLB(url) {
+        const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf);
+        if (dv.getUint32(0, true) !== 0x46546c67) throw new Error(`${url}: not a GLB`);
+        const jl = dv.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), bin = 28 + jl;
+        const TYPED = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+        const attr = (i) => {
+          const a = j.accessors[i], v = j.bufferViews[a.bufferView], T = TYPED[a.componentType], n = SIZE[a.type], at = bin + (v.byteOffset || 0) + (a.byteOffset || 0);
+          if (!T || (v.byteStride && v.byteStride !== n * T.BYTES_PER_ELEMENT)) throw new Error(`${url}: unexpected data`);
+          return new THREE.BufferAttribute(new T(buf.slice(at, at + a.count * n * T.BYTES_PER_ELEMENT)), n, !!a.normalized);
+        };
+        const out = {};
+        for (const node of j.nodes) if (node.mesh !== undefined) out[node.name] = j.meshes[node.mesh].primitives.map((p) => {
+          const geo = new THREE.BufferGeometry(), m = j.materials[p.material] || {}, c = (m.pbrMetallicRoughness || {}).baseColorFactor || [1, 1, 1];
+          geo.setAttribute('position', attr(p.attributes.POSITION)); geo.setAttribute('normal', attr(p.attributes.NORMAL));
+          if (p.attributes.COLOR_0 !== undefined) geo.setAttribute('color', attr(p.attributes.COLOR_0));
+          geo.setIndex(attr(p.indices));
+          return { geo, mat: (m.name || '').replace(/^b9_/, ''), color: new THREE.Color().setRGB(c[0], c[1], c[2]) };     // (glTF colours are linear, as three works)
+        });
+        return out;
+      }
+      const MODELS = await Promise.race([
+        Promise.all(['golfer', 'trees'].map((f) => loadGLB(`models/${f}.glb`).catch((e) => { console.warn('models:', e.message); return null; }))),
+        new Promise((ok) => setTimeout(() => ok([null, null]), 8000)),
+      ]).then(([golfer, trees]) => ({ golfer, trees }));
+
       //#region PHYSICS  — pure math, no THREE / DOM (so it can be unit-tested headless)
       const YD = 0.9144, MPH = 0.44704, D2R = Math.PI / 180, R2D = 180 / Math.PI, RPM2RAD = Math.PI / 30;
       const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -12192,17 +12224,24 @@
         }
 
         // tree lines for depth
-        const r = rng32(42), cone = new THREE.ConeGeometry(1, 1, 7); cone.translate(0, 0.5, 0);
-        const trees = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ color: 0x2c5d2e }), 150);
+        // (MODELS: the course's pines, firs and broadleaves on their trunks, in turn; without the models, cones to the ground)
+        const r = rng32(42), TM = MODELS.trees, cone = new THREE.ConeGeometry(1, 1, 7); cone.translate(0, 0.5, 0);
+        const kinds = TM ? [TM.tree_pine[0].geo, TM.tree_fir[0].geo, TM.tree_broadleaf[0].geo] : [cone];
+        const leaf = new THREE.Color(0x2c5d2e).multiplyScalar(TM ? 1.6 : 1);
+        const trees = kinds.map((g) => new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: leaf, vertexColors: !!TM }), 150));
+        const trunks = TM ? new THREE.InstancedMesh(TM.tree_trunk[0].geo, new THREE.MeshLambertMaterial({ color: new THREE.Color(0x4a3626).multiplyScalar(1.5), vertexColors: true }), 150) : null;
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
+        trees.forEach((t) => { t.count = 0; });
         for (let i = 0; i < 150; i++) {
           if (i < 110) ps.set((i % 2 ? 1 : -1) * (100 + r() * 60), 0, 40 - r() * 440);
           else ps.set(-170 + r() * 340, 0, -400 - r() * 60);
-          const h = 11 + r() * 12; sc.set(h * 0.3, h, h * 0.3);
-          trees.setMatrixAt(i, m4.compose(ps, q, sc));
-          trees.setColorAt(i, col.setHSL(0.33 + r() * 0.04, 0.42, 0.2 + r() * 0.08));
+          const h = 11 + r() * 12, t = trees[i % trees.length], k = t.count++;
+          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), TM ? i * 2.4 : 0); sc.set(h * 0.3, h, h * 0.3);
+          t.setMatrixAt(k, m4.compose(ps, q, sc));
+          t.setColorAt(k, col.setHSL(0.33 + r() * 0.04, 0.42, 0.2 + r() * 0.08));
+          if (trunks) trunks.setMatrixAt(i, m4.compose(ps, q.identity(), sc.set(0.25, h * 0.33, 0.25)));     // (TREE.trunkR, (TREE.base + 0.05) of the height: as the course's)
         }
-        scene.add(trees);
+        scene.add(...trees); if (trunks) scene.add(trunks);
       }
 
       // ---- target greens
@@ -13412,7 +13451,11 @@
       const holeTrees = [];          // [{ x, z, h, r, hidden }]
       const treeGrid = new Map();    // 10 m cells -> tree indices, so a flying ball only checks the trees near it
       const TREE_CELL = 10;
+      // (holeTreeMesh, holeTreeGhost: an InstancedMesh for each kind of tree, { kind: mesh }; a tree is instance t.slot of its kind's)
       let holeTreeMesh = null, holeTreeGhost = null, holeTrunkMesh = null, treeClearAt = null;
+      // a tree's canopy matrix: at its spot, turned its own way (t.yaw), scaled (r, h, r) × k (k 0: not drawn)
+      const treeQ = new THREE.Quaternion(), treeUp = new THREE.Vector3(0, 1, 0), treeP = new THREE.Vector3(), treeS = new THREE.Vector3();
+      const canopyAt = (m4, t, k) => m4.compose(treeP.set(t.x, t.y || 0, t.z), treeQ.setFromAxisAngle(treeUp, t.yaw || 0), treeS.set(t.r * k, t.h * k, t.r * k));
       // The camera must never sit inside a tree, so trees near the ball and between it and the cameras (behind you for the
       // scout view, to your right for the face-on address view) are drawn see-through. They are STILL obstacles — only the
       // tree whose canopy the ball is actually lying under is not (you are playing out from under it).
@@ -13430,25 +13473,35 @@
           if (ghost !== t.ghost || hidden !== t.hidden || treeClearAt === null) {
             t.ghost = ghost; t.hidden = hidden; changed = true;
             ps.set(t.x, t.y || 0, t.z);                                                     // (HILLS: on the ground)
-            sc.set(t.r * (ghost ? 0 : 1), t.h * (ghost ? 0 : 1), t.r * (ghost ? 0 : 1)); holeTreeMesh.setMatrixAt(i, m4.compose(ps, q, sc));
-            sc.set(t.r * (ghost ? 1 : 0), t.h * (ghost ? 1 : 0), t.r * (ghost ? 1 : 0)); holeTreeGhost.setMatrixAt(i, m4.compose(ps, q, sc));
+            holeTreeMesh[t.kind].setMatrixAt(t.slot, canopyAt(m4, t, ghost ? 0 : 1)); holeTreeGhost[t.kind].setMatrixAt(t.slot, canopyAt(m4, t, ghost ? 1 : 0));
             if (holeTrunkMesh) { const k = ghost ? 0 : 1; sc.set(TREE.trunkR * k, t.h * (TREE.base + 0.05) * k, TREE.trunkR * k); holeTrunkMesh.setMatrixAt(i, m4.compose(ps, q, sc)); }
           }
         });
-        if (changed) { holeTreeMesh.instanceMatrix.needsUpdate = true; holeTreeGhost.instanceMatrix.needsUpdate = true; if (holeTrunkMesh) holeTrunkMesh.instanceMatrix.needsUpdate = true; }
+        if (changed) for (const im of [...Object.values(holeTreeMesh), ...Object.values(holeTreeGhost), holeTrunkMesh]) if (im) im.instanceMatrix.needsUpdate = true;
         treeClearAt = { x: bx, z: bz, aim: aimDeg };
         /*<tour>*/galleryPose(bx, bz, aimDeg);/*</tour>*/                // (THE GALLERY: the crowd steps aside the same way)
       }
       // Swing audit S3.5: a tree is a trunk with its canopy raised off the ground (it was a solid cone from the ground up,
       // so there was no punching out under the branches). The canopy is a cone from TREE.base of the tree's height to its
       // top, as wide at its base as the old cone was at the ground; below it only the trunk is in the way.
-      const TREE = { base: 0.28, trunkR: 0.25 };
+      // MODELS (2026-12-08): with models/trees.glb a tree is a pine, a fir or a broadleaf (its `kind`). The pine and fir
+      // are built inside that same cone, so they keep it. The broadleaf's crown is rounder: narrower than the cone low
+      // down, wider through the middle, about as much tree in all. Its own outline (broad: [height, radius] as shares of
+      // the tree's h and r, measured round the model's crown) is what a ball meets.
+      const TREE = { base: 0.28, trunkR: 0.25,
+        broad: [[0.28, 0], [0.35, 0.52], [0.42, 0.55], [0.49, 0.56], [0.55, 0.76], [0.62, 0.82], [0.69, 0.73], [0.76, 0.52], [0.83, 0.45], [0.9, 0.39], [0.97, 0]] };
       // which part of tree t a ball at (x, y, z) is inside: 'trunk', 'canopy' or null
       function treePart(t, x, y, z) {
         y -= t.y || 0;                                     // (HILLS: from the ground it stands on)
         if (y > t.h || y < -0.5) return null;
-        const dx = x - t.x, dz = z - t.z, d2 = dx * dx + dz * dz, yb = t.h * TREE.base;
-        if (y < yb) return d2 < (TREE.trunkR + 0.02) ** 2 ? 'trunk' : null;          // (+ the ball's radius)
+        const dx = x - t.x, dz = z - t.z, d2 = dx * dx + dz * dz, yb = t.h * TREE.base, trunk = d2 < (TREE.trunkR + 0.02) ** 2;   // (+ the ball's radius)
+        if (y < yb) return trunk ? 'trunk' : null;
+        if (t.kind === 'broad') {
+          const B = TREE.broad, u = y / t.h; let i = 0;
+          while (i < B.length - 2 && u > B[i + 1][0]) i++;
+          const r = t.r * Math.max(0, lerp(B[i][1], B[i + 1][1], clamp((u - B[i][0]) / (B[i + 1][0] - B[i][0]), 0, 1)));
+          return d2 < r * r ? 'canopy' : trunk && u < TREE.base + 0.05 ? 'trunk' : null;      // (the trunk runs up into the crown)
+        }
         const r = t.r * (1 - (y - yb) / (t.h - yb));
         return d2 < r * r ? 'canopy' : null;
       }
@@ -14307,8 +14360,16 @@
 
         // trees line the hole and fill the inside of the dogleg. A ball that flies into one hits it (see treeAt / treeDeflect).
         // (swing audit S3.5: the canopy starts TREE.base of the way up, over a trunk; treePart is the same shape)
-        const r = rng32(2026 + idx * 101), cone = new THREE.ConeGeometry(1, 1 - TREE.base, 7); cone.translate(0, TREE.base + (1 - TREE.base) / 2, 0);
-        const trunkGeo = new THREE.CylinderGeometry(0.8, 1, 1, 6); trunkGeo.translate(0, 0.5, 0);
+        // (MODELS: the kinds' shapes, a copy for this hole as clearHoleGroup disposes them with it; without the models, the cone)
+        const TM = MODELS.trees, r = rng32(2026 + idx * 101);
+        const KIND = TM ? { pine: TM.tree_pine[0].geo.clone(), fir: TM.tree_fir[0].geo.clone(), broad: TM.tree_broadleaf[0].geo.clone() }
+          : { cone: new THREE.ConeGeometry(1, 1 - TREE.base, 7).translate(0, TREE.base + (1 - TREE.base) / 2, 0) };
+        const trunkGeo = TM ? TM.tree_trunk[0].geo.clone() : new THREE.CylinderGeometry(0.8, 1, 1, 6).translate(0, 0.5, 0);
+        // which kind stands at (x, z), and which way it's turned: from the spot itself, so choosing takes nothing from the
+        // random streams that place the trees (they stand where they always stood). About 4 in 10 pines, 3 firs, 3
+        // broadleaves. A specimen (a hole's feature tree, placed for its shape) stays the cone it was designed as: a pine.
+        const spot = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
+        const kindAt = (x, z, special) => (!TM ? 'cone' : special ? 'pine' : ((u) => (u < 0.4 ? 'pine' : u < 0.7 ? 'fir' : 'broad'))(spot(x, z, 1)));
         treeGrid.clear(); treeClearAt = null;
         // (groves, layFairway: stands of trees inside the hole, on a jittered 7 m grid with a random stream of their own,
         // so the scattered trees are where they were)
@@ -14322,21 +14383,21 @@
             if ((uu / gv.rx) ** 2 + (vv / gv.rz) ** 2 <= 1 && !keepOff(x, z)) groveAt.push([x, z]);
           }
         }
-        const COUNT = Math.round(clamp(hole.length * 0.85, 220, 440) * (def.treeMult || 1)), trees = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ color: 0x2c5d2e }), COUNT + groveAt.length + hole.specimens.length);
+        const COUNT = Math.round(clamp(hole.length * 0.85, 220, 440) * (def.treeMult || 1));
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color();
         const xMin = mapFullBounds.v0 - 110, xSpan = (mapFullBounds.v1 - mapFullBounds.v0) + 220;
         const zMax = -mapFullBounds.u0 + 50, zSpan = (mapFullBounds.u1 - mapFullBounds.u0) + 120;
         let placed = 0;
         // (treeTall, a course's: its trees that much taller, no wider, so the corridors stay as they were; a specimen
         // tree keeps the height it was given)
-        const plant = (x, z, rr, tall = 0, wide = 0) => {       // (wide: a specimen's own canopy radius, m)
+        const plant = (x, z, rr, tall = 0, wide = 0, special = false) => {       // (wide: a specimen's own canopy radius, m)
           const zk = tall ? 1 : hole.tallTrees.reduce((k, e) => (inEllipse(e, x, z) < 1 ? Math.max(k, e.k || 1) : k), 1);     // (a hole's tallTrees)
-          const h0 = wide ? wide / 0.3 : tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z); ps.set(x, ty, z); sc.set(h0 * 0.3, h, h0 * 0.3);     // (HILLS: on the ground)
-          trees.setMatrixAt(placed, m4.compose(ps, q, sc)); trees.setColorAt(placed, col.setHSL(0.33 + rr() * 0.04, 0.42, 0.2 + rr() * 0.08));
+          const h0 = wide ? wide / 0.3 : tall || 10 + rr() * 12, h = tall || h0 * (def.treeTall || 1) * zk, ty = tY(x, z);     // (HILLS: on the ground)
+          const hue = 0.33 + rr() * 0.04, lit = 0.2 + rr() * 0.08;          // its own green (taken from rr just as it always was)
           const key = `${Math.floor(x / TREE_CELL)},${Math.floor(z / TREE_CELL)}`;
           if (!treeGrid.has(key)) treeGrid.set(key, []);
           treeGrid.get(key).push(placed);
-          holeTrees.push({ x, z, y: ty, h, r: h0 * 0.3, hidden: false, ghost: false }); placed++;
+          holeTrees.push({ x, z, y: ty, h, r: h0 * 0.3, hidden: false, ghost: false, kind: kindAt(x, z, special), yaw: TM ? spot(x, z, 2) * Math.PI * 2 : 0, hue, lit }); placed++;
         };
         for (let tries = 0; tries < 20000 && placed < COUNT; tries++) {
           const x = xMin + r() * xSpan, z = zMax - r() * zSpan, n = pathNear(x, z), onHardpan = hole.hardpan.some((h) => inEllipse(h, x, z) < 1);
@@ -14348,15 +14409,23 @@
           plant(x, z, r);
         }
         for (const [x, z] of groveAt) plant(x, z, rg);
-        for (const t of hole.specimens) plant(t.x, t.z, rg, t.h, t.r);                           // (a single feature tree)
-        trees.count = placed; trees.frustumCulled = false; holeCourseG.add(trees); holeTreeMesh = trees;
-        holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3626 }), Math.max(1, placed));
+        for (const t of hole.specimens) plant(t.x, t.z, rg, t.h, t.r, true);                     // (a single feature tree)
+        // each kind its own InstancedMesh, and its see-through copy for the trees near the ball and the camera (see
+        // updateTreeClearance). The models' leaves carry their own shading (light on top, dark under the branches), which
+        // only darkens: the leaf colour is lifted to make up for it, the trees overall about as bright as the cones were.
+        const leaf = new THREE.Color(0x2c5d2e).multiplyScalar(TM ? 1.6 : 1);
+        holeTreeMesh = {}; holeTreeGhost = {};
+        for (const kind of Object.keys(KIND)) {
+          const list = holeTrees.filter((t) => t.kind === kind), n = Math.max(1, list.length);
+          const im = new THREE.InstancedMesh(KIND[kind], new THREE.MeshLambertMaterial({ color: leaf, vertexColors: !!TM }), n);
+          const gh = new THREE.InstancedMesh(KIND[kind], new THREE.MeshLambertMaterial({ color: leaf, vertexColors: !!TM, transparent: true, opacity: 0.2, depthWrite: false }), n);
+          list.forEach((t, s) => { t.slot = s; im.setMatrixAt(s, canopyAt(m4, t, 1)); im.setColorAt(s, col.setHSL(t.hue, 0.42, t.lit)); gh.setMatrixAt(s, canopyAt(m4, t, 0)); });
+          for (const m of [im, gh]) { m.count = list.length; m.frustumCulled = false; holeCourseG.add(m); }
+          holeTreeMesh[kind] = im; holeTreeGhost[kind] = gh;
+        }
+        holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color(0x4a3626).multiplyScalar(TM ? 1.5 : 1), vertexColors: !!TM }), Math.max(1, placed));
         holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, t.y, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
         holeTrunkMesh.count = placed; holeTrunkMesh.frustumCulled = false; holeCourseG.add(holeTrunkMesh);
-        // the see-through copies of the trees near the ball and the camera (see updateTreeClearance)
-        holeTreeGhost = new THREE.InstancedMesh(cone, new THREE.MeshLambertMaterial({ color: 0x2c5d2e, transparent: true, opacity: 0.2, depthWrite: false }), Math.max(1, placed));
-        for (let i = 0; i < placed; i++) holeTreeGhost.setMatrixAt(i, m4.compose(ps.set(0, -999, 0), q, sc.set(0, 0, 0)));
-        holeTreeGhost.count = placed; holeTreeGhost.frustumCulled = false; holeCourseG.add(holeTreeGhost);
 
         // out of bounds: white stakes along the OB line on both sides (and round the back of the green)
         hole.obPosts = obPostsFor(cl, hole.ob, hole);
@@ -14606,10 +14675,24 @@
       const golfer = (() => {
         const G = GOLFER, C = G.col, mat = (c) => new THREE.MeshLambertMaterial({ color: c });
         const M = { shirt: mat(C.arcade), pants: mat(C.pants), skin: mat(C.skin), shoe: mat(C.shoe), sole: mat(C.sole), cap: mat(C.cap), hair: mat(C.hair), glove: mat(C.glove), belt: mat(C.belt), shaft: mat(C.shaft), grip: mat(C.grip) };
-        const sph = new THREE.SphereGeometry(1, 18, 12);
+        // MODELS (2026-12-08): with models/golfer.glb the head, chest, belly, hips and belt, shoes and hands are its low-poly
+        // parts, each at its real size in the frame pose() already turns that part in; the bones and joints stay built
+        // here, with fewer sides, and everything is flat-shaded to match. A part's surfaces wear the game's material of
+        // the same name (so the shirt still changes colour), or one of the model's own (the cap's badge, the buckle ...).
+        const GM = MODELS.golfer, NEW = !!GM, own = {};
+        if (NEW) for (const m of Object.values(M)) m.flatShading = true;
+        const meshesOf = (name, byName = {}) => GM[`golfer_${name}`].map((p) => {
+          const m = new THREE.Mesh(p.geo, byName[p.mat] || M[p.mat] || own[p.mat] || (own[p.mat] = new THREE.MeshLambertMaterial({ color: p.color, flatShading: true })));
+          m.name = p.mat; return m;
+        });
+        // a part as one mesh (its `main` surface: the one the game colours and the test reads) carrying the rest
+        const partMesh = (name, main, byName) => { const ms = meshesOf(name, byName), m = ms.find((x) => x.name === main); for (const x of ms) if (x !== m) m.add(x); return m; };
+        // (the parts' sizes: the models are made to size, the old shapes were unit spheres and lathes scaled into place)
+        const SZ = NEW ? { hips: [1, 1, 1], belly: [1, 1, 1], chest: [1, 1, 1], hand: [1, 1, 1] } : { hips: [0.118, 0.116, 0.166], belly: [0.7, 1, 1], chest: [0.6, 1, 1], hand: [0.04, 0.046, 0.04] };
+        const sph = NEW ? new THREE.SphereGeometry(1, 8, 6) : new THREE.SphereGeometry(1, 18, 12);
         const put = (m, to = mannequin) => { to.add(m); return m; };
         // a bone: a cylinder a unit long (r0 at its start, r1 at its end), laid from a to b each frame (lay)
-        const bone = (r0, r1, m, to) => put(new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, 12), m), to);
+        const bone = (r0, r1, m, to) => put(new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, NEW ? 8 : 12), m), to);
         const orb = (m, to, geo = sph) => put(new THREE.Mesh(geo, m), to);       // a sphere, scaled into a joint or a part of the body
         // the body's own shapes: turned from a profile ([half its width, height] from the bottom up), then made as deep as a body
         const lathe = (pts) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 20);
@@ -14631,15 +14714,22 @@
 
         // ---- the parts
         const shoe = (z) => {                    // (its origin: the tip of the toe, so it can come up onto it)
-          const g = new THREE.Group(), sole = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.024, 0.104), M.sole), up = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.165, 4, 10), M.shoe);
-          sole.position.set(-0.135, 0.012, 0); up.rotation.z = Math.PI / 2; up.scale.set(0.82, 1, 1); up.position.set(-0.135, 0.056, 0);
-          g.add(sole, up); g.position.set(0.155, 0, z); stanceG.add(g); return g;
+          const g = new THREE.Group();
+          if (NEW) g.add(...meshesOf('shoe'));   // (a saddle shoe: its origin the toe's tip too)
+          else {
+            const sole = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.024, 0.104), M.sole), up = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.165, 4, 10), M.shoe);
+            sole.position.set(-0.135, 0.012, 0); up.rotation.z = Math.PI / 2; up.scale.set(0.82, 1, 1); up.position.set(-0.135, 0.056, 0);
+            g.add(sole, up);
+          }
+          g.position.set(0.155, 0, z); stanceG.add(g); return g;
         };
         const leg = () => ({ thigh: bone(0.084, 0.062, M.pants), knee: orb(M.pants), shin: bone(0.06, 0.045, M.pants) });
-        const arm = (hand) => ({ cap: orb(M.shirt), sleeve: bone(0.054, 0.049, M.shirt), upper: bone(0.043, 0.039, M.skin), elbow: orb(M.skin), fore: bone(0.039, 0.031, M.skin), hand: orb(hand) });
-        const P = { footL: shoe(-0.2), footT: shoe(0.2), legL: leg(), legT: leg(), hips: orb(M.pants), belt: orb(M.belt), belly: orb(M.shirt, mannequin, BELLY), chest: orb(M.shirt, mannequin, CHEST), collar: bone(0.066, 0.05, M.shirt), armL: arm(M.glove), armT: arm(M.skin),
+        const arm = (hand) => ({ cap: orb(M.shirt), sleeve: bone(0.054, 0.049, M.shirt), upper: bone(0.043, 0.039, M.skin), elbow: orb(M.skin), fore: bone(0.039, 0.031, M.skin), hand: NEW ? put(partMesh('hand', 'glove', { glove: hand })) : orb(hand) });
+        const P = { footL: shoe(-0.2), footT: shoe(0.2), legL: leg(), legT: leg(), hips: NEW ? put(partMesh('hips', 'pants')) : orb(M.pants), belt: orb(M.belt),
+          belly: NEW ? put(partMesh('belly', 'shirt')) : orb(M.shirt, mannequin, BELLY), chest: NEW ? put(partMesh('chest', 'shirt')) : orb(M.shirt, mannequin, CHEST), collar: bone(0.066, 0.05, M.shirt), armL: arm(M.glove), armT: arm(M.skin),
           neck: bone(0.046, 0.042, M.skin), head: put(new THREE.Group()), grip: bone(0.0125, 0.0105, M.grip, lever), shaft: bone(0.0075, 0.0055, M.shaft, lever) };
-        {                                        // the head: +X is the way he's looking
+        if (NEW) { P.belt.visible = P.collar.visible = false; P.head.add(...meshesOf('head')); }      // (the hips carry the belt, the chest its own collar)
+        else {                                   // the head: +X is the way he's looking
           const skull = new THREE.Mesh(sph, M.skin); skull.scale.set(0.098, 0.108, 0.092);
           const hair = new THREE.Mesh(new THREE.SphereGeometry(0.103, 16, 10, -1.75, 3.5, 0, Math.PI * 0.68), M.hair); hair.position.set(-0.006, 0, 0);   // (the back and the sides)
           const dome = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), M.cap); dome.position.set(0.004, 0.012, 0);
@@ -14670,7 +14760,7 @@
           return add(add(a, u, x * L / Lc), p, h);
         };
         const limb = (L, a, j, b) => { lay(L.thigh, a, j); at(L.knee, j, 0.062); lay(L.shin, j, b); };
-        const sleeveOf = (A, a, j, b, r) => { at(A.cap, a, 0.058); lay(A.sleeve, a, mix(a, j, 0.52)); lay(A.upper, mix(a, j, 0.45), j); at(A.elbow, j, 0.04); lay(A.fore, j, b); at(A.hand, b, 0.04, 0.046, 0.04); A.hand.quaternion.copy(r); };
+        const sleeveOf = (A, a, j, b, r) => { at(A.cap, a, 0.058); lay(A.sleeve, a, mix(a, j, 0.52)); lay(A.upper, mix(a, j, 0.45), j); at(A.elbow, j, 0.04); lay(A.fore, j, b); at(A.hand, b, ...SZ.hand); A.hand.quaternion.copy(r); };
 
         // o: { s, putt, phi (a putt's stroke, rad), stand, head: the clubhead at address [x, y, z], down, career }
         // → { head: the clubhead now, q: its turn from address, eyes: the middle of his head }
@@ -14748,11 +14838,11 @@
           const knL = joint(hjL, ankL, G.thigh, G.shin, add(mul(Fh, 0.75), [0.35, 0, 0.12])), knT = joint(hjT, ankT, G.thigh, G.shin, add(mul(Fh, 0.75), [0.35, 0, -0.12]));
           limb(P.legL, hjL, knL, ankL); limb(P.legT, hjT, knT, ankT);
           // hips, and the body in two parts: the belly half-way between the hips' turn and the shoulders'
-          at(P.hips, add(hips, up, 0.005), 0.118, 0.116, 0.166); turn(P.hips, Fh, up, Wh);
+          at(P.hips, add(hips, up, 0.005), ...SZ.hips); turn(P.hips, Fh, up, Wh);
           const mid = A ? ch : chestOf(bend, tilt, (hip + sh) / 2);
           at(P.belt, add(hips, up, 0.082), 0.103, 0.02, 0.142); turn(P.belt, Fh, up, Wh);
-          at(P.belly, add(hips, ch.S, 0.17), 0.7, 1, 1); turn(P.belly, mid.F, mid.S, mid.W);
-          at(P.chest, add(hips, ch.S, G.spine - 0.15), 0.6, 1, 1); turn(P.chest, ch.F, ch.S, ch.W);
+          at(P.belly, add(hips, ch.S, 0.17), ...SZ.belly); turn(P.belly, mid.F, mid.S, mid.W);
+          at(P.chest, add(hips, ch.S, G.spine - 0.15), ...SZ.chest); turn(P.chest, ch.F, ch.S, ch.W);
           // head: over the neck, looking at the ball, then up to the target
           const eyes = add(neck, norm(add(mul(spineS, 0.55), up, 0.45)), G.headUp);
           lay(P.neck, add(neck, spineS, -0.04), eyes); lay(P.collar, add(neck, spineS, -0.05), add(neck, norm(sub(eyes, neck)), 0.035));
