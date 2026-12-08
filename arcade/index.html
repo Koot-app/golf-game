@@ -7212,10 +7212,11 @@
 
       const canvas = $('c');
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      const QUALITY = { cap: 1.5, steps: [1.25, 1, 0.85, 0.7], slowMs: 26, window: 90, settleMs: 3000 };
+      const QUALITY = { cap: 1.5, steps: [1.25, 1, 0.85, 0.7], slowMs: 26, belowMs: 36, window: 90, settleMs: 3000 };
       const quality = { ratio: Math.min(window.devicePixelRatio || 1, QUALITY.cap), dts: [], from: 0,
         fixed: /[?&]hq\b/.test(location.search) || !!navigator.webdriver || /HeadlessChrome/.test(navigator.userAgent) };
       renderer.setPixelRatio(quality.ratio);
+      const MAX_ANISO = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       function qualityTick(ms) {
         if (quality.fixed || document.hidden || ms > 250) { quality.dts.length = 0; return; }
         const now = performance.now();
@@ -7226,6 +7227,7 @@
         if (med <= QUALITY.slowMs) return;
         const next = QUALITY.steps.find((s) => s < quality.ratio - 0.01);
         if (!next) { quality.fixed = true; return; }
+        if (next < 1 && med <= QUALITY.belowMs) return;
         quality.ratio = next; quality.from = now + QUALITY.settleMs;
         renderer.setPixelRatio(next); renderer.setSize(window.innerWidth, window.innerHeight, false);
       }
@@ -7263,7 +7265,7 @@
         gr.addColorStop(0, '#2f7fd6'); gr.addColorStop(0.5, '#9dccf0'); gr.addColorStop(0.62, '#d3e9f1'); gr.addColorStop(1, '#d3e9f1');
         g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
       });
-      scene.fog = new THREE.Fog(0xc4e0ec, 280, 1000);
+      scene.fog = new THREE.Fog(0xc4e0ec, 450, 1050);
       scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x4a6b33, 2.1));
       const sun = new THREE.DirectionalLight(0xfff3da, 2.2); sun.position.set(-60, 120, 40); scene.add(sun);
 
@@ -7274,7 +7276,7 @@
           const r = rng32(7);
           for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.045)'; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
         });
-        turf.wrapS = turf.wrapT = THREE.RepeatWrapping; turf.repeat.set(1600 / 6, 1600 / (20 * YD)); turf.anisotropy = 8;
+        turf.wrapS = turf.wrapT = THREE.RepeatWrapping; turf.repeat.set(1600 / 6, 1600 / (20 * YD)); turf.anisotropy = MAX_ANISO;
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshLambertMaterial({ map: turf }));
         ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -400); scene.add(ground);
 
@@ -8798,7 +8800,7 @@
         });
         const tex = (data) => {
           const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-          t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+          t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
           t.needsUpdate = true;
           return t;
         };
@@ -8918,7 +8920,7 @@
         const r = rng32(11);
         for (let i = 0; i < 700; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; g.fillRect(r() * w, r() * h, 2, 2); }
       });
-      holeRoughTex.wrapS = holeRoughTex.wrapT = THREE.RepeatWrapping; holeRoughTex.repeat.set(500, 500); holeRoughTex.anisotropy = 8;
+      holeRoughTex.wrapS = holeRoughTex.wrapT = THREE.RepeatWrapping; holeRoughTex.repeat.set(500, 500); holeRoughTex.anisotropy = MAX_ANISO;
 
       const mapCv = $('holeMap'), mapCtx = mapCv.getContext('2d'), MAP_W = 294, MAP_H = 208;
       {

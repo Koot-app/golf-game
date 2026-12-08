@@ -6,7 +6,7 @@
 //  - the map is small: at most TURF.maxPx across, two of them, and nothing else as big uploaded for the ground
 //  - the bunkers' bowls are low-poly: at most 36 (an arc bunker 96) round by 17 rings, two triangles a cell
 //  - the 3D view is drawn at most QUALITY.cap pixels per screen pixel, and slow frames step it down (qualityTick),
-//    one step at a time, to the floor and no further
+//    one step at a time, to the floor and no further; a steady 30 frames a second never below the screen's own (1)
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/low-spec.js "''" lowspec
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -75,6 +75,9 @@
   q.fixed = false; q.from = 0; q.dts.length = 0;
   for (let i = 0; i < Q.window; i++) g.qualityTick(12);
   check(q.ratio === r0, `fast frames (12 ms) leave it at ${q.ratio}`);
+  // a steady 30 a second (a laptop on battery): down to the screen's own resolution at most, never below it
+  for (let step = 0; step < 6; step++) { q.from = 0; q.dts.length = 0; for (let i = 0; i < Q.window; i++) g.qualityTick(33.3); }
+  check(q.ratio === Math.min(r0, 1) && !q.fixed, `a steady 30 frames a second (33 ms) takes it to ${q.ratio}, no lower than the screen's own (1)`);
   const seen = [];
   for (let step = 0; step < 8 && !q.fixed; step++) { q.from = 0; q.dts.length = 0; for (let i = 0; i < Q.window; i++) g.qualityTick(40); seen.push(q.ratio); }
   const steps = [...new Set(seen)];
