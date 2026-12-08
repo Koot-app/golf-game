@@ -79,6 +79,31 @@
   CR.ev = null; g.debugSwing({ back: 0.25 }); g.endSwing('silent');
   for (let i = 0; i < 60 && !(CR.ev && CR.ev.putt); i++) await sleep(200);
   ok(CR.ev && CR.ev.putt, `a real putt: the crowd saw it finish (${CR.ev ? `from ${CR.ev.fromFt.toFixed(1)} ft, ${CR.ev.holed ? 'holed' : 'missed'}: ${CR.ev.r ? CR.ev.r.join(' ') : 'nothing'}` : 'nothing'})`);
+  // A LONG PUTT'S CHEER, EARLY (user request 2026-12-07: "have the audio clip start maybe a second or 2 seconds
+  // earlier"): a putt of about 30 ft that drops, struck for real; the roar goes up CROWD.lead s before it does, once
+  const far = [...Array(72)].map((_, i) => ({ x: pin.x + Math.sin(i * 5 * Math.PI / 180) * 30 * 0.3048, z: pin.z + Math.cos(i * 5 * Math.PI / 180) * 30 * 0.3048 })).find((p) => g.surfaceAt(p.x, p.z) === 'green');
+  g.hp.ball = { ...far }; g.hp.onTee = false; g.setupNextShot(); await sleep(800);
+  const G = g.green, skid = g.PUTT.skidPureFt, run = (v0, a) => { const q = g.createPutt(G, v0, a, skid); for (let n = 0; q.phase === 'roll' && n < 240 * 40; n++) g.stepPutt(q, 1 / 240); return q; };
+  let hit = null;
+  for (let a = -12; a <= 12 && !hit; a += 0.25) for (let v0 = 1.2; v0 <= 4.5 && !hit; v0 += 0.04) { const q = run(v0, a); if (q.holed) hit = { v0, a, T: q.t }; }
+  if (!hit) ok(false, `a long putt that drops: none found from ${G.distFt.toFixed(0)} ft`);
+  else {
+    // first a long one that comes up short: no early cheer
+    g.state.aim = hit.a; g.strikePutt({ v0: hit.v0 * 0.75, start: 0, skidFt: skid, flags: [] });
+    const S = g.puttRun; for (let i = 0; i < 400 && !S.done; i++) await sleep(25);
+    ok(S.crowdAt === null && !S.crowdEarly && !S.sim.holed, `the same putt struck short: no early cheer (${S.crowdAt})`);
+    g.hp.ball = { ...far }; g.setupNextShot(); await sleep(800);
+    const again = (() => { const q = g.createPutt(g.green, hit.v0, hit.a, skid); for (let n = 0; q.phase === 'roll' && n < 240 * 40; n++) g.stepPutt(q, 1 / 240); return q; })();
+    if (!again.holed) out.push('INFO the green was set up again differently: the holed putt no longer drops');
+    const n0 = CR.heard; let when = null;
+    g.state.aim = hit.a; g.strikePutt({ v0: hit.v0, start: 0, skidFt: skid, flags: [] });
+    const P = g.puttRun;
+    for (let i = 0; i < 400 && !P.done; i++) { await sleep(25); if (when === null && CR.heard > n0) when = P.sim.t; }
+    await sleep(300);
+    ok(Math.abs(P.crowdAt - (hit.T - CR.lead)) < 0.05 && when !== null && when >= P.crowdAt - 0.01 && when < hit.T - CR.lead + 0.3 && CR.last.kind === 'roar',
+      `a ${G.distFt.toFixed(0)} ft putt that drops at ${hit.T.toFixed(2)} s: the roar goes up at ${when === null ? 'never' : when.toFixed(2)} s, ${when === null ? '?' : (hit.T - when).toFixed(2)} s before`);
+    ok(P.sim.holed && CR.ev && CR.ev.r && CR.ev.r[0] === 'roar' && CR.heard - n0 === 1, `and once: when it drops, nothing more (${CR.heard - n0} played)`);
+  }
   // leaving the event: the murmur goes
   const sw = g.swing ? g.swing.active : '?';
   g.leaveHole(); await sleep(800); g.crowdTick();
