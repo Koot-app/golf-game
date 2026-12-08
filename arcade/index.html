@@ -7212,7 +7212,23 @@
 
       const canvas = $('c');
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const QUALITY = { cap: 1.5, steps: [1.25, 1, 0.85, 0.7], slowMs: 26, window: 90, settleMs: 3000 };
+      const quality = { ratio: Math.min(window.devicePixelRatio || 1, QUALITY.cap), dts: [], from: 0,
+        fixed: /[?&]hq\b/.test(location.search) || !!navigator.webdriver || /HeadlessChrome/.test(navigator.userAgent) };
+      renderer.setPixelRatio(quality.ratio);
+      function qualityTick(ms) {
+        if (quality.fixed || document.hidden || ms > 250) { quality.dts.length = 0; return; }
+        const now = performance.now();
+        if (now < quality.from) return;
+        quality.dts.push(ms);
+        if (quality.dts.length < QUALITY.window) return;
+        const med = quality.dts.slice().sort((a, b) => a - b)[QUALITY.window >> 1]; quality.dts.length = 0;
+        if (med <= QUALITY.slowMs) return;
+        const next = QUALITY.steps.find((s) => s < quality.ratio - 0.01);
+        if (!next) { quality.fixed = true; return; }
+        quality.ratio = next; quality.from = now + QUALITY.settleMs;
+        renderer.setPixelRatio(next); renderer.setSize(window.innerWidth, window.innerHeight, false);
+      }
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 2500);
       const Y_AXIS = new THREE.Vector3(0, 1, 0), NEG_Y = new THREE.Vector3(0, -1, 0);
@@ -8385,11 +8401,16 @@
           if (ghost !== t.ghost || hidden !== t.hidden || treeClearAt === null) {
             t.ghost = ghost; t.hidden = hidden; changed = true;
             ps.set(t.x, t.y || 0, t.z);
-            holeTreeMesh[t.kind].setMatrixAt(t.slot, canopyAt(m4, t, ghost ? 0 : 1)); holeTreeGhost[t.kind].setMatrixAt(t.slot, canopyAt(m4, t, ghost ? 1 : 0));
+            holeTreeMesh[t.kind].setMatrixAt(t.slot, canopyAt(m4, t, ghost ? 0 : 1));
             if (holeTrunkMesh) { const k = ghost ? 0 : 1; sc.set(TREE.trunkR * k, t.h * (TREE.base + 0.05) * k, TREE.trunkR * k); holeTrunkMesh.setMatrixAt(i, m4.compose(ps, q, sc)); }
           }
         });
-        if (changed) for (const im of [...Object.values(holeTreeMesh), ...Object.values(holeTreeGhost), holeTrunkMesh]) if (im) im.instanceMatrix.needsUpdate = true;
+        if (changed) {
+          const n = {};
+          for (const t of holeTrees) if (t.ghost) { const k = n[t.kind] || 0; holeTreeGhost[t.kind].setMatrixAt(k, canopyAt(m4, t, 1)); n[t.kind] = k + 1; }
+          for (const [kind, gh] of Object.entries(holeTreeGhost)) gh.count = n[kind] || 0;
+          for (const im of [...Object.values(holeTreeMesh), ...Object.values(holeTreeGhost), holeTrunkMesh]) if (im) im.instanceMatrix.needsUpdate = true;
+        }
         treeClearAt = { x: bx, z: bz, aim: aimDeg };
       }
       const TREE = { base: 0.28, trunkR: 0.25,
@@ -8637,73 +8658,170 @@
         T.riseKey = key; T.rise = Math.max(0, top - y0);
         return T.rise;
       }
-      function terrainMesh(T) {
-        const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, k = Math.min(3.5, 4096 / Math.max(W, D));
-        const cv = document.createElement('canvas'); cv.width = Math.ceil(W * k); cv.height = Math.ceil(D * k);
-        const g = cv.getContext('2d'), P = (x, z) => [(x - T.x0) * k, (z - T.z0) * k];
-        const noise = document.createElement('canvas'); noise.width = noise.height = 64;
-        { const ng = noise.getContext('2d'), rr = rng32(11); ng.fillStyle = '#2f6a29'; ng.fillRect(0, 0, 64, 64); for (let i = 0; i < 700; i++) { ng.fillStyle = rr() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; ng.fillRect(rr() * 64, rr() * 64, 2, 2); } }
-        g.fillStyle = g.createPattern(noise, 'repeat'); g.fillRect(0, 0, cv.width, cv.height);
-        const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); g.fill(); };
-        const blob = (e, color, kk = 1) => poly(outlinePts(e, kk, 72), color);
-        const band = (halfFn, fromS, colors, gaps = false, line = hole.cl) => {
+      const TURF = { pxPerM: 1, maxPx: 1100, grain: 6, grainShort: 0.3,
+        col: { rough: 0x2f6a29, light: 0x3f8232, fwA: 0x57a844, fwB: 0x4d9a3c, hardpan: 0x8d7c57, fescue: 0x8a8648, bank: 0x5a7a45, water: 0x2f6f9e, shallow: 0x4b8fb3, teeA: 0x5cae48, teeB: 0x53a242, collar: 0x5cae48, green: 0x86d96a } };
+      const TURF_GLSL = `
+        uniform sampler2D mA, mB, sfGrain; uniform vec2 sfO, sfK;
+        uniform vec3 cRough, cLight, cFwA, cFwB, cHard, cFes, cBank, cWater, cShallow, cTeeA, cTeeB, cCollar, cGreen;
+        // how much of a surface is here: its map's level m against threshold t, smoothed over about a screen pixel
+        float sfCov(float m, float t) { float w = max(fwidth(m) * 0.6, 0.004); return smoothstep(t - w, t + w, m); }
+        // mown stripes along x (one per unit): 0 or 1, eased over a pixel, and faded out where they'd be finer than a few
+        float sfStripe(float x) { float w = max(fwidth(x), 1e-4), f = abs(fract(x * 0.5) - 0.5) * 2.0; return mix(smoothstep(0.5 - w, 0.5 + w, f), 0.5, smoothstep(0.2, 0.45, w)); }
+        vec3 sfColour(vec3 p, out float keep) {
+          vec2 uv = (p.xz - sfO) * sfK; vec4 A = texture2D(mA, uv), B = texture2D(mB, uv);
+          vec3 gm = texture2D(sfGrain, p.xz / ${TURF.grain.toFixed(1)}).rgb / cRough, gs = mix(vec3(1.0), gm, ${TURF.grainShort.toFixed(2)});
+          vec3 c = cRough * gm;
+          c = mix(c, cLight * gs, sfCov(A.r, 0.2));                                   // the first cut
+          c = mix(c, cHard * gs, sfCov(B.r, 0.5));                                    // hardpan
+          c = mix(c, cFes * mix(vec3(1.0), gm, 0.8), sfCov(B.g, 0.5));               // fescue
+          c = mix(c, mix(cFwA, cFwB, sfCov(B.b, 0.5)) * gs, sfCov(A.r, 0.7));       // the fairway, striped
+          c = mix(c, cBank, sfCov(B.a, 0.5));                                         // a pond's bank...
+          c = mix(c, mix(cShallow, cWater, smoothstep(0.55, 0.95, A.b)), sfCov(A.b, 0.5));     // ...and the pond, lighter in the shallows
+          float tb = max(abs(p.x), abs(p.z)), tw = max(fwidth(tb), 1e-4);
+          c = mix(c, mix(cTeeA, cTeeB, sfStripe(p.z / 1.75)) * gs, 1.0 - smoothstep(3.5 - tw, 3.5 + tw, tb));     // the tee box, mown across
+          c = mix(c, cCollar, sfCov(A.g, 0.2)); c = mix(c, cGreen, sfCov(A.g, 0.7));        // (under the green's own: holeGreenG)
+          keep = A.a;
+          return c;
+        }`;
+      function surfaceMaps(T) {
+        const W = (T.nx - 1) * T.cell, D = (T.nz - 1) * T.cell, k = Math.min(TURF.pxPerM, TURF.maxPx / Math.max(W, D));
+        const w = Math.ceil(W * k), h = Math.ceil(D * k), n = w * h;
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const g = cv.getContext('2d', { willReadFrequently: true }), P = (x, z) => [(x - T.x0) * k, (z - T.z0) * k];
+        const lv = (v) => { const b = Math.round(v * 255); return `rgb(${b},${b},${b})`; };
+        const poly = (pts, v) => { g.fillStyle = lv(v); g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); g.fill(); };
+        const blob = (e, v, kk = 1) => poly(outlinePts(e, kk, 72), v);
+        const band = (halfFn, fromS, v, gaps = false, line = hole.cl) => {
           const cl = line, edge = (i, sg) => { const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, hf = halfFn(cl[i].s, sg); return [cl[i].x + sg * (-tz / l) * hf, cl[i].z + sg * (tx / l) * hf]; };
           for (let i = 0; i < cl.length - 1; i += 4) {
             const ids = []; for (let j = i; j <= Math.min(cl.length - 1, i + 4); j++) if (cl[j].s >= fromS && !(gaps && inFairwayGap(hole, cl[j].s))) ids.push(j);
             if (ids.length < 2) continue;
-            poly([...ids.map((j) => edge(j, 1)), ...ids.slice().reverse().map((j) => edge(j, -1))], colors[(i / 4) % colors.length]);
+            poly([...ids.map((j) => edge(j, 1)), ...ids.slice().reverse().map((j) => edge(j, -1))], v(i / 4));
           }
         };
-        const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-        band(hole.cutHalf, 0, [hex(GROUND_COL.light)]);
-        for (const l of hole.lanes) band((s) => l.wAt(s) + (l.rough ? 0 : hole.cut), 0, [hex(GROUND_COL.light)], false, l.cl);
-        hole.hardpan.forEach((p) => blob(p, hex(GROUND_COL.hardpan)));
-        hole.heavyRough.forEach((p) => blob(p, g.createPattern(noise, 'repeat')));
-        hole.fescue.forEach((f) => blob(f, hex(GROUND_COL.fescue)));
-        band(hole.fw, hole.from, ['#57a844', '#4d9a3c'], true);
-        for (const l of hole.lanes) if (!l.rough) band((s) => l.wAt(s), 0, ['#57a844', '#4d9a3c'], false, l.cl);
-        hole.water.forEach((w) => blob(w, '#5a7a45', 1.05)); hole.water.forEach((w) => blob(w, hex(GROUND_COL.water)));
-        poly([[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], hex(GROUND_COL.tee));
-        blob(hole.green, hex(GROUND_COL.collar), 1.3); blob(hole.green, hex(GROUND_COL.green));
-        g.globalCompositeOperation = 'destination-out';
-        hole.dips.forEach((d) => blob(d, '#000', d.qOut * 0.995));
-        g.globalCompositeOperation = 'source-over';
-        const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-        const pos = new Float32Array(T.nx * T.nz * 3), uv = new Float32Array(T.nx * T.nz * 2), col = new Float32Array(T.nx * T.nz * 3);
-        for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) {
-          const n = j * T.nx + i, x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, gr = T.grad(x, z), nl = Math.hypot(gr.x, 1, gr.z);
-          pos.set([x, T.H[n], z], n * 3); uv.set([i / (T.nx - 1), 1 - j / (T.nz - 1)], n * 2);
-          const lit = clamp(0.62 + 0.38 * ((-gr.x * BOWL_SUN.x + BOWL_SUN.y - gr.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
-          col.set([lit, lit, lit], n * 3);
-        }
+        const A = new Uint8Array(n * 4), B = new Uint8Array(n * 4), tmp = new Uint16Array(n);
+        const soften = (out, c) => {
+          for (let y = 0; y < h; y++) {
+            const r = y * w;
+            for (let x = 0; x < w; x++) {
+              const a = x < 2 ? 0 : x - 2, b = x < 1 ? 0 : x - 1, d = x + 1 < w ? x + 1 : w - 1, e = x + 2 < w ? x + 2 : w - 1;
+              tmp[r + x] = out[(r + a) * 4 + c] + 4 * out[(r + b) * 4 + c] + 6 * out[(r + x) * 4 + c] + 4 * out[(r + d) * 4 + c] + out[(r + e) * 4 + c];
+            }
+          }
+          for (let y = 0; y < h; y++) {
+            const ra = (y < 2 ? 0 : y - 2) * w, rb = (y < 1 ? 0 : y - 1) * w, r = y * w, rd = (y + 1 < h ? y + 1 : h - 1) * w, re = (y + 2 < h ? y + 2 : h - 1) * w;
+            for (let x = 0; x < w; x++) out[(r + x) * 4 + c] = (tmp[ra + x] + 4 * tmp[rb + x] + 6 * tmp[r + x] + 4 * tmp[rd + x] + tmp[re + x] + 128) >> 8;
+          }
+        };
+        const layer = (out, c, base, paint, list = null) => {
+          const b = Math.round(base * 255);
+          if (list && !list.length) { for (let i = 0; i < n; i++) out[i * 4 + c] = b; return; }
+          g.fillStyle = lv(base); g.fillRect(0, 0, w, h); paint();
+          const d = g.getImageData(0, 0, w, h).data;
+          for (let i = 0; i < n; i++) out[i * 4 + c] = d[i * 4];
+          soften(out, c);
+        };
+        const one = () => 1, lane = (l) => (s) => l.wAt(s) + (l.rough ? 0 : hole.cut);
+        layer(A, 0, 0, () => {
+          band(hole.cutHalf, 0, () => 0.4);
+          for (const l of hole.lanes) band(lane(l), 0, () => 0.4, false, l.cl);
+          hole.heavyRough.forEach((p) => blob(p, 0));
+          band(hole.fw, hole.from, one, true);
+          for (const l of hole.lanes) if (!l.rough) band((s) => l.wAt(s), 0, one, false, l.cl);
+        });
+        layer(A, 1, 0, () => { blob(hole.green, 0.4, 1.3); blob(hole.green, 1); });
+        layer(A, 2, 0, () => hole.water.forEach((p) => blob(p, 1)), hole.water);
+        layer(B, 3, 0, () => hole.water.forEach((p) => blob(p, 1, 1.05)), hole.water);
+        layer(A, 3, 1, () => hole.dips.forEach((d) => blob(d, 0, d.arc ? d.qOut * 0.97 : d.qOut - 0.4 / Math.min(d.rx, d.rz))), hole.dips);
+        layer(B, 0, 0, () => hole.hardpan.forEach((p) => blob(p, 1)), hole.hardpan);
+        layer(B, 1, 0, () => hole.fescue.forEach((p) => blob(p, 1)), hole.fescue);
+        layer(B, 2, 0, () => {
+          band((s, sg) => hole.fw(s, sg) + 3, hole.from, (r) => r % 2);
+          for (const l of hole.lanes) if (!l.rough) band((s) => l.wAt(s) + 3, 0, (r) => r % 2, false, l.cl);
+        });
+        const tex = (data) => {
+          const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+          t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+          t.needsUpdate = true;
+          return t;
+        };
+        return { A: tex(A), B: tex(B), o: new THREE.Vector2(T.x0, T.z0), k: new THREE.Vector2(k / w, k / h) };
+      }
+      function surfUniforms(S) {
+        const C = TURF.col, c = (x) => ({ value: new THREE.Color(x) });
+        return { mA: { value: S.A }, mB: { value: S.B }, sfGrain: { value: holeRoughTex }, sfO: { value: S.o }, sfK: { value: S.k },
+          cRough: c(C.rough), cLight: c(C.light), cFwA: c(C.fwA), cFwB: c(C.fwB), cHard: c(C.hardpan), cFes: c(C.fescue), cBank: c(C.bank),
+          cWater: c(C.water), cShallow: c(C.shallow), cTeeA: c(C.teeA), cTeeB: c(C.teeB), cCollar: c(C.collar), cGreen: c(C.green) };
+      }
+      function mowGreen(mesh, a, b) {
+        const L = Math.hypot(a.x - b.x, a.z - b.z) || 1, ux = (a.x - b.x) / L, uz = (a.z - b.z) / L;
+        mesh.updateMatrix();
+        const p = mesh.geometry.attributes.position, v = new THREE.Vector3(), d = new Float32Array(p.count);
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrix); d[i] = (v.x * ux + v.z * uz) / 2.4; }
+        mesh.geometry.setAttribute('mow', new THREE.BufferAttribute(d, 1));
+        const mat = mesh.material; mat.extensions = { derivatives: true };
+        mat.onBeforeCompile = (sh) => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float mow;\nvarying float vMow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMow = mow;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMow;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\n{ float w = max(fwidth(vMow), 1e-4), f = abs(fract(vMow * 0.5) - 0.5) * 2.0;\n'
+              + 'diffuseColor.rgb *= mix(1.04, 0.95, mix(smoothstep(0.5 - w, 0.5 + w, f), 0.5, smoothstep(0.2, 0.45, w))); }');
+        };
+        mat.customProgramCacheKey = () => 'mowGreen';
+        return mesh;
+      }
+      function terrainMesh(T) {
+        const S = surfaceMaps(T);
+        const pos = new Float32Array(T.nx * T.nz * 3);
+        for (let j = 0; j < T.nz; j++) for (let i = 0; i < T.nx; i++) { const n = j * T.nx + i; pos.set([T.x0 + i * T.cell, T.H[n], T.z0 + j * T.cell], n * 3); }
         const idx = new Uint32Array((T.nx - 1) * (T.nz - 1) * 6); let q = 0;
         for (let j = 0; j < T.nz - 1; j++) for (let i = 0; i < T.nx - 1; i++) { const a = j * T.nx + i, b = a + 1, c2 = a + T.nx, d = c2 + 1; idx.set([a, c2, b, b, c2, d], q); q += 6; }
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        geo.setIndex(new THREE.BufferAttribute(idx, 1));
-        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }));
-        mesh.frustumCulled = false;
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        const mat = new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
+        mat.extensions = { derivatives: true };
+        mat.onBeforeCompile = (sh) => {
+          facetVerts(sh); Object.assign(sh.uniforms, surfUniforms(S));
+          sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 uSun;', `uniform vec3 uSun;\n${TURF_GLSL}`)
+            .replace('#include <map_fragment>', '{ float keep; diffuseColor.rgb = sfColour(vFacetP, keep); diffuseColor.a = keep; }')
+            .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${FACET_GLSL} }`);
+        };
+        mat.customProgramCacheKey = () => 'surfaces';
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.frustumCulled = false; mesh.userData.textures = [S.A, S.B];
         return mesh;
       }
       const BOWL_SUN = new THREE.Vector3(0.35, 1, 0.25).normalize();
+      const FACET_GLSL = 'vec3 fcN = normalize(cross(dFdx(vFacetP), dFdy(vFacetP))); if (fcN.y < 0.0) fcN = -fcN;\n'
+        + 'diffuseColor.rgb *= clamp(0.62 + 0.38 * dot(fcN, uSun) / uSun.y, 0.5, 1.1);';
+      function facetVerts(sh) {
+        sh.uniforms.uSun = { value: BOWL_SUN };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacetP;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacetP = transformed;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacetP;\nuniform vec3 uSun;');
+      }
+      function facetLit(mat) {
+        mat.extensions = { derivatives: true };
+        mat.onBeforeCompile = (sh) => { facetVerts(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ ${FACET_GLSL} }`); };
+        mat.customProgramCacheKey = () => 'facetLit';
+        return mat;
+      }
       const GROUND_COL = { green: 0x86d96a, collar: 0x5cae48, fairway: 0x57a844, tee: 0x5cae48, light: 0x3f8232, heavy: 0x2f6a29, ob: 0x2f6a29, hardpan: 0x8d7c57, bunker: 0xe9dcaa, fbunker: 0xe9dcaa, water: 0x2f6f9e, fescue: 0x8a8648 };
       function groundColAt(x, z) {
         const k = surfaceAt(x, z);
         return k === 'fairway' && inEllipse(hole.green, x, z, 1.3) < 1 ? GROUND_COL.collar : (GROUND_COL[k] ?? GROUND_COL.heavy);
       }
+      const BOWL_QS = [0, 0.15, 0.3, 0.42, 0.52, 0.61, 0.69, 0.76, 0.82, 0.87, 0.91, 0.945, 0.975, 1];
       function bowlMeshes(d) {
-        const qs = [], NS = d.arc ? 200 : 72;
-        for (let i = 0; i <= 30; i++) qs.push(i / 30);
-        for (let i = 1; i <= 8; i++) qs.push(1 + (d.qOut - 1) * i / 8);
+        const NS = d.arc ? 96 : 36, qs = [...BOWL_QS, 1], nSand = BOWL_QS.length;
+        for (let i = 1; i <= 3; i++) qs.push(1 + (d.qOut - 1) * i / 3);
         const pos = [], fc = [], bc = [], idx = [], col = new THREE.Color(), rim = [];
         const at = (q, a) => ringPt(d, q, a / (Math.PI * 2));
         for (let j = 0; j < NS; j++) { const [x, z] = at(d.qOut + 0.02, j / NS * Math.PI * 2); rim.push(groundColAt(x, z)); }
-        qs.forEach((q) => {
+        qs.forEach((q, i) => {
           for (let j = 0; j < NS; j++) {
-            const [x, z] = at(q, j / NS * Math.PI * 2), y = groundH(x, z), g = bunkerGrad(x, z), nl = Math.hypot(g.x, 1, g.z);
-            const lit = clamp(0.62 + 0.38 * ((-g.x * BOWL_SUN.x + BOWL_SUN.y - g.z * BOWL_SUN.z) / nl) / BOWL_SUN.y, 0.5, 1.1);
+            const [x, z] = at(q, j / NS * Math.PI * 2), y = groundH(x, z);
             pos.push(x, y, z);
-            col.setHex(q < 0.999 ? GROUND_COL.bunker : groundColAt(x, z)).multiplyScalar(lit); fc.push(col.r, col.g, col.b);
+            col.setHex(i < nSand ? GROUND_COL.bunker : groundColAt(...at(Math.max(q, 1.04), j / NS * Math.PI * 2))); fc.push(col.r, col.g, col.b);
             col.setHex(rim[j]); bc.push(col.r, col.g, col.b);
           }
         });
@@ -8721,7 +8839,8 @@
         lid.renderOrder = 7.5;
         const mk = (cols, side) => {
           const geo = new THREE.BufferGeometry(); geo.setAttribute('position', P); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.setIndex(idx);
-          const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }));
+          const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc });
+          const m = new THREE.Mesh(geo, side === THREE.FrontSide ? facetLit(mat) : mat);
           m.renderOrder = 8;
           return m;
         };
@@ -8748,6 +8867,7 @@
           const o = grp.children.pop();
           if (o.geometry) o.geometry.dispose();
           if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+          if (o.userData.textures) o.userData.textures.forEach((t) => t.dispose());
         }
       }
 
@@ -8896,7 +9016,7 @@
         for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); mk.position.set(sx, 0.1, 0.3); holeCourseG.add(mk); }
         hole.dips.forEach((d) => holeCourseG.add(...bowlMeshes(d)));
         holeGreenG.position.y = T ? T.green : 0;
-        oval(hole.green, 0x5cae48, 4, 1.3, holeGreenG); oval(hole.green, 0x86d96a, 5, 1, holeGreenG);
+        oval(hole.green, 0x5cae48, 4, 1.3, holeGreenG); mowGreen(oval(hole.green, 0x86d96a, 5, 1, holeGreenG), cl[N], cl[N - 12]);
         const cupM = flat(new THREE.CircleGeometry(HOLE_R * 1.6, 20), overlayMat(0x0c0f12, 1, 7), hole.pin.x, hole.pin.z, 7); holeGreenG.add(cupM);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 })); pole.position.set(hole.pin.x, 1.3, hole.pin.z);
         const flagM = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0), new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.DoubleSide })); flagM.position.set(hole.pin.x, 2.3, hole.pin.z);
@@ -8953,8 +9073,9 @@
           const list = holeTrees.filter((t) => t.kind === kind), n = Math.max(1, list.length);
           const im = new THREE.InstancedMesh(KIND[kind], new THREE.MeshLambertMaterial({ color: leaf, vertexColors: !!TM }), n);
           const gh = new THREE.InstancedMesh(KIND[kind], new THREE.MeshLambertMaterial({ color: leaf, vertexColors: !!TM, transparent: true, opacity: 0.2, depthWrite: false }), n);
-          list.forEach((t, s) => { t.slot = s; im.setMatrixAt(s, canopyAt(m4, t, 1)); im.setColorAt(s, col.setHSL(t.hue, 0.42, t.lit)); gh.setMatrixAt(s, canopyAt(m4, t, 0)); });
-          for (const m of [im, gh]) { m.count = list.length; m.frustumCulled = false; holeCourseG.add(m); }
+          list.forEach((t, s) => { t.slot = s; im.setMatrixAt(s, canopyAt(m4, t, 1)); im.setColorAt(s, col.setHSL(t.hue, 0.42, t.lit)); });
+          im.count = list.length; gh.count = 0;
+          for (const m of [im, gh]) { m.frustumCulled = false; holeCourseG.add(m); }
           holeTreeMesh[kind] = im; holeTreeGhost[kind] = gh;
         }
         holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color(0x4a3626).multiplyScalar(TM ? 1.5 : 1), vertexColors: !!TM }), Math.max(1, placed));
@@ -9750,6 +9871,7 @@
           const inG = green.inside(x, z);
           pos[o] = x; pos[o + 1] = lerp(green.h(x, z) - (inG ? 0.03 : 0), chipBase, s); pos[o + 2] = z;
           const P = onHoleDips ? green.toSurface(x, z) : null, bh = P ? bunkerH(P.x, P.z) : 0;
+          if (P && inBowl(P.x, P.z)) pos[o + 1] -= 0.05;
           c.setHex(CHIP_COL[s > 0.5 ? 'heavy' : green.surfAt(x, z)] || CHIP_COL.light).multiplyScalar((0.93 + 0.1 * r()) * (bh < 0 ? lerp(1, 0.72, clamp(-bh / 1.8, 0, 1)) : 1));
           col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b;
         }
@@ -9769,14 +9891,14 @@
         chipBowls.clear();
         const c = new THREE.Color();
         for (const { d } of dipsHere) {
-          const qs = [], NS = d.arc ? 200 : 72;
-          for (let i = 0; i <= 30; i++) qs.push(i / 30);
-          for (let i = 1; i <= 8; i++) qs.push(1 + (d.qOut - 1) * i / 8);
+          const sandQs = BOWL_QS.flatMap((q, i) => (i ? [(BOWL_QS[i - 1] + q) / 2, q] : [q]));
+          const NS = d.arc ? 128 : 48, qs = [...sandQs, 1], nSand = sandQs.length;
+          for (let i = 1; i <= 4; i++) qs.push(1 + (d.qOut - 1) * i / 4);
           const pos = [], col = [], idx = [];
-          for (const q of qs) for (let j = 0; j < NS; j++) {
+          for (const [qi, q] of qs.entries()) for (let j = 0; j < NS; j++) {
             const [X, Z] = ringPt(d, q, j / NS), p = green.fromSurface(X, Z), bh = bunkerH(X, Z);
             pos.push(p.x, green.h(p.x, p.z) + 0.012, p.z);
-            const key = q < 0.999 ? 'bunker' : green.surfAt(p.x, p.z);
+            const key = qi < nSand ? 'bunker' : ((c2) => green.surfAt(c2.x, c2.z))(green.fromSurface(...ringPt(d, Math.max(q, 1.04), j / NS)));
             c.setHex(CHIP_COL[key] || CHIP_COL.light).multiplyScalar(key === 'bunker' && bh < 0 ? lerp(1, 0.72, clamp(-bh / 1.8, 0, 1)) : 1);
             col.push(c.r, c.g, c.b);
           }
@@ -13808,7 +13930,7 @@
 
       let lastT = performance.now();
       function frame(now) {
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); qualityTick(now - lastT); lastT = now;
 
         if (onGreenView() && (state.view === 'scout' || state.view === 'overhead' || isPeeking()) && !swing.active && !(hp.on && hp.done)) {
           const dir = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
@@ -13909,6 +14031,7 @@
         analyzeSwing, computeImpact, swingSample, beginSwing, endSwing, onPointerMove, isSpike, tempoTarget, powerFromBackswing, powerFromTempo,
         statEff, statF, shapeRange, compOffset,
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,
+        QUALITY, quality, qualityTick, renderer, TURF,
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
