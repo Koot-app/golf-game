@@ -9026,21 +9026,8 @@
 
       const stanceG = new THREE.Group(); tee.add(stanceG);
       const mannequin = new THREE.Group(); stanceG.add(mannequin);
+      const lever = new THREE.Group(); stanceG.add(lever);
       {
-        const shoe = new THREE.MeshLambertMaterial({ color: 0xf1f3f5 }), pants = new THREE.MeshLambertMaterial({ color: 0x2b3340 }),
-          shirt = new THREE.MeshLambertMaterial({ color: 0x3f6fd8 }), skin = new THREE.MeshLambertMaterial({ color: 0xe0b08c });
-        const limb = (a, b, r, mat) => {
-          const d = new THREE.Vector3().subVectors(b, a), m = new THREE.Mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 10), mat);
-          m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(Y_AXIS, d.clone().normalize()); return m;
-        };
-        for (const s of [-1, 1]) {
-          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.07, 0.105), shoe); foot.position.set(0.02, 0.035, s * 0.22); stanceG.add(foot);
-          mannequin.add(limb(new THREE.Vector3(-0.04, 0.1, s * 0.21), new THREE.Vector3(-0.14, 0.9, s * 0.1), 0.062, pants));
-        }
-        mannequin.add(limb(new THREE.Vector3(-0.13, 0.98, 0), new THREE.Vector3(0.13, 1.4, 0), 0.15, shirt));
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), skin); head.position.set(0.24, 1.63, 0); mannequin.add(head);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf1f3f5 }));
-        cap.position.set(0.24, 1.645, 0); mannequin.add(cap);
         const stick = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 1.3), new THREE.MeshBasicMaterial({ color: 0xff9a3d }));
         stick.position.set(0.21, 0.01, 0); stick.name = 'alignStick'; stanceG.add(stick);
       }
@@ -9048,13 +9035,164 @@
         new THREE.LineBasicMaterial({ color: 0xff9a3d, transparent: true, opacity: 0.8, fog: false }));
       stanceG.add(stanceLine);
 
-      const lever = new THREE.Group(); tee.add(lever);
-      {
-        const arms = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, 0.5, 10), new THREE.MeshLambertMaterial({ color: 0x3f6fd8 }));
-        arms.position.y = -0.25; lever.add(arms);
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.53, 8), new THREE.MeshLambertMaterial({ color: 0xc9d1da }));
-        shaft.position.y = -0.735; lever.add(shaft);
-      }
+      const GOLFER = {
+        hip: 0.1, sh: 0.178, shDrop: 0.05, spine: 0.52, thigh: 0.44, shin: 0.44, arm: 0.33, reach: 0.65, give: 0.045, grip: 0.07, headUp: 0.2, lookAway: [0.12, -0.06, -1],
+        col: { career: 0x35e0ff, arcade: 0xffe066, pants: 0x2f4a6b, skin: 0xf2bf95, shoe: 0xf4f6f8, sole: 0x14202e, cap: 0xffffff, hair: 0x3a2a1c, glove: 0xf4f6f8, belt: 0x14202e, shaft: 0xc9d1da, grip: 0x1c1f24 },
+        addr: { stand: [0.65, 0.95], fw: [0.165, 0.225], bend: [42, 33], tilt: [4, 7], px: [-0.15, -0.145], py: [0.965, 0.965], hang: [0.05, 0.1] },
+        keys: [
+          { s: -1.15, hip: 50, sh: 100, sway: 0.03, arm: [-0.28, 0.82, 0.5], club: [-0.12, -0.12, -0.98] },
+          { s: -1, hip: 45, sh: 92, sway: 0.025, arm: [-0.22, 0.78, 0.58], club: [-0.2, 0.22, -0.95] },
+          { s: -0.6, hip: 28, sh: 62, sway: 0.02, arm: [0.22, 0.08, 0.97], club: [-0.28, 0.92, 0.27] },
+          { s: -0.3, hip: 12, sh: 32, sway: 0.01, arm: [0, -0.78, 0.63], club: [0.15, -0.08, 0.98] },
+          { s: 0 },
+          { s: 0.25, hip: -40, sh: -50, bend: -4, tilt: 8, sway: -0.07, arm: [0.45, -0.72, -0.45], club: [0.25, -0.1, -0.96], look: 0.1, heel: 0.35 },
+          { s: 0.55, hip: -70, sh: -80, bend: -17, tilt: 4, sway: -0.11, dx: 0.04, dy: 0.015, arm: [0.15, 0.35, -0.92], reach: 0.85, club: [-0.35, 0.86, -0.36], look: 0.6, heel: 0.75 },
+          { s: 1, hip: -88, sh: -105, bend: -28, tilt: -3, sway: -0.15, dx: 0.08, dy: 0.02, arm: [0.11, 0.97, 0.16], reach: 0.45, club: [0.55, -0.45, 0.7], look: 1, heel: 1 },
+        ],
+        down: { hip: 32, sh: 8, sway: 0.05, heel: 0.12 },
+        putt: { fw: 0.15, bend: 44, px: -0.13, py: 0.965, hang: [0.16, -0.93, 0.33], reach: 0.84, swing: 1.06, rock: 0.5 },
+      };
+      const golfer = (() => {
+        const G = GOLFER, C = G.col, mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+        const M = { shirt: mat(C.arcade), pants: mat(C.pants), skin: mat(C.skin), shoe: mat(C.shoe), sole: mat(C.sole), cap: mat(C.cap), hair: mat(C.hair), glove: mat(C.glove), belt: mat(C.belt), shaft: mat(C.shaft), grip: mat(C.grip) };
+        const sph = new THREE.SphereGeometry(1, 18, 12);
+        const put = (m, to = mannequin) => { to.add(m); return m; };
+        const bone = (r0, r1, m, to) => put(new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, 12), m), to);
+        const orb = (m, to, geo = sph) => put(new THREE.Mesh(geo, m), to);
+        const lathe = (pts) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), 20);
+        const CHEST = lathe([[0, -0.2], [0.09, -0.196], [0.128, -0.16], [0.142, -0.09], [0.158, -0.02], [0.172, 0.05], [0.176, 0.09], [0.166, 0.12], [0.13, 0.14], [0.07, 0.15], [0, 0.152]]);
+        const BELLY = lathe([[0, -0.17], [0.09, -0.166], [0.126, -0.12], [0.133, -0.04], [0.136, 0.04], [0.14, 0.12], [0.12, 0.18], [0, 0.2]]);
+        const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), m4 = new THREE.Matrix4(), qT = new THREE.Quaternion(), qS = new THREE.Quaternion();
+        const lay = (mesh, a, b) => {
+          const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1e-6;
+          mesh.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+          mesh.quaternion.setFromUnitVectors(Y_AXIS, va.set(dx / L, dy / L, dz / L)); mesh.scale.y = L;
+        };
+        const at = (mesh, p, sx, sy = sx, sz = sx) => { mesh.position.set(p[0], p[1], p[2]); mesh.scale.set(sx, sy, sz); };
+        const turn = (mesh, X, Y, Z) => mesh.quaternion.setFromRotationMatrix(m4.makeBasis(va.set(X[0], X[1], X[2]), vb.set(Y[0], Y[1], Y[2]), vc.set(Z[0], Z[1], Z[2])));
+        const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const len = (a) => Math.hypot(a[0], a[1], a[2]), norm = (a) => mul(a, 1 / (len(a) || 1)), mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+        const spin = (v, n, a) => add(add(mul(v, Math.cos(a)), cross(n, v), Math.sin(a)), n, dot(n, v) * (1 - Math.cos(a)));
+
+        const shoe = (z) => {
+          const g = new THREE.Group(), sole = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.024, 0.104), M.sole), up = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.165, 4, 10), M.shoe);
+          sole.position.set(-0.135, 0.012, 0); up.rotation.z = Math.PI / 2; up.scale.set(0.82, 1, 1); up.position.set(-0.135, 0.056, 0);
+          g.add(sole, up); g.position.set(0.155, 0, z); stanceG.add(g); return g;
+        };
+        const leg = () => ({ thigh: bone(0.084, 0.062, M.pants), knee: orb(M.pants), shin: bone(0.06, 0.045, M.pants) });
+        const arm = (hand) => ({ cap: orb(M.shirt), sleeve: bone(0.054, 0.049, M.shirt), upper: bone(0.043, 0.039, M.skin), elbow: orb(M.skin), fore: bone(0.039, 0.031, M.skin), hand: orb(hand) });
+        const P = { footL: shoe(-0.2), footT: shoe(0.2), legL: leg(), legT: leg(), hips: orb(M.pants), belt: orb(M.belt), belly: orb(M.shirt, mannequin, BELLY), chest: orb(M.shirt, mannequin, CHEST), collar: bone(0.066, 0.05, M.shirt), armL: arm(M.glove), armT: arm(M.skin),
+          neck: bone(0.046, 0.042, M.skin), head: put(new THREE.Group()), grip: bone(0.0125, 0.0105, M.grip, lever), shaft: bone(0.0075, 0.0055, M.shaft, lever) };
+        {
+          const skull = new THREE.Mesh(sph, M.skin); skull.scale.set(0.098, 0.108, 0.092);
+          const hair = new THREE.Mesh(new THREE.SphereGeometry(0.103, 16, 10, -1.75, 3.5, 0, Math.PI * 0.68), M.hair); hair.position.set(-0.006, 0, 0);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), M.cap); dome.position.set(0.004, 0.012, 0);
+          const brim = new THREE.Mesh(sph, M.cap); brim.scale.set(0.062, 0.006, 0.07); brim.position.set(0.125, 0.038, 0); brim.rotation.z = -0.14;
+          P.head.add(skull, hair, dome, brim);
+        }
+
+        const K = G.keys;
+        const seg = (s) => { let i = 0; while (i < K.length - 2 && s > K[i + 1].s) i++; return i; };
+        const ease = (s, f) => {
+          const i = seg(s), d = K[i + 1].s - K[i].s, t = clamp((s - K[i].s) / d, 0, 1), p1 = f(i), p2 = f(i + 1);
+          const m1 = i > 0 ? (p2 - f(i - 1)) / (K[i + 1].s - K[i - 1].s) : (p2 - p1) / d, m2 = i + 2 < K.length ? (f(i + 2) - p1) / (K[i + 2].s - K[i].s) : (p2 - p1) / d;
+          const t2 = t * t, t3 = t2 * t;
+          return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * d * m1 + (3 * t2 - 2 * t3) * p2 + (t3 - t2) * d * m2;
+        };
+        const chestOf = (bend, tilt, sh) => {
+          const S = norm([Math.sin(bend * D2R), Math.cos(bend * D2R), Math.sin(tilt * D2R)]), W0 = norm(add([0, 0, 1], S, -S[2])), F0 = cross(S, W0), c = Math.cos(sh * D2R), n = Math.sin(sh * D2R);
+          return { S, W: add(mul(W0, c), F0, -n), F: add(mul(F0, c), W0, n) };
+        };
+        const joint = (a, b, l1, l2, pole) => {
+          const d = sub(b, a), L = len(d) || 1e-6, u = mul(d, 1 / L), Lc = Math.min(L, (l1 + l2) * 0.9995);
+          const x = (l1 * l1 - l2 * l2 + Lc * Lc) / (2 * Lc), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+          let p = add(pole, u, -dot(pole, u)); p = len(p) > 1e-6 ? norm(p) : [0, 0, 1];
+          return add(add(a, u, x * L / Lc), p, h);
+        };
+        const limb = (L, a, j, b) => { lay(L.thigh, a, j); at(L.knee, j, 0.062); lay(L.shin, j, b); };
+        const sleeveOf = (A, a, j, b, r) => { at(A.cap, a, 0.058); lay(A.sleeve, a, mix(a, j, 0.52)); lay(A.upper, mix(a, j, 0.45), j); at(A.elbow, j, 0.04); lay(A.fore, j, b); at(A.hand, b, 0.04, 0.046, 0.04); A.hand.quaternion.copy(r); };
+
+        function pose(o) {
+          M.shirt.color.setHex(o.career ? C.career : C.arcade);
+          const A = o.putt ? G.putt : null, ad = G.addr, k = clamp((o.stand - ad.stand[0]) / (ad.stand[1] - ad.stand[0]), 0, 1), s = A ? 0 : clamp(o.s, K[0].s, 1);
+          const fw = A ? A.fw : lerp(ad.fw[0], ad.fw[1], k), bend0 = A ? A.bend : lerp(ad.bend[0], ad.bend[1], k), tilt0 = A ? 0 : lerp(ad.tilt[0], ad.tilt[1], k);
+          const hang = norm(A ? A.hang : [lerp(ad.hang[0], ad.hang[1], k), -0.95, 0.27]), reach0 = G.reach * (A ? A.reach : 1), up = [0, 1, 0];
+          const c0 = chestOf(bend0, tilt0, 0), hips0 = [A ? A.px : lerp(ad.px[0], ad.px[1], k), A ? A.py : lerp(ad.py[0], ad.py[1], k), 0];
+          const neck0 = add(hips0, c0.S, G.spine), hand0 = add(add(add(neck0, c0.W, -G.sh), c0.S, -G.shDrop), hang, reach0);
+          const C0 = norm(sub(o.head, hand0)), Lc = len(sub(o.head, hand0));
+          const v = (name, def = 0) => ease(s, (j) => (K[j][name] === undefined ? def : K[j][name]));
+          let hip = v('hip'), sh = v('sh'), sway = v('sway'), heel = clamp(v('heel'), 0, 1);
+          const bend = bend0 + v('bend'), tilt = tilt0 + v('tilt'), look = clamp(v('look'), 0, 1), reach = clamp(v('reach', 1), 0.3, 1);
+          const lead = o.down * (s <= 0 ? 1 - 0.45 * Math.min(1, -s) : Math.max(0, 1 - s / 0.25));
+          hip -= lead * G.down.hip; sh -= lead * G.down.sh; sway -= lead * G.down.sway; heel = Math.min(1, heel + lead * G.down.heel);
+          P.footL.position.set(0.155, 0, -fw); P.footL.rotation.set(0, 0.28, 0);
+          const yaw = lerp(-0.12, 1.25, heel), pitch = heel * 1.2, ax = -0.22 * Math.cos(pitch) + 0.085 * Math.sin(pitch), ay = 0.22 * Math.sin(pitch) + 0.085 * Math.cos(pitch);
+          P.footT.position.set(0.155, 0, fw - heel * 0.05); P.footT.rotation.set(0, yaw, -pitch);
+          const ankL = [0.155 - 0.22 * Math.cos(0.28), 0.085, -fw + 0.22 * Math.sin(0.28)], ankT = [0.155 + ax * Math.cos(yaw), ay, fw - heel * 0.05 - ax * Math.sin(yaw)];
+          const th = hip * D2R, Wh = [-Math.sin(th), 0, Math.cos(th)], Fh = [Math.cos(th), 0, Math.sin(th)], hips = [hips0[0] + v('dx'), hips0[1] + v('dy'), sway], legR = (G.thigh + G.shin) * 0.997;
+          for (const [side, an] of [[-1, ankL], [1, ankT]]) {
+            const x = hips[0] + side * G.hip * Wh[0] - an[0], z = hips[2] + side * G.hip * Wh[2] - an[2];
+            hips[1] = Math.min(hips[1], an[1] + 0.03 + Math.sqrt(Math.max(0, legR * legR - x * x - z * z)));
+          }
+          let ch = chestOf(bend, tilt, sh);
+          const spineS = ch.S, neck = add(hips, spineS, G.spine);
+          let shL = add(add(neck, ch.W, -G.sh), ch.S, -G.shDrop), shT = add(add(neck, ch.W, G.sh), ch.S, -G.shDrop);
+          const memo = [], armKey = (j) => memo[j] || (memo[j] = (() => { const kk = K[j], f = chestOf(bend0 + (kk.bend || 0), tilt0 + (kk.tilt || 0), kk.sh || 0), d = kk.arm ? norm(kk.arm) : hang; return [dot(d, f.W), dot(d, f.S), dot(d, f.F)]; })());
+          const a = norm([0, 1, 2].map((n) => ease(s, (j) => armKey(j)[n])));
+          let handL = add(shL, add(add(mul(ch.W, a[0]), ch.S, a[1]), ch.F, a[2]), reach0 * reach);
+          const clubAt = (x) => norm([0, 1, 2].map((n) => ease(x, (j) => (K[j].club ? K[j].club[n] / len(K[j].club) : C0[n]))));
+          let Cd = clubAt(s), Ln = Lc, aim = null;
+          const armR = G.arm * 2 * 0.998;
+          if (A) {
+            const d = sub(o.head, neck), n = norm([-d[1], d[0], 0]), an = o.phi * A.swing, ac = o.phi * A.rock, r = (p, a) => add(neck, spin(sub(p, neck), n, a));
+            shL = r(shL, ac); shT = r(shT, ac); handL = r(hand0, an); Cd = spin(C0, n, an);
+            ch = { S: spin(ch.S, n, ac), W: spin(ch.W, n, ac), F: spin(ch.F, n, ac) };
+            qT.setFromAxisAngle(va.set(n[0], n[1], n[2]), an);
+          } else {
+            const raw = Cd, near = 1 - clamp(Math.abs(s) / 0.14, 0, 1), w = near * near * (3 - 2 * near);
+            aim = () => {
+              const to = sub(o.head, handL); Cd = w > 0 ? norm(mix(raw, norm(to), w)) : raw; Ln = lerp(Lc, len(to), w);
+              if (handL[1] + Cd[1] * Ln < o.head[1]) { const cy = clamp((o.head[1] - handL[1]) / Ln, -1, 1), h = Math.sqrt(1 - cy * cy) / (Math.hypot(Cd[0], Cd[2]) || 1); Cd = [Cd[0] * h, cy, Cd[2] * h]; }
+            };
+            aim();
+          }
+          for (let j = 0; j < 4; j++) {
+            const hT = add(handL, Cd, G.grip), over = len(sub(hT, shT)) - armR - G.give;
+            if (over <= 1e-6) break;
+            handL = add(handL, norm(sub(shT, hT)), over);
+            const dl = len(sub(handL, shL)); if (dl > armR) handL = add(shL, sub(handL, shL), armR / dl);
+            if (aim) aim();
+          }
+          if (!A) {
+            qT.identity(); let prev = C0; const n = Math.max(1, Math.ceil(Math.abs(s) * 14));
+            for (let j = 1; j <= n; j++) { const d = j === n ? Cd : clubAt(s * j / n); qT.premultiply(qS.setFromUnitVectors(va.set(prev[0], prev[1], prev[2]), vb.set(d[0], d[1], d[2]))); prev = d; }
+          }
+          const handT = add(handL, Cd, G.grip), headP = add(handL, Cd, Ln), butt = add(handL, Cd, -0.07);
+          { const d = sub(handT, shT), L = len(d); if (L > armR) shT = add(shT, d, Math.min(G.give, L - armR) / L); }
+
+          const hjL = add(add(hips, Wh, -G.hip), up, -0.03), hjT = add(add(hips, Wh, G.hip), up, -0.03);
+          const knL = joint(hjL, ankL, G.thigh, G.shin, add(mul(Fh, 0.75), [0.35, 0, 0.12])), knT = joint(hjT, ankT, G.thigh, G.shin, add(mul(Fh, 0.75), [0.35, 0, -0.12]));
+          limb(P.legL, hjL, knL, ankL); limb(P.legT, hjT, knT, ankT);
+          at(P.hips, add(hips, up, 0.005), 0.118, 0.116, 0.166); turn(P.hips, Fh, up, Wh);
+          const mid = A ? ch : chestOf(bend, tilt, (hip + sh) / 2);
+          at(P.belt, add(hips, up, 0.082), 0.103, 0.02, 0.142); turn(P.belt, Fh, up, Wh);
+          at(P.belly, add(hips, ch.S, 0.17), 0.7, 1, 1); turn(P.belly, mid.F, mid.S, mid.W);
+          at(P.chest, add(hips, ch.S, G.spine - 0.15), 0.6, 1, 1); turn(P.chest, ch.F, ch.S, ch.W);
+          const eyes = add(neck, norm(add(mul(spineS, 0.55), up, 0.45)), G.headUp);
+          lay(P.neck, add(neck, spineS, -0.04), eyes); lay(P.collar, add(neck, spineS, -0.05), add(neck, norm(sub(eyes, neck)), 0.035));
+          const face = norm(mix(norm(mix(norm(sub(o.head, eyes)), [1, 0, 0], 0.3)), norm(G.lookAway), look)), axis = norm(sub(eyes, neck)), top = norm(add(axis, face, -dot(axis, face)));
+          P.head.position.set(eyes[0], eyes[1], eyes[2]); turn(P.head, face, top, cross(face, top));
+          const dn = [0, -1, 0], out = A ? 0.9 : 0.5;
+          qS.setFromUnitVectors(Y_AXIS, vb.set(Cd[0], Cd[1], Cd[2]));
+          const elL = joint(shL, handL, G.arm, G.arm, add(add(mul(dn, A ? 0.3 : 0.7), ch.W, -out), ch.F, -0.3)), elT = joint(shT, handT, G.arm, G.arm, add(add(mul(dn, A ? 0.3 : 0.75), ch.W, out), ch.F, -0.3));
+          sleeveOf(P.armL, shL, elL, handL, qS); sleeveOf(P.armT, shT, elT, handT, qS);
+          lay(P.grip, butt, add(butt, Cd, 0.27)); lay(P.shaft, add(butt, Cd, 0.27), headP);
+          return { head: headP, q: qT, eyes, at: { hips, neck, hjL, hjT, knL, knT, ankL, ankT, shL, shT, elL, elT, handL, handT } };
+        }
+        return { pose, eyes: [0.22, 1.58, 0], now: null, parts: P };
+      })();
+      const rig = { down: 0, size: 1, amp: 1, at: 0, dbg: null };
       const clubHead = new THREE.Group(); tee.add(clubHead);
       const ironHead = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.052, 0.02), new THREE.MeshStandardMaterial({ color: 0xd5dbe2, metalness: 0.7, roughness: 0.35 }));
       ironHead.position.set(0.012, 0, 0.012);
@@ -10763,11 +10901,11 @@
             { img: 'swing-02', marks: [[82, 56, 1], [10, 81, 2]], t: 'The swing guide', pts: ['The ring is your club, the white ball is the ball.', 'The marks along the line are how far back you swing: <b>100%</b> is a full swing.', `Hold ${tutK('Left-click')} to start a swing.`] },
             { img: 'swing-03', marks: [[20.5, 56, 1], [36.5, 80, 2]], t: 'Back for distance', pts: ['Pull the ring <b>left</b>, along the line.', 'The further back, the further the ball goes.', 'Past 100% adds a little distance, and a little risk.'] },
             { img: 'swing-04', t: 'Through the ball', pts: ['Swing the ring back <b>through the ball</b>.', 'Keep it moving: slowing down into the ball comes up short and crooked.', 'Missing the ball with the ring costs the most.'] },
-            { img: ['swing-05a', 'swing-05b'], marks: [[51.5, 66.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
-            { img: ['swing-06a', 'swing-06b'], marks: [[49.6, 66.4, 2, 1]], cap: ['Your swing', 'The result'], t: 'A fade, by hand', pts: ['Swing <b>up and right</b> through the ball (out-to-in).', 'It curves <b>left to right</b>, and lands softer.', 'Straight along the line is your set-up shape.'] },
+            { img: ['swing-05a', 'swing-05b'], marks: [[50.8, 66.6, 2, 1]], cap: ['Your swing', 'The result'], t: 'A draw, by hand', pts: ['Swing <b>down and right</b> through the ball (in-to-out).', 'It curves <b>right to left</b>, and runs out further when it lands.', 'The steeper the line, the bigger the curve.'] },
+            { img: ['swing-06a', 'swing-06b'], marks: [[49.6, 66.3, 2, 1]], cap: ['Your swing', 'The result'], t: 'A fade, by hand', pts: ['Swing <b>up and right</b> through the ball (out-to-in).', 'It curves <b>left to right</b>, and lands softer.', 'Straight along the line is your set-up shape.'] },
             { img: 'swing-07', marks: [[56, 37.5, 1], [56, 68.6, 2], [78.6, 83.5, 3]], t: 'What your swing did', pts: ['<b>Backswing</b>: how far back. <b>Downswing</b>: how briskly you came through.', '<b>Swing path</b> and <b>face</b>: why it curved.', '<b>Strike</b>: where on the face you hit it. Off the sweet spot loses distance.'] },
             { img: 'swing-08', marks: [[75.8, 52, 1], [75.8, 69, 2]], t: 'Set it up before you swing', pts: [`${tutK('F')} sets a draw or a fade, ${tutK('W')} ${tutK('S')} lower or higher, ${tutK('B')} more or less spin.`, 'Each one adds to the <b>difficulty</b>.', 'Stack several and even good swings start to miss.'] },
-            { img: ['swing-09a', 'swing-09b'], marks: [[91.1, 49.9, 1, 0], [27.9, 81.4, 2, 1], [13.7, 89.3, 2, 1]], cap: ['The set-up', 'The result'], t: 'Spin it back: a high pitch', pts: [`A lofted wedge, <b>High</b> (${tutK('S')}) and <b>More spin</b> (${tutK('B')}), from 50 to 70 yards.`, 'It lands steep, bites, and rolls <b>back</b> toward you: the total ends up shorter than the carry.', 'So land it past the pin.'] },
+            { img: ['swing-09a', 'swing-09b'], marks: [[91.1, 47.5, 1, 0], [27.9, 81.4, 2, 1], [13.7, 89.3, 2, 1]], cap: ['The set-up', 'The result'], t: 'Spin it back: a high pitch', pts: [`A lofted wedge, <b>High</b> (${tutK('S')}) and <b>More spin</b> (${tutK('B')}), from 50 to 70 yards.`, 'It lands steep, bites, and rolls <b>back</b> toward you: the total ends up shorter than the carry.', 'So land it past the pin.'] },
             { img: 'swing-10', marks: [[75.8, 20.4, 1], [90.5, 26, 2]], t: 'Where the ball lies', pts: ['From rough or sand, take more loft: the bag marks risky clubs ⚠ and wrong ones ✕.', 'The bag shows a <b>range</b> of distances from a bad lie, not one number.', `More in 💡 <b>Caddie tips</b> (${tutK('I')}) on any hole: wind, lies, nerves, hazards.`] },
           ],
         },
@@ -10780,8 +10918,8 @@
             { img: 'chip-04', t: 'Let the slope do its part', pts: ['Uphill it stops sooner, downhill it runs on.', 'A side slope carries it toward the low side: land it on the high side.'] },
             { img: 'chip-05', marks: [[43, 63.5, 1], [38.7, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
             { svg: () => tipsChipSvg('stock'), t: 'Four ways to chip it', pts: [`${tutK('1')} <b>Low runner</b>: lands early, runs like a putt.`, `${tutK('2')} <b>Stock</b> and ${tutK('3')} <b>High soft</b>: higher, and less roll each time.`, `${tutK('4')} <b>Flop</b>: straight up, stops dead. A 50°+ wedge, and the hardest to hit.`] },
-            { img: ['chip-07a', 'chip-07b'], marks: [[53.6, 58.4, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
-            { img: ['chip-08a', 'chip-08b'], marks: [[39.9, 3.3, 1, 1], [55.9, 40.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
+            { img: ['chip-07a', 'chip-07b'], marks: [[54.5, 58.9, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
+            { img: ['chip-08a', 'chip-08b'], marks: [[42.2, 3.6, 1, 1], [57.7, 41.1, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
             { img: 'chip-09', t: 'From rough and sand', pts: ['It comes out with less spin and runs further: land it shorter.', 'In a greenside bunker, under the face, go <b>High</b> or <b>Flop</b>.'] },
           ],
         },
@@ -12774,7 +12912,7 @@
         clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms);
       }
 
-      const P = new THREE.Vector3(), Hd = new THREE.Vector3(), d0 = new THREE.Vector3(), nrm = new THREE.Vector3(),
+      const P = new THREE.Vector3(), Hd = new THREE.Vector3(),
         qSwing = new THREE.Quaternion(), q0 = new THREE.Quaternion(), qFace = new THREE.Quaternion(), headW = new THREE.Vector3();
 
       const alignStick = stanceG.getObjectByName('alignStick');
@@ -12796,17 +12934,16 @@
         ironHead.visible = club.head === 'iron'; woodHead.visible = club.head === 'wood'; putterHead.visible = club.head === 'putter';
         woodHead.scale.setScalar(club.headScale || 1);
 
-        P.set(0.13, 1.4, 0).applyAxisAngle(Y_AXIS, -stance * D2R).add(stanceG.position);
         Hd.set(0, 0.032 + Math.max(0, lift), putt ? 0.042 : 0.05);
-        d0.subVectors(Hd, P);
-        const L = d0.length();
-        nrm.set(-d0.y, d0.x, 0).normalize();
-        qSwing.setFromAxisAngle(nrm, clubPhi);
-        q0.setFromUnitVectors(NEG_Y, d0.clone().normalize());
-        lever.position.copy(P); lever.quaternion.copy(qSwing).multiply(q0); lever.scale.set(1, L, 1);
+        P.copy(Hd).sub(stanceG.position).applyAxisAngle(Y_AXIS, stance * D2R);
+        const back = (isChip() ? state.chipScale || 1 : 1) / 3.5;
+        const R = golfer.pose({ putt, s: clubPhi < 0 ? clubPhi * back : clubPhi / 3.3 * rig.amp, phi: clubPhi < 0 ? clubPhi : clubPhi * rig.amp, stand: club.stand, head: [P.x, P.y, P.z], down: rig.down,
+          career: false });
+        golfer.eyes = R.eyes; golfer.now = R;
+        qSwing.setFromAxisAngle(Y_AXIS, -stance * D2R);
         qFace.setFromAxisAngle(Y_AXIS, -face * D2R);
-        clubHead.position.copy(d0).applyQuaternion(qSwing).add(P);
-        clubHead.quaternion.copy(qSwing).multiply(qFace);
+        clubHead.position.set(R.head[0], R.head[1], R.head[2]).applyQuaternion(qSwing).add(stanceG.position);
+        clubHead.quaternion.copy(qSwing).multiply(R.q).multiply(q0.copy(qSwing).invert()).multiply(qFace);
 
         if (putt) {
           const q = puttRun ? puttRun.sim : null, x = q ? q.p.x : 0, z = q ? q.p.z : 0;
@@ -12937,7 +13074,7 @@
           camera.position.x += Math.sin(t * 1.3 + 1) * 0.008 * k;
           camera.rotateZ((Math.sin(t * 1.1) * 0.006 + Math.sin(t * 11) * 0.0012) * k);
         }
-        headW.set(0.24, 1.63, 0); mannequin.localToWorld(headW);
+        headW.set(golfer.eyes[0], golfer.eyes[1], golfer.eyes[2]); mannequin.localToWorld(headW);
         mannequin.visible = camera.position.distanceTo(headW) > 0.75;
         lever.visible = mannequin.visible;
         const rigShown = !(isPutt() && state.view !== 'address') && !(isChip() && state.view === 'overhead');
@@ -13556,6 +13693,18 @@
           if (clubReturnAt && now > clubReturnAt) { clubReturnAt = 0; clubPhiTarget = 0; }
           clubPhi = lerp(clubPhi, clubPhiTarget, 1 - Math.exp(-(clubPhiTarget > 1 ? 16 : 9) * dt));
         }
+        {
+          const scale = isChip() ? state.chipScale || 1 : 1, top = swing.S[swing.iTop];
+          const size = () => Math.min(1.15, Math.abs(top.x) / state.cal.swingPx) * scale;
+          if (swing.active && top && (swing.phase === 'back' || swing.phase === 'down')) rig.size = size();
+          if (swing.impactAt && swing.impactAt !== rig.at) {
+            rig.at = swing.impactAt; if (top) rig.size = size();
+            rig.amp = isPutt() ? clamp(rig.size * 1.4, 0.2, 1) : isChip() ? clamp(rig.size * 1.3, 0.14, 1) : clamp(0.3 + 0.75 * rig.size, 0.3, 1);
+          }
+          const dn = (swing.active && (swing.phase === 'down' || swing.phase === 'through')) || clubPhiTarget > 1 ? Math.min(1, rig.size * 1.4 + 0.1) : 0;
+          rig.down = clubPhi === 0 && !dn ? 0 : lerp(rig.down, dn, 1 - Math.exp(-(dn ? 14 : 5) * dt));
+          if (rig.dbg) { clubPhi = rig.dbg.phi ?? clubPhi; rig.down = rig.dbg.down ?? 0; rig.amp = rig.dbg.amp ?? 1; }
+        }
 
         if (hp.on && !onGreenView() && state.view !== 'flight' && treeClearAt && Math.abs(state.aim - treeClearAt.aim) > 3) updateTreeClearance(hp.ball.x, hp.ball.z, state.aim);
         if (isPutt()) { updatePutt(dt); animateGreen(now); }
@@ -13565,6 +13714,10 @@
         poseRig(); updateShapeLine();
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         updateCamera(dt, now);
+        if (rig.dbg && rig.dbg.cam) {
+          camera.position.copy(toWorld(P.set(rig.dbg.cam[0], rig.dbg.cam[1], rig.dbg.cam[2]))); camera.lookAt(toWorld(P.set(rig.dbg.look[0], rig.dbg.look[1], rig.dbg.look[2])));
+          camera.fov = rig.dbg.fov || 40; camera.updateProjectionMatrix(); mannequin.visible = lever.visible = true;
+        }
         if (isPutt()) updatePuttHUD(); else updateHUD();
         updateScoutUI();
         hideOldTracersAtAddress();
@@ -13633,6 +13786,7 @@
         openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
+        GOLFER, golfer, rig, get clubPhi() { return clubPhi; },
         get shot() { return shot; }, get telemetry() { return telemetry; }, get green() { return green; }, get puttRun() { return puttRun; }, get puttTel() { return puttTel; }, get markRead() { return markRead; }, get paceRead() { return markRead; }
       };
 
