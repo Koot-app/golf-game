@@ -42,17 +42,25 @@
   say(!!m && m.days === 10 && m.paid === 0 && !!C().mcCall && g.merchRun().length === 0 && g.merchOn(),
     `the fifth: the line starts (10 days, nothing paid yet), the agent is waiting, the run starts again · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
   say(r.t.outcome.mc && r.t.outcome.mc.start, 'the payoff screen has it (outcome.mc)');
-  // ---- the clubhouse: the agent's card, with the first day's royalties
+  // ---- the clubhouse: the clean sweep's own screen (user request 2026-12-07: "some way to congratulate a player for
+  //      winning all invitationals in a row and receiving the merchandise sponsor thing"), with the first day's royalties
   const cashWin = C().cash;
   g.openClubhouse(); await sleep(1200);
-  const card = $('spAskCard').textContent;
-  say($('spAsk').classList.contains('on') && /Collection/.test(card) && /licensing agent/.test(card) && /\$50,000 a day/.test(card) && /\$500,000 in all/.test(card),
-    `the clubhouse shows the agent's card: "${$('spAskCard').querySelector('.oc-big').textContent}"`);
-  say(C().cash - cashWin === 50000 && m.paid === 1 && !C().mcCall, `the first day paid: +${C().cash - cashWin}, day ${m.paid} of ${m.days}; shown once`);
-  $('spAskYes').click(); await sleep(400);
+  const up = () => $('mcWin').classList.contains('on'), text = () => $('mcCard').innerText.replace(/\s+/g, ' ');
+  let card = text();
+  say(up() && !$('spAsk').classList.contains('on') && /Congratulations!/.test(card) && /you won all 5 invitationals in a row\./.test(card) && /Collection/i.test(card) && /licensing agent/.test(card)
+    && /\$50,000 a day/i.test(card) && /\$500,000 in all/i.test(card),
+    `the clubhouse congratulates: "${$('mcCard').querySelector('.oc-big').textContent}" · "${$('mcCard').querySelector('.oc-sub').textContent}" · "${$('mcCard').querySelector('.cer-plate').textContent}"`);
+  say($('mcCard').querySelectorAll('.mc-cup svg g').length === 5 && g.TOURS.every((T) => card.includes(T.short)) && !!$('mcCard').querySelector('.mc-kit svg text') && $('mcFx').children.length > 20,
+    'the run\'s five trophies by name, the collection\'s shirt and cap with the initial on them, confetti');
+  say(C().cash - cashWin === 50000 && m.paid === 1 && !C().mcCall && /\+\$50,000 today · day 1 of 10/i.test(card), `the first day paid there and then: +${C().cash - cashWin}, day ${m.paid} of ${m.days}; shown once`);
+  // (J in the lobby goes out to the range: not while this is up)
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true })); await sleep(300);
+  say(up() && $('clubhouse').classList.contains('on'), 'while it is up the clubhouse\'s own keys wait');
+  $('mcDesk').click(); await sleep(1300);
   const panel = document.querySelector('#spNow .mc-line');
-  say($('clubhouse').classList.contains('sponsor') && panel && /1 of 10 days paid/.test(panel.textContent) && panel.querySelectorAll('.sp-steps span').length === 5 && !panel.querySelector('.sp-steps span.on'),
-    `"See it" opens the sponsors' desk: "${panel ? (panel.textContent.match(/The .* Collection[^○✓]*/) || [''])[0].trim() : ''}", five events, none won in the new run`);
+  say(!up() && $('clubhouse').classList.contains('sponsor') && panel && /1 of 10 days paid/.test(panel.textContent) && panel.querySelectorAll('.sp-steps span').length === 5 && !panel.querySelector('.sp-steps span.on'),
+    `"The sponsors' desk" goes there: "${panel ? (panel.textContent.match(/The .* Collection[^○✓]*/) || [''])[0].trim() : ''}", five events, none won in the new run`);
   say(g.merchPay() === null, 'nothing more today');
   // ---- days later: the days missed are paid at once, up to ten
   m.at -= 3.5 * DAY; let p = g.merchPay();
@@ -67,7 +75,13 @@
   for (const id of ['muniopen', 'palmproam', 'hawthorne', 'classic']) tour(id, true);
   r = tour('blackwater', true);
   say(C().merch.days === 20 && C().merch.paid === 3 && C().merch.n === 2 && C().mcCall.more && /in a row again: 10 more days/.test(r.msg), `all five again while it pays: ${C().merch.days} days now · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
-  delete C().mcCall;
+  // (its screen: "again", ten more days, and Enter puts it away)
+  g.openClubhouse(); await sleep(1200);
+  card = text();
+  say(up() && /in a row, again\./.test(card) && /\+10 days/.test(card) && /17 still to come/i.test(card) && /adding 10 more days/.test(card) && /Keep it running/.test(card) && !C().mcCall, `the screen for it: "${$('mcCard').querySelector('.oc-sub').textContent}"`);
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true })); await sleep(300);
+  const lifted = $('mcCard').classList.contains('lift'); await sleep(1300);
+  say(lifted && !up() && $('clubhouse').classList.contains('on') && !$('mcCard').innerHTML, 'Enter puts it away, and you\'re back in the clubhouse');
   // ---- a withdrawal ends the run
   tour('muniopen', true);
   g.setCourse(2, true);

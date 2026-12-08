@@ -8807,6 +8807,139 @@
       color: #6a5a38;
     }
 
+    /* THE CLEAN SWEEP (merchCall): all five invitationals of one run won, and your own line. The presentation's dark
+       room and paper in the line's colours: the five trophies set down one by one, the collection's shirt and cap in a
+       burst of light, the licensing agent's words, the royalties, confetti */
+    #mcWin {
+      position: fixed;
+      inset: 0;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(ellipse at center, rgba(14, 96, 124, .66) 0%, rgba(3, 8, 12, .95) 72%);
+    }
+
+    #mcWin.on {
+      display: flex;
+      animation: ocIn .4s ease-out;
+    }
+
+    #mcFx {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #mcFx i {
+      position: absolute;
+      top: -20px;
+      width: 9px;
+      height: 14px;
+      border-radius: 2px;
+      animation: ocRain linear infinite;
+    }
+
+    .oc-card.mc-card {
+      width: min(600px, calc(100vw - 32px));
+      padding-top: 18px;
+    }
+
+    .mc-cups {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin: 12px 0 6px;
+    }
+
+    .mc-cup {
+      position: relative;
+      flex: 1 1 0;
+      max-width: 106px;
+      font-size: 10.5px;
+      line-height: 1.2;
+      color: #6a5a38;
+      animation: mcSet .5s cubic-bezier(.2, 1.4, .4, 1) both;
+    }
+
+    .mc-cup svg {
+      display: block;
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 3px;
+      filter: drop-shadow(0 3px 5px rgba(80, 54, 6, .4));
+    }
+
+    .mc-cup em {
+      position: absolute;
+      top: -2px;
+      left: calc(50% + 14px);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #1e7a3c;
+      color: #fff;
+      font: 700 12px/18px system-ui, sans-serif;
+      box-shadow: 0 0 0 2px #fbf6e8;
+    }
+
+    @keyframes mcSet {
+      from { transform: translateY(-18px) scale(.6); opacity: 0; }
+      to { transform: none; opacity: 1; }
+    }
+
+    .mc-card .oc-big {
+      font-size: 42px;
+    }
+
+    .mc-kit {
+      position: relative;
+      width: 232px;
+      height: 132px;
+      margin: 12px auto 0;
+    }
+
+    .mc-kit .cer-rays {
+      inset: auto;
+      left: 50%;
+      top: 50%;
+      width: 280px;
+      height: 280px;
+      margin: -140px 0 0 -140px;
+      background: repeating-conic-gradient(rgba(53, 224, 255, .5) 0deg 9deg, rgba(53, 224, 255, 0) 9deg 22deg);
+    }
+
+    .mc-kit svg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 6px 9px rgba(6, 54, 80, .4));
+      animation: cerRise .9s cubic-bezier(.2, 1.3, .4, 1) 1s both;
+    }
+
+    .mc-card.lift .mc-kit svg {
+      animation: cerLift .65s ease-in forwards;
+    }
+
+    .mc-card .cer-plate {
+      position: relative;
+      margin-top: 8px;
+    }
+
+    .cer-facts.n3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    @media (max-height: 790px) {      /* a short window: all of it, buttons too, without scrolling */
+      .mc-cup svg { width: 46px; height: 46px; }
+      .mc-card .oc-big { font-size: 34px; }
+      .mc-kit { width: 176px; height: 100px; margin-top: 8px; }
+      .mc-kit .cer-rays { width: 220px; height: 220px; margin: -110px 0 0 -110px; }
+      .mc-card .oc-say.cer-say { margin-top: 8px; font-size: 14px; }
+      .mc-card .cer-facts { margin: 10px 0 4px; }
+    }
+
     /* the maker's rep, after an invitational win (sponsorCall): their pitch in a speech bubble under the crest */
     .sp-ask .oc-say.sp-say {
       margin: 14px auto 0;
@@ -10198,6 +10331,8 @@
     <div id="spAsk"><div class="oc-card sp-ask" id="spAskCard"></div></div>
     <!-- the trophy presentation after an invitational win (user request 2026-12-06), before a sponsor's approach -->
     <div id="cer"><div id="cerFx"></div><div class="oc-card win cer-card" id="cerCard"></div></div>
+    <!-- the clean sweep: all five invitationals of one run won, and your own line (user request 2026-12-07) -->
+    <div id="mcWin"><div id="mcFx"></div><div class="oc-card win mc-card" id="mcCard"></div></div>
     <!-- LIVE 1v1 (user request 2026-12-02): an invitation to you, or yours waiting for an answer; and the bar during one -->
     <div id="liveBox"><h3 id="lbxTitle"></h3><div id="lbxBody"></div><div class="lb-btns" id="lbxBtns"></div></div>
     <div id="liveBar"><span id="lvTxt"></span><button id="lvClaim" style="display:none"></button></div>
@@ -18314,6 +18449,7 @@
       // while the clubhouse is open it takes the keys (typing a name goes to the box)
       function clubKey(e) {
         if (cerOpen) return ceremonyKey(e);                    // the trophy presentation: Enter lifts the trophy
+        if (mcOpen) return merchWinKey(e);                     // the clean sweep: Enter launches the line
         if (spAsk) return spAskKey(e);                         // the sponsors' contract card is up: Enter agrees, Esc puts it away
         if ($('scorecard').classList.contains('arch') && $('scorecard').classList.contains('on')) {     // an archived card over the trophy room
           if (['Escape', 'Enter', 'NumpadEnter', 'Space', 'KeyN', 'KeyK'].includes(e.code)) { e.preventDefault(); if (!e.repeat) closeArchivedCard(); }
@@ -23157,9 +23293,9 @@
       //      Once, and it survives a reload.
       let cerOpen = false;
       function clubhouseCalls() {
-        if (!career || !clubOpen || round.on || spAsk || cerOpen || outOpen || beatOpen) return;
+        if (!career || !clubOpen || round.on || spAsk || cerOpen || mcOpen || outOpen || beatOpen) return;
         if (career.ceremony) return ceremonyShow();
-        if (career.mcCall) return merchCall();               // (your own line: the licensing agent, then the royalties each day)
+        if (career.mcCall) return merchCall();               // (your own line: the clean sweep's screen, then the royalties each day)
         merchTick();
         if (career.spCall) sponsorCall();
       }
@@ -23370,27 +23506,76 @@
         } else if (m) h += `<br>${escH(merchName())} has run its course: ${money(m.total || 0)} in royalties.`;
         return `${h}<div class="sp-steps">${steps}</div></div>`;
       }
-      // THE ANNOUNCEMENT: the next time you're in the clubhouse after the win (after the presentation), the licensing
-      // agent's card, with the first day's royalties. "See it at the sponsors' desk" goes there.
+      // THE CLEAN SWEEP (user request 2026-12-07: "some way to congratulate a player for winning all invitationals in a
+      // row and receiving the merchandise sponsor thing ... a screen for that. Like a dialogue screen"). The next time
+      // you're in the clubhouse after the win, after the trophy presentation: its own screen (it was a card of the
+      // sponsors' desk before). The run's five trophies set down one by one, "Congratulations!", the collection's
+      // shirt and cap with your initial on them, the licensing agent's words, the royalties and the first day's, paid
+      // there and then. Enter or "Launch the line" puts it away and the clubhouse carries on (a sponsor's rep, if one
+      // is waiting); "The sponsors' desk" goes to where the line's days are kept. Once, and it survives a reload
+      // (career.mcCall). Mine: the wording, the picture, the colours (the career's shirt).
+      let mcOpen = false;
+      const merchKit = () => {
+        const ini = escH((career.name || '').trim().slice(0, 1).toUpperCase() || '★'), ink = '#0e7d96';
+        const badge = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#2f4a6b"/><text x="${x}" y="${y + f * 0.36}" text-anchor="middle" font-family="Georgia, serif" font-size="${f}" font-weight="700" fill="#f2c94c">${ini}</text>`;
+        return '<svg viewBox="0 0 264 150" aria-hidden="true">'
+          // the polo: body, cuffs, collar, placket, the crest
+          + `<path d="M60 20 L32 32 L14 62 L34 76 L44 62 V138 H126 V62 L136 76 L156 62 L138 32 L110 20 Q85 46 60 20 Z" fill="#35e0ff" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>`
+          + `<path d="M14 62 L34 76 L38 70 L18 56 Z M156 62 L136 76 L132 70 L152 56 Z" fill="#fff" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`
+          + `<path d="M60 20 L85 40 L73 51 L54 26 Z M110 20 L85 40 L97 51 L116 26 Z" fill="#fff" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`
+          + `<path d="M85 40 V68" stroke="${ink}" stroke-width="2"/><circle cx="85" cy="51" r="1.8" fill="${ink}"/><circle cx="85" cy="60" r="1.8" fill="${ink}"/>`
+          + badge(106, 68, 9, 12)
+          // its swing tag
+          + '<path d="M45 64 q-12 12 -7 28" fill="none" stroke="#7a5a16" stroke-width="1.2"/><g transform="rotate(-12 39 106)"><rect x="28" y="91" width="22" height="30" rx="3" fill="#f2c94c" stroke="#7a5a16" stroke-width="1.5"/>'
+          + `<circle cx="39" cy="96.5" r="2" fill="#fbf6e8" stroke="#7a5a16"/><text x="39" y="115" text-anchor="middle" font-family="Georgia, serif" font-size="12" font-weight="700" fill="#3a2a08">${ini}</text></g>`
+          // the cap: crown, seams, peak, button, the crest
+          + '<path d="M178 114 Q176 72 214 72 Q252 72 250 114 Z" fill="#fff" stroke="#8a97a6" stroke-width="2.5" stroke-linejoin="round"/>'
+          + '<path d="M214 72 Q203 92 203 114 M214 72 Q227 92 229 114" fill="none" stroke="#c3ccd6" stroke-width="1.5"/>'
+          + `<path d="M181 108 Q150 106 140 120 Q164 128 199 114 Z" fill="#35e0ff" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>`
+          + `<circle cx="214" cy="71" r="3.5" fill="#35e0ff" stroke="${ink}" stroke-width="1.5"/>${badge(191, 95, 8, 11)}</svg>`;
+      };
       function merchCall() {
         const c = career && career.mcCall;
-        if (!c || !clubOpen || spAsk || cerOpen || outOpen || beatOpen || round.on) return;
+        if (!c || !clubOpen || spAsk || cerOpen || mcOpen || outOpen || beatOpen || round.on) return;
         delete career.mcCall; careerSave();                   // (once)
         const T = tourById(c.tour), m = career.merch;
         if (!m) return clubhouseCalls();
-        const p = merchPay();
+        const p = merchPay(), left = m.days - m.paid;
         const say = c.more ? `All five again, and not one loss in between. ${escH(merchName())} is flying off the racks: we're adding ${MERCH.days} more days to the deal.`
           : 'Five invitationals, five trophies, and not one loss in between. Everybody on the circuit wants to dress like you now, so we\'d like to put your name on a line of our own: shirts, caps, the lot. You don\'t lift a finger: the royalties come to you every day.';
-        openSpAsk(`<div class="oc-kick">After ${T ? `the ${T.short}` : 'your win'}</div><div class="cd-face sp">👕</div><div class="oc-big">${escH(merchName())}</div>`
-          + `<div class="oc-sub">All ${TOURS.length} invitationals won in a row</div>`
-          + `<div class="oc-say sp-say">“${say}”<i>— the licensing agent</i></div>`
-          + spAskRows([
-            ['Royalties', `${money(MERCH.perDay)} a day<small>${c.more ? `${m.days - m.paid} days still to come` : `For ${m.days} days: ${money(MERCH.perDay * m.days)} in all`}. Paid when you come by the clubhouse; a day you miss is paid when you're back.</small>`],
-            p ? ['Today', `+${money(p.amt)}<small>Day ${p.day} of ${p.days}. Your cash: ${money(career.cash)}</small>`, 'good'] : null,
-            ['Your sponsor', 'Carries on as it is<small>This is your own line, not an equipment deal: nothing in your bag changes.</small>'],
-          ])
-          + '<div class="oc-btns"><button id="spAskNo">Close (Esc)</button><button id="spAskYes" class="go">💼 See it at the sponsors\' desk (Enter)</button></div>',
-        () => openSponsors());
+        const facts = [[money(MERCH.perDay), 'a day in royalties'],
+          c.more ? [`+${MERCH.days} days`, `${left} still to come`] : [`${m.days} days`, 'one payment a day'],
+          c.more ? [money(left * MERCH.perDay), 'still to come'] : [money(MERCH.perDay * m.days), 'in all'],
+          p ? [`+${money(p.amt)}`, `today · day ${p.day} of ${p.days}`, 'mw'] : null].filter(Boolean);
+        $('mcCard').innerHTML = `<div class="oc-kick">A clean sweep${T ? ` · after the ${T.short}` : ''}</div>`
+          + `<div class="mc-cups">${TOURS.map((E, i) => `<div class="mc-cup" style="animation-delay:${(0.15 + i * 0.16).toFixed(2)}s">${artSvg(E.art)}<em>✓</em>${E.short}</div>`).join('')}</div>`
+          + '<div class="oc-big">Congratulations!</div>'
+          + `<div class="oc-sub">${escH(career.name)}, you won all ${TOURS.length} invitationals in a row${c.more ? ', again' : ''}. ${c.more ? 'Your own line runs on' : 'Now your name goes on your own line'}:</div>`
+          + `<div class="mc-kit"><div class="cer-rays"></div>${merchKit()}</div>`
+          + `<div class="cer-plate">${escH(merchName())}</div>`
+          + `<div class="oc-say cer-say">“${say}”<i>— the licensing agent</i></div>`
+          + `<div class="cer-facts${facts.length === 3 ? ' n3' : ''}">${facts.map(([b, t, cls]) => `<div><b${cls ? ` class="${cls}"` : ''}>${b}</b> ${t}</div>`).join('')}</div>`
+          + '<div class="cer-note">Paid when you come by the clubhouse; a day you miss is paid when you\'re back. Your equipment sponsor carries on as it is.</div>'
+          + `<div class="oc-btns"><button id="mcDesk">💼 The sponsors' desk</button><button id="mcGo" class="go">👕 ${c.more ? 'Keep it running' : 'Launch the line'} (Enter)</button></div>`;
+        $('mcFx').innerHTML = Array.from({ length: 38 }, (_, i) => `<i style="left:${(i * 29) % 100}%;background:${['#35e0ff', '#ffffff', '#f2c94c', '#2f4a6b', '#c9a253'][i % 5]};animation-delay:${(i % 11) * 0.18}s;animation-duration:${2.6 + (i % 6) * 0.4}s"></i>`).join('');
+        $('mcCard').classList.remove('lift');
+        $('mcWin').classList.add('on'); mcOpen = true;
+        $('mcGo').onclick = () => merchWinClose(false);
+        $('mcDesk').onclick = () => merchWinClose(true);
+        $('mcGo').focus();
+      }
+      function merchWinClose(desk) {
+        if (!mcOpen || $('mcCard').classList.contains('lift')) return;
+        $('mcCard').classList.add('lift');                    // the shirt goes up, then the card goes
+        setTimeout(() => {
+          mcOpen = false; $('mcWin').classList.remove('on'); $('mcFx').innerHTML = ''; $('mcCard').innerHTML = '';
+          if (desk) openSponsors(); else setTimeout(clubhouseCalls, 350);     // (then a sponsor's rep, if one is waiting)
+        }, 650);
+      }
+      function merchWinKey(e) {
+        if (!['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) return;
+        e.preventDefault();
+        if (!e.repeat) merchWinClose(e.code !== 'Escape' && document.activeElement === $('mcDesk'));
       }
       // what a deal makes you play, as chips
       function sponsorKit(S) {
@@ -23626,7 +23811,7 @@
       }
       function sponsorCall() {
         const c = career && career.spCall;
-        if (!c || !clubOpen || spAsk || cerOpen || outOpen || beatOpen || round.on) return;
+        if (!c || !clubOpen || spAsk || cerOpen || mcOpen || outOpen || beatOpen || round.on) return;
         const cur = sponsorOf();
         if (sponsorLevel() < c.lv || (cur && cur.lv >= c.lv)) { delete career.spCall; careerSave(); return; }     // (nothing to offer now)
         const S = sponsorCaller(c.lv), T = tourById(c.tour), fee = sponsorFee(S, career.tier), fit = !sponsorSwaps(S).length;
