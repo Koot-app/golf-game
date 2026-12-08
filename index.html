@@ -10541,6 +10541,12 @@
         // --- CONTACT: the swing ring has to travel back THROUGH the ball. How far the stroke passes above or below the
         //     ball at impact (as a fraction of the 100% swing length) is the miss.
         contactFree: 0.035,             // within this the ball is inside the ring: no penalty (this is the ring's radius)
+        // THE RING BY THE CLUB (user request 2026-12-07: "scale the ring size for how forgiving the club is. For the full
+        // swing clubs. But I just want it marginally"): a full swing's ring is contactFree × the club's ringK, from its
+        // forgiveness against its slot's base club (the pro shop's Forgiveness: sweet spot / √gear / consist): 1 + ringPerLn
+        // × ln(forgiveness), held to ringMin–ringMax. A club with no model (the range's, the developer tools') is 1. Chips
+        // and putts keep theirs (a putter's ring is its own gate already). The numbers are mine.
+        ringPerLn: 0.08, ringMin: 0.94, ringMax: 1.12,
         contactFull: 0.21,              // at this miss or more (6 ring widths) the contact factor is at its maximum
         cxContact: 2.0,                 // contact factor at a full miss (+40% per ring width); compounds with the other factors
         fxWidth: 0.28,                  // on-screen length of a 100% backswing, as a fraction of the window width
@@ -10883,6 +10889,8 @@
       }
 
       // Swing numbers + setup + club + conditions -> launch conditions.
+      // the swing ring's radius for a club (chip: a chip's, the same for every club)
+      const ringOf = (club, chip = false) => TUNE.contactFree * (chip ? 1 : (club && club.ringK) || 1);
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
         const lie = LIES[env.lie], slope = slopeOf(env);
         // SLOPED LIES: the angles the spin, speed, side and difficulty follow (to slopeMax), and the launch (to a bunker face's)
@@ -10909,6 +10917,7 @@
         // and a chip's own scale (setup.chipScale: readChipMarker sets it to the longest, chipScaleMax) is a share of that
         const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
         const bsPower = powerFromBackswing(sw.bs) * chipK;
+        const ring = ringOf(club, !!align);                // the swing ring's radius (THE RING BY THE CLUB)
 
         // 1. World swing path
         let thM = sw.thetaMouse;
@@ -11056,7 +11065,8 @@
           grain: (ftpIntent < 0 && traj > 0) || (ftpIntent > 0 && traj < 0)
             ? TUNE.cxGrain * Math.abs(traj) * clamp(Math.abs(ftpIntent * club.work * axisGainFor(club.dynLoft + loftDelta) * shapeBoost(ftpIntent)) / TUNE.cxGrainDeg, 0, 1) : 0,
           // missing the ball with the swing ring: nothing inside the ring, then worse the further the stroke passes from it
-          contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - TUNE.contactFree) / (TUNE.contactFull - TUNE.contactFree), 0, 1),
+          // (THE RING BY THE CLUB: a full swing's ring is the club's size; the penalty's far end stays where it was)
+          contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - ring) / (TUNE.contactFull - ring), 0, 1),
           // SLOPED LIES: a downhill lie is hard to catch cleanly (the ground falls away through the strike); like a bad
           // lie, one more thing to manage, so Dexterity handles it
           slope: TUNE.cxSlopeDown * Math.max(0, -slUp),
@@ -11180,7 +11190,7 @@
 
         return {
           thetaMouse: thM, path, faceDyn, ftp, hla, vla, axis, strike, dynLoft, smash, clubSpeed, ballSpeed, spin,
-          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth,
+          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring,
           // swing audit S7.3: a low-lofted club gets less of the in-air part (shapeAir), so it gets more of the ground part:
           // up to shapeRollLow x the release below shapeLoftLo, fading to 1x at shapeLoftHi. A driver's draw runs ~15 yds
           // past its fade and finishes ~10 past it, as the tuning comment says (was 4-6).
@@ -20650,6 +20660,9 @@
         // straighter instead of hooking 20–30 yds, and a low-spin head's no longer slices
         if (m.x && m.x.gear && b.bulge) out.bulge = b.bulge * m.x.gear * (m.x.work || 1);
         if (out.work !== undefined && out.work !== b.work) out.shapeCx = b.work / out.work;     // (swing audit S5.1: see computeImpact)
+        // THE RING BY THE CLUB: its forgiveness against the base club, as the pro shop's bar reads it (TUNE.ringPerLn)
+        const fg = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1)) / (out.consist || 1);
+        out.ringK = clamp(1 + TUNE.ringPerLn * Math.log(fg), TUNE.ringMin, TUNE.ringMax);
         // an iron set's high shots: cheaper for a forgiving set, dearer for a blade (TUNE.highCxBlade, computeImpact's cx.height)
         if (m.kind === 'iron' && out.work !== undefined && out.work !== b.work) {
           const r = out.work / b.work;
@@ -26349,7 +26362,7 @@
           // did the swing ring come back through the ball?
           let pass = '', cls = '';
           if (showRes && telemetry.sw.miss !== undefined) {
-            const rings = Math.abs(telemetry.sw.miss) / TUNE.contactFree;
+            const rings = Math.abs(telemetry.sw.miss) / (showRes.ring || TUNE.contactFree);
             if (rings <= 1) { pass = 'Ring passed through the ball'; cls = 'ok'; }
             else { pass = `Ring passed ${rings.toFixed(1)} widths ${telemetry.sw.miss < 0 ? 'above' : 'below'} the ball`; cls = showRes.cx.contact >= TUNE.cxContact * 0.5 ? 'off' : 'near'; }
           }
@@ -26687,7 +26700,7 @@
         fxAnchor.set(0, rigY() + BALL_R + ballLift(), 0).project(camera);                 // where the ball sits on screen
         const bx = (fxAnchor.x * 0.5 + 0.5) * W, by = (-fxAnchor.y * 0.5 + 0.5) * H;
         const px = state.cal.swingPx, k = TUNE.fxWidth * W / px;                 // screen px per mouse count
-        const putt = isPutt(), tol = putt ? puttGate(PUTTERS[state.putter], state.composure, state.badStreak) : TUNE.contactFree;
+        const putt = isPutt(), tol = putt ? puttGate(PUTTERS[state.putter], state.composure, state.badStreak) : ringOf(CLUBS[state.club], isChip());
         const ringR = tol * px * k;                                              // ball inside the ring = clean contact (putting: the gate)
         const X = (x) => bx + x * k, Y = (y) => by + y * k;
         if (fxAlpha > 0.5) fxGeom = { bx, by, k, ringR, px, tol };
@@ -26933,7 +26946,7 @@
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
-        TRACE, luxInHand, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
+        TRACE, luxInHand, ringOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },     // (the golfer: tools/test/golfer-rig.js)

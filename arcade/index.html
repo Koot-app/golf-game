@@ -6109,6 +6109,7 @@
         fitLaunch: 0.35,
         fitMishit: 0.85,
         contactFree: 0.035,
+        ringPerLn: 0.08, ringMin: 0.94, ringMax: 1.12,
         contactFull: 0.21,
         cxContact: 2.0,
         fxWidth: 0.28,
@@ -6315,6 +6316,7 @@
         };
       }
 
+      const ringOf = (club, chip = false) => TUNE.contactFree * (chip ? 1 : (club && club.ringK) || 1);
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
         const lie = LIES[env.lie], slope = slopeOf(env);
         const slUp = clamp(slope.up, -TUNE.slopeMax, TUNE.slopeMax), slSide = clamp(slope.side, -TUNE.slopeMax, TUNE.slopeMax);
@@ -6332,6 +6334,7 @@
         if (flop) flags.push('FLOP');
         const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
         const bsPower = powerFromBackswing(sw.bs) * chipK;
+        const ring = ringOf(club, !!align);
 
         let thM = sw.thetaMouse;
         if (comp === 'tilted') thM *= 1 + Math.min(0.6, tilt * 0.8);
@@ -6404,7 +6407,7 @@
           flop: flop ? CHIP.flopCx * (club.flopX || 1) : 0,
           grain: (ftpIntent < 0 && traj > 0) || (ftpIntent > 0 && traj < 0)
             ? TUNE.cxGrain * Math.abs(traj) * clamp(Math.abs(ftpIntent * club.work * axisGainFor(club.dynLoft + loftDelta) * shapeBoost(ftpIntent)) / TUNE.cxGrainDeg, 0, 1) : 0,
-          contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - TUNE.contactFree) / (TUNE.contactFull - TUNE.contactFree), 0, 1),
+          contact: TUNE.cxContact * clamp((Math.abs(sw.miss || 0) - ring) / (TUNE.contactFull - ring), 0, 1),
           slope: TUNE.cxSlopeDown * Math.max(0, -slUp),
         };
         const asked = (1 + cx.power) * (1 + cx.shape) * (1 + cx.height) * (1 + cx.spin) * (1 + cx.lie) * (1 + cx.slope) * (1 + cx.flop) * (1 + cx.grain) - 1;
@@ -6486,7 +6489,7 @@
 
         return {
           thetaMouse: thM, path, faceDyn, ftp, hla, vla, axis, strike, dynLoft, smash, clubSpeed, ballSpeed, spin,
-          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth,
+          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring,
           release: -shape * lerp(TUNE.shapeRollLow, 1, clamp((dynLoft - TUNE.shapeLoftLo) / (TUNE.shapeLoftHi - TUNE.shapeLoftLo), 0, 1)) * (align ? TUNE.chipRelease : 1),
         };
       }
@@ -11647,6 +11650,8 @@
         for (const [f, v] of Object.entries(m.set || {})) if (f !== 'bounce' || b.bounce) out[f] = v;
         if (m.x && m.x.gear && b.bulge) out.bulge = b.bulge * m.x.gear * (m.x.work || 1);
         if (out.work !== undefined && out.work !== b.work) out.shapeCx = b.work / out.work;
+        const fg = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1)) / (out.consist || 1);
+        out.ringK = clamp(1 + TUNE.ringPerLn * Math.log(fg), TUNE.ringMin, TUNE.ringMax);
         if (m.kind === 'iron' && out.work !== undefined && out.work !== b.work) {
           const r = out.work / b.work;
           out.highCx = r >= 1 ? 1 + (r - 1) * TUNE.highCxBlade : lerp(TUNE.highCxGi, 1, clamp((r - 0.45) / 0.55, 0, 1));
@@ -13304,7 +13309,7 @@
           if (txtCache.get('tmCx') !== parts) { txtCache.set('tmCx', parts); $('tmCx').innerHTML = parts; }
           let pass = '', cls = '';
           if (showRes && telemetry.sw.miss !== undefined) {
-            const rings = Math.abs(telemetry.sw.miss) / TUNE.contactFree;
+            const rings = Math.abs(telemetry.sw.miss) / (showRes.ring || TUNE.contactFree);
             if (rings <= 1) { pass = 'Ring passed through the ball'; cls = 'ok'; }
             else { pass = `Ring passed ${rings.toFixed(1)} widths ${telemetry.sw.miss < 0 ? 'above' : 'below'} the ball`; cls = showRes.cx.contact >= TUNE.cxContact * 0.5 ? 'off' : 'near'; }
           }
@@ -13614,7 +13619,7 @@
         fxAnchor.set(0, rigY() + BALL_R + ballLift(), 0).project(camera);
         const bx = (fxAnchor.x * 0.5 + 0.5) * W, by = (-fxAnchor.y * 0.5 + 0.5) * H;
         const px = state.cal.swingPx, k = TUNE.fxWidth * W / px;
-        const putt = isPutt(), tol = putt ? puttGate(PUTTERS[state.putter], state.composure, state.badStreak) : TUNE.contactFree;
+        const putt = isPutt(), tol = putt ? puttGate(PUTTERS[state.putter], state.composure, state.badStreak) : ringOf(CLUBS[state.club], isChip());
         const ringR = tol * px * k;
         const X = (x) => bx + x * k, Y = (y) => by + y * k;
         if (fxAlpha > 0.5) fxGeom = { bx, by, k, ringR, px, tol };
@@ -13835,7 +13840,7 @@
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,
         openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },
-        TRACE, luxInHand, get trails() { return trails; }, get rollTrail() { return rollTrail; },
+        TRACE, luxInHand, ringOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },
         get shot() { return shot; }, get telemetry() { return telemetry; }, get green() { return green; }, get puttRun() { return puttRun; }, get puttTel() { return puttTel; }, get markRead() { return markRead; }, get paceRead() { return markRead; }
