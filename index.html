@@ -13713,7 +13713,8 @@
       }
       /*<tour>*/
       // THE GALLERY (user request 2026-12-07: "for the last invitational ... the course lined with a crowd like you would
-      // see in a real tournament"). In the Blackwater Championship only, each hole is built with a crowd: behind gallery
+      // see in a real tournament"). In the Blackwater Championship (and, once you've won it, every invitational and friend
+      // round: galleryOn), each hole is built with a crowd: behind gallery
       // ropes GALLERY.rope metres outside the light rough down both sides (thicker off the tee, through the landing zone
       // and on the way into the green), a ring round the green that leaves its front open, a horseshoe behind the tee,
       // and a grandstand behind the 9th green. They're scenery, standing still, and not solid: a ball flies through them
@@ -13724,7 +13725,13 @@
       let galleryReady = false;                              // (round and careerOn are declared further down; buildHole(0) runs first)
       const GALLERY = { tour: 'blackwater', rope: 3, rows: [0.9, 0.65, 0.4, 0.2], rowGap: 0.8, base: 0.5, max: 3200,
         stand: { w: 30, tiers: 5, depth: 1, rise: 0.5 } };
-      const galleryOn = () => galleryReady && careerOn && round.on && !!round.tour && round.tour.id === GALLERY.tour;
+      // (user request 2026-12-07: "once you win the Blackwater Championship ... every time you play an invitational after
+      //  that, or when you play against a friend, you have that crowd on the course with you ... a status symbol"): a
+      //  career with the Championship's title has the gallery in every invitational, on every course, and in friend
+      //  rounds (live ones too), on its own screen. Not in rival matches.
+      const galleryChamp = () => !!(career && (career.titles || []).some((x) => x.id === GALLERY.tour));
+      const galleryOn = () => galleryReady && careerOn && round.on
+        && (round.tour ? round.tour.id === GALLERY.tour || galleryChamp() : !!round.pvp && galleryChamp());
       const gallery = { people: [], bodies: null, heads: null, stand: null, clearAt: null, objs: [], lift: 0 };
       // the stand's ground plan: its front edge `along` 0, running back from the green on its line in, w across
       const inStand = (st, x, z, pad = 0) => {

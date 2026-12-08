@@ -52,6 +52,36 @@
   g.galleryShow(true);
   out.push(`INFO the 5th (${g.galleryInfo().people} people): ${withC.toFixed(1)} ms a frame with the crowd (${rw.triangles} triangles, ${rw.calls} draw calls), ${without.toFixed(1)} ms without (${ro.triangles}, ${ro.calls})`);
   ok(withC < without * 1.5 + 2, 'the crowd costs little to draw');
+  // THE CHAMPION'S GALLERY (user request 2026-12-07): once you've won the Championship, every invitational and friend
+  // round has the crowd, as a status symbol; never a rival match
+  const R = g.round, was = { tour: R.tour, pvp: R.pvp, match: R.match };
+  R.tour = { id: 'muniopen' }; R.pvp = null; R.match = null;
+  const before = [g.galleryOn()]; R.tour = null; R.pvp = { id: 'test' }; before.push(g.galleryOn());
+  ok(!before[0] && !before[1], 'not yet the champion: no crowd at the Muni Open or in a friend round');
+  C.titles = [...(C.titles || []), { id: 'blackwater', date: Date.now(), score: 30 }];
+  R.tour = { id: 'muniopen' }; R.pvp = null; const after = [g.galleryOn()]; R.tour = null; R.pvp = { id: 'test' }; after.push(g.galleryOn());
+  R.pvp = null; R.match = { npc: 'x' }; after.push(g.galleryOn());
+  ok(after[0] && after[1] && !after[2], `the champion: a crowd at the Muni Open (${after[0]}) and in a friend round (${after[1]}), none in a rival match (${after[2]})`);
+  Object.assign(R, was);
+  // a real Muni Open on Rolling Pines, as the champion
+  g.leaveHole(); await sleep(800);
+  C.tour = null; g.careerSave();
+  g.openClubhouse(); await sleep(300); g.openTours(); await sleep(400);
+  const mb = document.querySelector('button[data-tour="muniopen"]');
+  if (!mb || mb.disabled) ok(false, `the Muni Open can be entered (${mb ? 'disabled' : 'no button'}: ${$('toList').textContent.slice(0, 120)})`);
+  else {
+    mb.click(); await sleep(1200); $('riStart').click(); await sleep(3000);
+    ok(g.round.tour && g.round.tour.id === 'muniopen' && g.galleryOn(), `the champion tees off in the Muni Open (${g.TIERS[g.round.tour.tier].course}): the gallery is on`);
+    const mc = [], mbad = [];
+    for (let i = 0; i < 9; i++) {
+      g.selectHole(i); await sleep(300);
+      const P = g.gallery.people;
+      mc.push(`${i + 1}: ${P.length}${g.gallery.stand ? ' + stand' : ''}`);
+      for (const p of P) { const s = g.surfaceAt(p.x, p.z); if (['tee', 'fairway', 'green', 'bunker', 'fbunker', 'water', 'ob'].includes(s)) mbad.push(`${i + 1}: ${s}`); }
+    }
+    ok(mc.every((c) => +c.split(': ')[1].split(' ')[0] >= 300), `every Rolling Pines hole lined:\n     ${mc.join('\n     ')}`);
+    ok(mbad.length === 0, `nobody on the fairway, a green, sand or water at Rolling Pines${mbad.length ? ': ' + mbad.slice(0, 5).join('; ') : ''}`);
+  }
   out.push(`${out.filter((l) => l.startsWith('FAIL')).length} failed of ${out.filter((l) => /^(PASS|FAIL)/.test(l)).length}`);
   return out.join('\n');
 })()
