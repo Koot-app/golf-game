@@ -21,7 +21,7 @@
 //   ${/*<tour>*/careerOn ? `...` : /*</tour>*//*arcade:*/''}
 // The build then strips every comment (they're notes for whoever works on the game), drops the CSS rules whose ids
 // and classes no longer appear anywhere in the page, and scans what's left for the words the arcade must not have
-// (BANNED). arcade/ also gets the tutorial pictures, the sounds (sounds/*.wav), the models (models/golfer.glb, trees.glb), the leaderboard (api/leaderboard.js, its markers applied, and
+// (BANNED). arcade/ also gets the tutorial pictures, the sounds (sounds/*.wav), the models (models/golfer.glb, trees.glb, props.glb), the leaderboard (api/leaderboard.js, its markers applied, and
 // api/_store.js) and vercel.json, so it deploys on its own: its Vercel project's Root Directory is `arcade`.
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..'), OUT = path.join(ROOT, 'arcade');
@@ -214,9 +214,9 @@ files.set('.vercelignore', Buffer.from(`# ${GEN('tools/arcade/build.js')}\n# The
 for (const f of fs.readdirSync(path.join(ROOT, 'tutorial'))) files.set(`tutorial/${f}`, fs.readFileSync(path.join(ROOT, 'tutorial', f)));
 // the game's sounds (sounds/*.wav, cut by tools/sounds/cut.js; not sounds/raw/, the recordings they were cut from)
 if (fs.existsSync(path.join(ROOT, 'sounds'))) for (const f of fs.readdirSync(path.join(ROOT, 'sounds'))) if (/\.wav$/.test(f)) files.set(`sounds/${f}`, fs.readFileSync(path.join(ROOT, 'sounds', f)));
-// the models the page loads (models/golfer.glb and trees.glb, from tools/models/blender; not the showcase, which only the
-// model viewer uses)
-for (const f of ['golfer.glb', 'trees.glb']) files.set(`models/${f}`, fs.readFileSync(path.join(ROOT, 'models', f)));
+// the models the page loads (models/golfer.glb, trees.glb and props.glb, from tools/models/blender; not the showcase,
+// which only the model viewer uses)
+for (const f of ['golfer.glb', 'trees.glb', 'props.glb']) files.set(`models/${f}`, fs.readFileSync(path.join(ROOT, 'models', f)));
 
 const { hits, soft } = scan(page);
 const kb = (b) => `${Math.round(b / 1024)} KB`;

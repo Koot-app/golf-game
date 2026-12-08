@@ -25,9 +25,11 @@ for lc in bpy.context.view_layer.layer_collection.children: lc.exclude = False
 parts = [bpy.data.objects[n] for n in ('golfer_head', 'golfer_chest', 'golfer_belly', 'golfer_hips', 'golfer_shoe', 'golfer_hand')]
 trees = [bpy.data.objects[n] for n in ('tree_pine', 'tree_fir', 'tree_broadleaf', 'tree_trunk')]
 showcase = list(bpy.data.collections['Golfer_Address'].objects)
+props = [bpy.data.objects[n] for n in ('prop_pole', 'prop_flag', 'prop_marker', 'prop_tuft', 'prop_washer', 'prop_bench')]
 sizes = {
     'golfer.glb': export(parts, os.path.join(REPO, 'models', 'golfer.glb'), False),
     'trees.glb': export(trees, os.path.join(REPO, 'models', 'trees.glb'), True),
+    'props.glb': export(props, os.path.join(REPO, 'models', 'props.glb'), True),
     'golfer_showcase.glb': export(showcase, os.path.join(REPO, 'models', 'golfer_showcase.glb'), 'SHOWCASE'),
 }
 result = sizes

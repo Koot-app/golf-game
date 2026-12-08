@@ -5,18 +5,20 @@ This file describes how each one maps onto the game's code.
 
 ## How the game uses them
 
-`index.html` loads `models/golfer.glb` and `models/trees.glb` at the top of its main script. It reads them with
-`loadGLB()`, a few lines of its own: the content security policy doesn't allow three's GLTFLoader from the CDN.
+`index.html` loads `models/golfer.glb`, `models/trees.glb` and `models/props.glb` at the top of its main script. It
+reads them with `loadGLB()`, a few lines of its own: the content security policy doesn't allow three's GLTFLoader from
+the CDN.
 
-- **Fallback.** If a file fails or takes longer than 8 s, `MODELS.golfer` or `MODELS.trees` is null. The game then
-  draws the old figure and the cone trees.
-- **Arcade.** `tools/arcade/build.js` copies both files into `arcade/models/`. Rebuild the arcade after re-exporting.
+- **Fallback.** If a file fails or takes longer than 8 s, `MODELS.golfer`, `MODELS.trees` or `MODELS.props` is null.
+  The game then draws the old figure, the cone trees, and a plain pole and flag (no washer, bench or grass tufts).
+- **Arcade.** `tools/arcade/build.js` copies the three files into `arcade/models/`. Rebuild the arcade after re-exporting.
 - **Tests.** `tools/test/models.js` checks that the models load and are used.
 
 | File | What's in it | Triangles |
 |---|---|---|
 | `models/golfer.glb` | `golfer_head`, `golfer_chest`, `golfer_belly`, `golfer_hips` (belt included), `golfer_shoe`, `golfer_hand` | 544 · 270 · 144 · 180 · 278 · 96 |
 | `models/trees.glb` | `tree_pine`, `tree_fir`, `tree_broadleaf`, `tree_trunk` | 128 · 140 · 200 · 42 |
+| `models/props.glb` | `prop_pole`, `prop_flag`, `prop_marker`, `prop_tuft`, `prop_washer`, `prop_bench` | 90 · 30 · 80 · 7 · 60 · 156 |
 | `models/golfer_showcase.glb` | the whole golfer at address with a driver, posed as one static model (for menus or a showcase) | 2,750 |
 
 Every model is authored in the game's own coordinates, with +Y up. glTF's axes are the game's axes, so nothing needs
@@ -65,6 +67,24 @@ to taste.
 
 **Brightness.** The leaf and trunk colours are lifted (×1.6 and ×1.5) to make up for the darkening the model shading adds.
 
+## Props → `PROPS` in index.html
+
+Each prop is made at a unit size and scaled where it's used:
+
+- **Flagstick** (`prop_pole`): radius 1, height 1, its foot at the origin. White with red bands under the flag. Scaled
+  `(0.03, 2.6, 0.03)` on the hole and `(0.006, 2.1, 0.006)` on the green (3× thicker when chipping).
+- **Flag** (`prop_flag`): 1 long, 1 high, hung from x = 0. The game squashes it to its shape (`flagGeo(aspect)`), then
+  scales it evenly. A vertex shader (`flagMaterial`) waves it by the wind and droops it in a calm, and `animateFlags`
+  turns it each frame so its free end points downwind.
+- **Tee markers** (`prop_marker`): 0.17 m across, sitting on the ground.
+- **Ball washer and bench** (`prop_washer`, `prop_bench`): placed beside the tee by `PROP_TEE`, coloured by their
+  materials.
+- **Grass tufts** (`prop_tuft`): about 0.3 m tall. One `InstancedMesh` a hole (`TUFT`, in `buildHole`), up to 4,500
+  of them along the rough beside the corridor and over the fescue, each coloured by the ground it stands in. Hidden in
+  the green views.
+
+The pole, flag, markers and tufts carry `COLOR_0` (light and shade) that multiplies the game's colour.
+
 ## Rebuilding
 
 Open Blender with the MCP add-on (or the Scripting tab) and run:
@@ -75,7 +95,7 @@ exec(open(HERE + r'\build_all.py', encoding='utf-8').read())
 ```
 
 The run rebuilds every model, re-exports `models/*.glb`, re-renders `previews/*.png`, and saves
-`back9_models.blend`. The sizes, colours and shapes are at the top of `golfer.py` and `trees.py`.
+`back9_models.blend`. The sizes, colours and shapes are at the top of `golfer.py`, `trees.py` and `props.py`.
 
 ## Viewer
 

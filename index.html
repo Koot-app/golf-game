@@ -10458,9 +10458,9 @@
         return out;
       }
       const MODELS = await Promise.race([
-        Promise.all(['golfer', 'trees'].map((f) => loadGLB(`models/${f}.glb`).catch((e) => { console.warn('models:', e.message); return null; }))),
-        new Promise((ok) => setTimeout(() => ok([null, null]), 8000)),
-      ]).then(([golfer, trees]) => ({ golfer, trees }));
+        Promise.all(['golfer', 'trees', 'props'].map((f) => loadGLB(`models/${f}.glb`).catch((e) => { console.warn('models:', e.message); return null; }))),
+        new Promise((ok) => setTimeout(() => ok([null, null, null]), 8000)),
+      ]).then(([golfer, trees, props]) => ({ golfer, trees, props }));
 
       //#region PHYSICS  — pure math, no THREE / DOM (so it can be unit-tested headless)
       const YD = 0.9144, MPH = 0.44704, D2R = Math.PI / 180, R2D = 180 / Math.PI, RPM2RAD = Math.PI / 30;
@@ -12308,6 +12308,34 @@
       // ---- practice putting green: a real height field (the ball sits at the origin), rebuilt whenever the putt changes
       const puttG = new THREE.Group(); puttG.visible = false; scene.add(puttG);
       const greenMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: 0x7fd066, side: THREE.DoubleSide }));
+      // GREEN RELIEF (user request 2026-12-08: "increase the quality of the greens. Maybe better greens would help the player
+      // read the contours better"): the putting surface shaded two ways, and how strongly follows Perception, as the
+      // other reading aids do (animateGreen):
+      //  - by its height against the ball's (the ball is at 0 here): ground above the ball lighter, below it darker,
+      //    ±height / (|height| + GREEN_RELIEF.hSoft) of GREEN_RELIEF.height (2" above: 16% lighter at full Perception),
+      //    so a few inches show and the far end of a big tier doesn't wash out. On a green that's one even tilt (most of them) this is what shows the tilt.
+      //  - by its slope, as a relief map is, lit from behind the player's left: the bumps, ridges and tiers. A green's
+      //    slopes are a few percent, which light alone barely shows: the slope times GREEN_RELIEF.gain (2% -> ±18%).
+      // And a soft speckle of grass over it, so the surface reads as ground going away from you.
+      const GREEN_RELIEF = { height: 0.32, hSoft: 0.05, gain: 9, light: [-0.55, 0.83], lo: 0.66, hi: 1.34, minK: 0.45, grain: 0.035 };
+      const reliefUni = { uRelief: { value: 1 } };
+      greenMesh.material.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, reliefUni);
+        sh.vertexShader = 'varying vec2 vRelSlope;\nvarying vec3 vRelP;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          vRelSlope = objectNormal.xz / max(abs(objectNormal.y), 0.2); vRelP = position;`);
+        sh.fragmentShader = 'uniform float uRelief;\nvarying vec2 vRelSlope;\nvarying vec3 vRelP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float tilt = dot(vRelSlope, normalize(vec2(${GREEN_RELIEF.light.join(', ')})));
+            float hgt = vRelP.y / (abs(vRelP.y) + ${GREEN_RELIEF.hSoft.toFixed(3)});
+            float k = clamp(1.0 + uRelief * (${GREEN_RELIEF.gain.toFixed(2)} * tilt + ${GREEN_RELIEF.height.toFixed(3)} * hgt), ${GREEN_RELIEF.lo.toFixed(2)}, ${GREEN_RELIEF.hi.toFixed(2)});
+            vec2 g = vRelP.xz * 16.0, c = floor(g), f = fract(g), u = f * f * (3.0 - 2.0 * f);     // (soft value noise, 6 cm cells)
+            #define RH(o) fract(sin(dot(c + o, vec2(12.9898, 78.233))) * 43758.5453)
+            float n = mix(mix(RH(vec2(0.0)), RH(vec2(1.0, 0.0)), u.x), mix(RH(vec2(0.0, 1.0)), RH(vec2(1.0)), u.x), u.y);
+            float near = 1.0 - smoothstep(0.35, 0.8, length(fwidth(g)));       // (the speckle fades out before it's finer than a pixel, so it can't shimmer)
+            diffuseColor.rgb *= k * (1.0 + ${GREEN_RELIEF.grain.toFixed(3)} * near * (n - 0.5) * 2.0);
+          }`);
+      };
+      greenMesh.material.customProgramCacheKey = () => 'greenRelief';
       const tintMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.48, depthWrite: false, side: THREE.DoubleSide }));
       tintMesh.position.y = 0.002;
       const bankMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: 0x4a963a, side: THREE.DoubleSide }));
@@ -12379,8 +12407,55 @@
       }
       const cup = new THREE.Mesh(new THREE.CircleGeometry(HOLE_R, 28), new THREE.MeshBasicMaterial({ color: 0x0c0f12 })); cup.rotation.x = -Math.PI / 2;
       const cupRim = new THREE.Mesh(new THREE.RingGeometry(HOLE_R, HOLE_R + 0.012, 28), new THREE.MeshBasicMaterial({ color: 0xf2f2f2 })); cupRim.rotation.x = -Math.PI / 2;
-      const pinPole = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.1, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 }));
-      const pinFlag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28).translate(0.21, 0, 0), new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.DoubleSide }));
+      // ---- PROPS (user request 2026-12-08: "let's continue adding to our Blender assets ... add some assets like a
+      // flagpole"): models/props.glb (tools/models/blender/props.py), each made at a unit size and scaled where it's used:
+      // the flagstick (radius 1, height 1, its foot at 0; white, red bands under the flag), the flag (1 long, 1 high, hung
+      // from x = 0), the tee markers, a ball washer and a bench beside the tee, and grass tufts in the rough (buildHole).
+      // Without the file: the plain cylinder and plane they were, and no washer, bench or tufts.
+      const PM = MODELS.props;
+      const propGeo = (name, fallback) => (PM && PM[name] ? PM[name][0].geo.clone() : fallback());
+      const poleGeo = () => propGeo('prop_pole', () => new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0));
+      const flagGeo = (aspect) => propGeo('prop_flag', () => new THREE.PlaneGeometry(1, 1, 5, 3).translate(0.5, 0, 0)).scale(1, aspect, 1);     // (scaled evenly after: the flag droops without stretching)
+      const poleMaterial = () => new THREE.MeshBasicMaterial({ color: 0xf4f4f4, vertexColors: !!(PM && PM.prop_pole) });
+      // THE FLAG IN THE WIND: waved in the vertex shader, faster and harder the stronger the wind, hanging limp from the
+      // top of the pole in a calm and flying straight out in a gale; turned each frame to fly downwind (animateFlags).
+      // One set of uniforms for every flag.
+      const FLAG_WAVE = { fullMph: 18 };          // (the wind at which the flag flies straight out)
+      const flagUni = { uTime: { value: 0 }, uWind: { value: 0 } };
+      function flagMaterial() {
+        const m = new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.DoubleSide, vertexColors: !!(PM && PM.prop_flag) });
+        m.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, flagUni);
+          sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+            float fx = position.x, w = uWind;
+            float th = mix(1.2, 0.06, w);                                      // (the droop: a shear down from the pole, so the cloth hangs)
+            float ph = uTime * (2.2 + 7.0 * w) - fx * (4.5 + 3.5 * w);
+            vec3 transformed = vec3(fx * cos(th), position.y - fx * sin(th), position.z * (0.3 + w));
+            transformed.z += fx * (0.035 + 0.11 * w) * sin(ph) + fx * fx * 0.035 * w * sin(ph * 1.7 + 1.3);`);
+        };
+        m.customProgramCacheKey = () => 'flagWave';
+        return m;
+      }
+      let holeFlag = null, holeTufts = null;              // (the hole view's flag and grass tufts, buildHole)
+      // by the tee (the hole's own ground, the ball at the origin, the hole ahead down -z): [model, x, z, turned]. Off to
+      // the sides, the bench facing the tee box (±3.5 m), and inside the 14 m the trees keep clear of
+      const PROP_TEE = [['prop_washer', 4.9, 1.4, -0.4], ['prop_bench', -5.8, 2.6, Math.PI / 2]];
+      // GRASS TUFTS in the rough along the corridor's edges and over the fescue, so the rough near the camera reads as
+      // grass and not flat colour: one instanced draw a hole, 7 triangles a tuft, coloured by the ground each stands in.
+      // Placed from a random stream of their own (the trees' streams are untouched). Hidden in the green views, whose own
+      // ground lies over the hole's.
+      const TUFT = { n: 4500, tries: 6000, reach: 26, fescue: 2, fescueMax: 700, sink: 0.03, lift: 1.12 };
+      function animateFlags(now) {
+        const mph = state.windMph || 0;
+        flagUni.uTime.value = (now / 1000) % 1000;
+        flagUni.uWind.value = Math.sqrt(clamp(mph / FLAG_WAVE.fullMph, 0, 1));
+        if (mph < 0.2) return;                                                // (a calm: it hangs where it last flew)
+        const yaw = (beta) => { const v = windVector(mph, state.windDir - beta); return Math.atan2(-v.z, v.x); };     // (its +x downwind)
+        if (holeFlag) holeFlag.rotation.y = yaw(0);
+        if (puttG.visible) pinFlag.rotation.y = yaw(hp.on && hp.frame ? hp.frame.beta * R2D : 0);     // (the green views are turned to the cup)
+      }
+      const pinPole = new THREE.Mesh(poleGeo(), poleMaterial()); pinPole.scale.set(0.006, 2.1, 0.006);
+      const pinFlag = new THREE.Mesh(flagGeo(0.28 / 0.42), flagMaterial()); pinFlag.scale.setScalar(0.42);
       const markerG = new THREE.Group();
       {
         // (user request, 2026-11-20: a dark halo under the ring so it stands out on a light green; scaled up for chipping)
@@ -12554,7 +12629,7 @@
 
         const hy = green.h(green.hole.x, green.hole.z);
         cup.position.set(green.hole.x, hy + 0.004, green.hole.z); cupRim.position.set(green.hole.x, hy + 0.005, green.hole.z);
-        pinPole.position.set(green.hole.x, hy + 1.05, green.hole.z); pinFlag.position.set(green.hole.x, hy + 1.94, green.hole.z);
+        pinPole.position.set(green.hole.x, hy, green.hole.z); pinFlag.position.set(green.hole.x, hy + 1.94, green.hole.z);
         pinBaseY = hy;
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
       }
@@ -12567,11 +12642,13 @@
       function animateGreen(now) {
         {
           const big = isChip(), fk = big ? PIN_CHIP.flag : 1;
-          pinPole.scale.set(big ? PIN_CHIP.pole : 1, 1, big ? PIN_CHIP.pole : 1);
-          pinFlag.scale.set(fk, fk, 1);
+          const pk = 0.006 * (big ? PIN_CHIP.pole : 1);
+          pinPole.scale.set(pk, 2.1, pk);
+          pinFlag.scale.setScalar(0.42 * fk);
           pinFlag.position.y = pinBaseY + 2.1 - 0.14 * fk - (big ? 0 : 0.02);
         }
         const perF = statF(state.perception), n = Math.floor(beadBase.length * Math.min(1, lerp(0.25, 1, perF)));
+        reliefUni.uRelief.value = lerp(GREEN_RELIEF.minK, 1, perF);          // (GREEN RELIEF: by Perception)
         const reading = state.view !== 'address' || isPeeking();
         const ovh = state.view === 'overhead';
         // THE OVERHEADS (user request, 2026-11-21, chipping first, then putting: at high Perception the downhill arrows,
@@ -13886,7 +13963,7 @@
       //   - shaded by facet (FACETS), as the bunkers are.
       // About 5-9 MB a hole in place of 34-55 (counting the smaller copies a card keeps for distance).
       // The surfaces the ball plays on are as they were (surfaceAt): this is only how they're drawn.
-      const TURF = { pxPerM: 1, maxPx: 1100, grain: 6, grainShort: 0.3,
+      const TURF = { pxPerM: 1, maxPx: 1100, grain: 6, grainShort: 0.3, grainFine: 1.5, grainFineK: 0.35,
         col: { rough: 0x2f6a29, light: 0x3f8232, fwA: 0x57a844, fwB: 0x4d9a3c, hardpan: 0x8d7c57, fescue: 0x8a8648, bank: 0x5a7a45, water: 0x2f6f9e, shallow: 0x4b8fb3, teeA: 0x5cae48, teeB: 0x53a242, collar: 0x5cae48, green: 0x86d96a } };
       const TURF_GLSL = `
         uniform sampler2D mA, mB, sfGrain; uniform vec2 sfO, sfK;
@@ -13903,6 +13980,9 @@
           c = mix(c, cHard * gs, sfCov(B.r, 0.5));                                    // hardpan
           c = mix(c, cFes * mix(vec3(1.0), gm, 0.8), sfCov(B.g, 0.5));               // fescue
           c = mix(c, mix(cFwA, cFwB, sfCov(B.b, 0.5)) * gs, sfCov(A.r, 0.7));       // the fairway, striped
+          // (user request 2026-12-08, "increase the quality of the fairways a little bit and the rough": the grain again,
+          //  four times finer and turned, so the grass has texture at your feet; its mipmaps even it out further off)
+          c *= mix(vec3(1.0), texture2D(sfGrain, mat2(0.83, -0.56, 0.56, 0.83) * p.xz / ${TURF.grainFine.toFixed(2)}).rgb / cRough, ${TURF.grainFineK.toFixed(2)});
           c = mix(c, cBank, sfCov(B.a, 0.5));                                         // a pond's bank...
           c = mix(c, mix(cShallow, cWater, smoothstep(0.55, 0.95, A.b)), sfCov(A.b, 0.5));     // ...and the pond, lighter in the shallows
           float tb = max(abs(p.x), abs(p.z)), tw = max(fwidth(tb), 1e-4);
@@ -14045,9 +14125,22 @@
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacetP = transformed;');     // (the hole's own coordinates: the world turns and moves round the ball, layoutWorld)
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacetP;\nuniform vec3 uSun;');
       }
+      // RAKED SAND (user request 2026-12-08: "increase the quality of ... the bunkers"): the sand furrowed, as a raked
+      // bunker is, 25 cm apart and wandering a little, and a fine grain over it; only where the colour is sand (the
+      // bowl's crest ring is grass), and fading out before the lines get finer than a pixel, so far bunkers don't
+      // shimmer. Worked out where it's drawn, from the hole point (vFacetP): no images. Before the facets' light.
+      const SAND_GLSL = `
+        float sdM = smoothstep(0.04, 0.12, diffuseColor.r - 0.85 * diffuseColor.g);
+        vec2 sdP = vFacetP.xz;
+        float rk = dot(sdP, vec2(0.8, 0.6)) * 4.0 + 0.45 * sin(sdP.x * 0.9 - sdP.y * 0.6) + 0.2 * sin(sdP.y * 2.3 + sdP.x * 0.4);
+        float rkF = 1.0 - smoothstep(0.2, 0.55, fwidth(rk));
+        vec2 sg = sdP * 24.0, sc = floor(sg);
+        float sgN = fract(sin(dot(sc, vec2(12.9898, 78.233))) * 43758.5453);
+        float sgF = 1.0 - smoothstep(0.35, 0.8, length(fwidth(sg)));
+        diffuseColor.rgb *= 1.0 + sdM * (0.06 * rkF * cos(6.2832 * rk) + 0.05 * sgF * (sgN - 0.5));`;
       function facetLit(mat) {
         mat.extensions = { derivatives: true };          // (WebGL 1 only; WebGL 2 has them)
-        mat.onBeforeCompile = (sh) => { facetVerts(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ ${FACET_GLSL} }`); };
+        mat.onBeforeCompile = (sh) => { facetVerts(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ ${SAND_GLSL}\n${FACET_GLSL} }`); };
         mat.customProgramCacheKey = () => 'facetLit';
         return mat;
       }
@@ -14513,13 +14606,17 @@
           hole.water.forEach((w) => oval(w, 0x5a7a45, 4, 1.05)); hole.water.forEach((w) => oval(w, GROUND_COL.water, 4.5));
           holeCourseG.add(flat(new THREE.PlaneGeometry(7, 7), overlayMat(0x5cae48, 1, 3), 0, 0, 3));   // tee box
         }
-        for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); mk.position.set(sx, 0.1, 0.3); holeCourseG.add(mk); }
+        // the tee markers, and beside the tee a ball washer and a bench facing it (PROPS; without the models, white balls)
+        for (const sx of [-2.6, 2.6]) { const mk = new THREE.Mesh(propGeo('prop_marker', () => new THREE.SphereGeometry(0.1, 10, 8).translate(0, 0.1, 0)), new THREE.MeshLambertMaterial({ color: 0xf2f2f2, vertexColors: !!(PM && PM.prop_marker) })); mk.position.set(sx, tY(sx, 0.3), 0.3); holeCourseG.add(mk); }
+        if (PM) for (const [name, x, z, yaw] of PROP_TEE) for (const p of PM[name] || []) {
+          const pm = new THREE.Mesh(p.geo.clone(), new THREE.MeshLambertMaterial({ color: p.color })); pm.position.set(x, tY(x, z), z); pm.rotation.y = yaw; holeCourseG.add(pm);
+        }
         hole.dips.forEach((d) => holeCourseG.add(...bowlMeshes(d)));          // the bunkers, greenside and fairway: 3D bowls (BUNKER)
         holeGreenG.position.y = T ? T.green : 0;                                                         // (HILLS: the green's level)
         oval(hole.green, 0x5cae48, 4, 1.3, holeGreenG); mowGreen(oval(hole.green, 0x86d96a, 5, 1, holeGreenG), cl[N], cl[N - 12]);  // collar, green (mown)
         const cupM = flat(new THREE.CircleGeometry(HOLE_R * 1.6, 20), overlayMat(0x0c0f12, 1, 7), hole.pin.x, hole.pin.z, 7); holeGreenG.add(cupM);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), new THREE.MeshBasicMaterial({ color: 0xf4f4f4 })); pole.position.set(hole.pin.x, 1.3, hole.pin.z);
-        const flagM = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55).translate(0.45, 0, 0), new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.DoubleSide })); flagM.position.set(hole.pin.x, 2.3, hole.pin.z);
+        const pole = new THREE.Mesh(poleGeo(), poleMaterial()); pole.scale.set(0.03, 2.6, 0.03); pole.position.set(hole.pin.x, 0, hole.pin.z);     // (PROPS)
+        const flagM = new THREE.Mesh(flagGeo(0.55 / 0.9), flagMaterial()); flagM.scale.setScalar(0.9); flagM.position.set(hole.pin.x, 2.3, hole.pin.z); holeFlag = flagM;
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 40, 10, 1, true),      // so the pin can be found from 500 yards
           new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
         beam.position.set(hole.pin.x, 20, hole.pin.z);
@@ -14595,6 +14692,38 @@
         holeTrunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: new THREE.Color(0x4a3626).multiplyScalar(TM ? 1.5 : 1), vertexColors: !!TM }), Math.max(1, placed));
         holeTrees.forEach((t, i) => holeTrunkMesh.setMatrixAt(i, m4.compose(ps.set(t.x, t.y, t.z), q, sc.set(TREE.trunkR, t.h * (TREE.base + 0.05), TREE.trunkR))));
         holeTrunkMesh.count = placed; holeTrunkMesh.frustumCulled = false; holeCourseG.add(holeTrunkMesh);
+
+        // grass tufts (TUFT): more of them nearer the corridor's edge, taller in the fescue, none near sand or water
+        holeTufts = null;
+        if (PM && PM.prop_tuft) {
+          const rt = rng32(5150 + idx), at = [];
+          const GCOL = { light: new THREE.Color(TURF.col.light), heavy: new THREE.Color(TURF.col.rough), fescue: new THREE.Color(TURF.col.fescue) };
+          const put = (x, z, want) => {
+            const s = surfaceAt(x, z);
+            if (!GCOL[s] || (want && s !== want)) return;
+            if (hole.bunkers.some((b) => inEllipse(b, x, z, 1.25) < 1) || hole.water.some((w) => inEllipse(w, x, z, 1.15) < 1)) return;
+            at.push({ x, z, s, k: s === 'fescue' ? 1.4 + rt() * 0.6 : 0.8 + rt() * 0.6, yaw: rt() * Math.PI * 2, v: 0.9 + rt() * 0.25 });
+          };
+          // over the fescue: about one a TUFT.fescue square metres of each patch
+          for (const f of hole.fescue) {
+            const R = Math.max(f.rx, f.rz), want = Math.min(TUFT.fescueMax, Math.round(Math.PI * f.rx * f.rz / TUFT.fescue));
+            for (let t = 0, got = at.length; t < want * 3 && at.length - got < want; t++) put(f.x + (rt() - 0.5) * 2 * R, f.z + (rt() - 0.5) * 2 * R, 'fescue');
+          }
+          // beside the corridor, either side: from a metre inside the first cut's edge out to TUFT.reach past it, bunched
+          // toward the edge (u²); the edge where the colour shades (as the map's band draws it: band())
+          for (let t = 0; t < TUFT.tries && at.length < TUFT.n; t++) {
+            const i = Math.floor(rt() * cl.length), a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)], sg = rt() < 0.5 ? -1 : 1, u = rt();
+            const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, d = hole.cutHalf(cl[i].s, sg) - 1 + (TUFT.reach + 1) * u * u;
+            put(cl[i].x + sg * (-tz / l) * d + (rt() - 0.5) * 2, cl[i].z + sg * (tx / l) * d + (rt() - 0.5) * 2);
+          }
+          const tm = new THREE.InstancedMesh(PM.prop_tuft[0].geo.clone(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), Math.max(1, at.length));
+          at.forEach((a, i) => {
+            tm.setMatrixAt(i, m4.compose(ps.set(a.x, tY(a.x, a.z) - TUFT.sink, a.z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a.yaw), sc.set(a.k, a.k, a.k)));
+            tm.setColorAt(i, col.copy(GCOL[a.s]).multiplyScalar(a.v * TUFT.lift));
+          });
+          q.identity();
+          tm.count = at.length; tm.frustumCulled = false; holeCourseG.add(tm); holeTufts = tm;
+        }
 
         // out of bounds: white stakes along the OB line on both sides (and round the back of the green)
         hole.obPosts = obPostsFor(cl, hole.ob, hole);
@@ -15592,7 +15721,13 @@
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
           geo.setIndex(idx); geo.computeVertexNormals();
-          const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+          const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+          mat.onBeforeCompile = (sh) => {             // (RAKED SAND, as the full-swing bowls have it; here in the green view's own coordinates)
+            sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacetP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacetP = transformed;');
+            sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFacetP;').replace('#include <color_fragment>', `#include <color_fragment>\n{ ${SAND_GLSL} }`);
+          };
+          mat.customProgramCacheKey = () => 'rakedSand';
+          const mesh = new THREE.Mesh(geo, mat);
           mesh.renderOrder = 1; chipBowls.add(mesh);
         }
       }
@@ -16281,6 +16416,7 @@
             /*<tour>*/galleryLift(putt ? 3.02 + rise : 0);/*</tour>*/          // (THE GALLERY: back up to the green's level, in sight round it)
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z);/*<tour>*/ galleryLift(0);/*</tour>*/ }
           holeGreenG.visible = !green3d;
+          if (holeTufts) holeTufts.visible = !green3d;                    // (PROPS: they'd stand up through the green views' ground)
           updateTreeClearance(b.x, b.z, green3d ? 0 : state.aim);   // keep the camera out of the trees (those trees are not obstacles)
         }
         trails.forEach((t) => { t.group.visible = !putt || onHole; });
@@ -27158,6 +27294,7 @@
         else if (isChip()) { if (!swing.active && state.view !== 'flight') readChipMarker(); updateChipShot(dt); animateGreen(now); }   // (the read only recomputes when an input changed)
         else updateShot(dt);
         animateApproachRead(now);                                    // (the marbles on the green out there, by Perception)
+        animateFlags(now);                                           // (PROPS: the flags wave and fly downwind)
         poseRig(); updateShapeLine();
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         /*<tour>*/updateNpc(dt);                                         // a career match: the rival's ball
@@ -27233,6 +27370,7 @@
         statEff, statF, shapeRange, compOffset,     // (stats past 10: tools/test/stats-past10.js)
         HILLS, HILLS_ON, groundH, launch, layoutWorld, get camera() { return camera; }, get scene() { return scene; }, THREE,     // (hills, a trial: tools/test/hills.js)
         QUALITY, quality, qualityTick, renderer, TURF,     // (the low-spec drawing: tools/test/low-spec.js)
+        MODELS, PROP_TEE, TUFT, flagUni, animateFlags, pinFlag, pinPole, get holeFlag() { return holeFlag; }, get holeTufts() { return holeTufts; },     // (PROPS: tools/test/models.js)
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)

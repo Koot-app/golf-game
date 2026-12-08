@@ -14,7 +14,8 @@ run('pose.py')          # the parts assembled at address (Golfer_Address)
 run('trees.py')         # pine, fir, broadleaf, trunk (Tree_Models)
 LAYOUT_N = 14
 run('grove.py')         # the old cones beside the new trees (Trees_Preview)
-run('export.py')        # models/golfer.glb, models/trees.glb, models/golfer_showcase.glb
+run('props.py')         # flagstick, flag, tee marker, grass tuft, ball washer, bench (Prop_Models)
+run('export.py')        # models/golfer.glb, models/trees.glb, models/props.glb, models/golfer_showcase.glb
 exported = result
 
 shots = [
