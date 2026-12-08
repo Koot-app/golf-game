@@ -15334,84 +15334,64 @@
       }
       /*<tour>*/
       // CROWD SOUNDS (user request 2026-12-07: "Add crowd sounds for the Blackwater Championship"). The gallery (THE
-      // GALLERY) is heard as well as seen, in that event only: a murmur between shots that goes quiet when you step in to
-      // the ball and stays quiet while it's moving; applause for a good shot, louder the better; a roar and applause for one
-      // that drops from off the green, or a long putt that drops; a groan for one that lips out or just misses, or finds
-      // the water or goes out of bounds. There are no recordings of a crowd: they're made here from noise, once, the first
-      // time they're wanted. The murmur: a dozen voices' syllables, swelling and falling, in a voice's band. The applause:
-      // 140 people's claps, each a short burst of noise, each person at their own pace. The roar and the groan: noise
-      // through a voice's formants, the roar rising, the groan falling. Sound: Off silences them with the rest.
-      // My choices, told to the user: what the crowd reacts to and how loud (crowdReact).
-      const CROWD = { murmur: 0.14, clap: 0.7, roar: 0.45, groan: 0.3, bufs: null, out: null, mur: null, last: null, n: 0, heard: 0 };
+      // GALLERY) is heard as well as seen, wherever it turns out: a crowd between shots that goes quiet when you step in
+      // to the ball and stays quiet while it's moving; applause for a good shot, louder and longer the better; a roar for
+      // one that drops from off the green, or a long putt that drops; a groan for one that lips out or just misses, or
+      // finds the water or goes out of bounds; and a cheer as you're introduced on the 1st tee. Sound: Off silences them.
+      // THE RECORDINGS (user, the same day: "the sounds you created for the final invitational I want to replace": the
+      // first ones were made here from noise). The user's own, sounds/raw/ → tools/sounds/cut.js → sounds/crowd/, at
+      // 22 kHz (long clips): two ambient cheers (Ambientcheer, Ambientcheer2) made into one loop between shots; a bad
+      // shot (badshot) for the groan; the crowd's intro cheer (Golf crowd intro) on the 1st tee, and, shorter and softer,
+      // the applause; a long putt's cheer (Longputtgood) for the roar. Loaded the first time they're wanted.
+      // My choices, told to the user: what the crowd reacts to (crowdReact), which recording plays for what, how loud
+      // and how long (CROWD.vol, crowdPlay; set from each clip's measured loudness: the loop about -35 dB, the
+      // reactions -22 to -27), and the intro on the 1st tee only.
+      const CROWD = {
+        files: { amb1: 'sounds/crowd/ambient-1.wav', amb2: 'sounds/crowd/ambient-2.wav', intro: 'sounds/crowd/intro.wav', roar: 'sounds/crowd/roar.wav', groan: 'sounds/crowd/groan.wav' },
+        vol: { ambient: 0.25, intro: 1, clap: 0.9, roar: 0.55, groan: 0.45 }, xfade: 1.2,
+        bufs: null, loading: false, fails: 0, out: null, mur: null, last: null, n: 0, heard: 0, introFor: null, intros: 0,
+      };
+      // the recordings, decoded (null until they are: the first call starts loading them)
       function crowdBufs() {
-        if (CROWD.bufs || !SFX.ctx) return CROWD.bufs;
-        const ac = SFX.ctx, sr = ac.sampleRate, rnd = rng32(424242);
-        CROWD.out = ac.createGain(); CROWD.out.connect(ac.destination);     // (every crowd sound goes out through this one)
-        const mk = (sec, fill) => { const b = ac.createBuffer(1, Math.round(sec * sr), sr); fill(b.getChannelData(0)); return b; };
-        const norm = (d, pk) => { let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); if (m) for (let i = 0; i < d.length; i++) d[i] *= pk / m; };
-        const noise = mk(2, (d) => { for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; });
-        // the murmur: 12 voices, each talking in bursts of syllables (3-6 a second) with pauses, each its own tone; 8 s,
-        // its last half second faded into its start so it loops without a seam (loopEnd)
-        const X = Math.round(0.5 * sr);
-        const murmur = mk(8, (d) => {
-          const V = Array.from({ length: 12 }, () => ({ syl: (3 + rnd() * 3) / sr, ph: rnd() * 6.28, talk: (0.08 + rnd() * 0.2) / sr, tp: rnd() * 6.28, lp: 0, k: 0.08 + rnd() * 0.25, a: 0.5 + rnd() * 0.5 }));
-          for (let i = 0; i < d.length; i++) {
-            let s = 0;
-            for (const v of V) {
-              v.lp += ((rnd() * 2 - 1) - v.lp) * v.k;
-              const syl = Math.sin(6.283 * v.syl * i + v.ph) ** 2, talk = Math.max(0, Math.sin(6.283 * v.talk * i + v.tp) + 0.3);
-              s += v.lp * syl * talk * v.a;
-            }
-            d[i] = s;
-          }
-          const L = d.length; for (let i = 0; i < X; i++) { const k = i / X; d[i] = d[i] * k + d[L - X + i] * (1 - k); }
-          norm(d, 0.9);
-        });
-        // the applause: 140 people, each starting within the first third of a second, clapping 3.2 to 5.8 times a second
-        // for 2 to 4 s, building then dying away; a clap is 14 ms of noise, high-passed by the hands' own tone
-        const clap = mk(4.5, (d) => {
-          const L = d.length, n = Math.round(0.014 * sr), tau = 0.0035 * sr;
-          for (let p = 0; p < 140; p++) {
-            const rate = 3.2 + rnd() * 2.6, t0 = rnd() * 0.35, dur = 2 + rnd() * 2.2, amp = 0.4 + rnd() * 0.6, tone = 0.2 + rnd() * 0.6;
-            for (let t = t0; t < Math.min(4.4, t0 + dur); t += (0.9 + rnd() * 0.2) / rate) {
-              const e = amp * Math.min(1, (t - t0) / 0.15 + 0.3) * Math.max(0, 1 - Math.max(0, t - t0 - dur * 0.6) / (dur * 0.4)) * (0.7 + rnd() * 0.3);
-              const s0 = Math.round(t * sr); let lp = 0;
-              for (let i = 0; i < n && s0 + i < L; i++) { const w = rnd() * 2 - 1; lp += (w - lp) * tone; d[s0 + i] += (w - lp) * e * Math.exp(-i / tau); }
-            }
-          }
-          norm(d, 0.9);
-        });
-        CROWD.bufs = { noise, murmur, clap, loopEnd: (murmur.length - X) / sr };
-        return CROWD.bufs;
+        if (CROWD.bufs || !SFX.ctx || CROWD.loading || CROWD.fails >= 3) return CROWD.bufs;
+        const ac = SFX.ctx;
+        if (!CROWD.out) { CROWD.out = ac.createGain(); CROWD.out.connect(ac.destination); }     // (every crowd sound goes out through this one)
+        CROWD.loading = true;
+        Promise.all(Object.entries(CROWD.files).map(([k, url]) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then((b) => ac.decodeAudioData(b)).then((b) => [k, b])))
+          .then((list) => { const B = Object.fromEntries(list); Object.assign(B, crowdLoop(B.amb1, B.amb2)); CROWD.bufs = B; CROWD.loading = false; })
+          .catch(() => { CROWD.loading = false; CROWD.fails++; });          // (tried again when next wanted, three times at most)
+        return null;
       }
-      // the crowd's voice: noise through three formants, gliding from f0 (× each) to f1 over `glide` seconds
-      function crowdVoice(t, gain, env, f0, f1, glide, Q) {
-        const ac = SFX.ctx, B = CROWD.bufs, src = ac.createBufferSource(), g = ac.createGain();
-        src.buffer = B.noise; src.loop = true; g.gain.setValueAtTime(0, t);
-        env.forEach(([dt, v]) => g.gain.linearRampToValueAtTime(v * gain, t + dt));
-        for (const [f, q] of [[1, Q], [1.7, Q], [3.9, Q * 1.3]]) {
-          const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
-          bp.frequency.setValueAtTime(f0 * f, t); bp.frequency.linearRampToValueAtTime(f1 * f, t + glide);
-          src.connect(bp); bp.connect(g);
-        }
-        g.connect(CROWD.out); src.start(t); src.stop(t + env[env.length - 1][0] + 0.1);
+      // the two ambient cheers as one loop: the second faded in over the first's end, and its own end faded into the
+      // first's start (equal power, CROWD.xfade s), so it runs on without a seam (loopEnd)
+      function crowdLoop(a, b) {
+        const sr = a.sampleRate, X = Math.round(CROWD.xfade * sr), A = a.getChannelData(0), Bd = b.getChannelData(0);
+        const L = A.length + Bd.length - X, buf = SFX.ctx.createBuffer(1, L, sr), d = buf.getChannelData(0), o = A.length - X;
+        const fin = (i) => Math.sin(Math.PI / 2 * i / X), fout = (i) => Math.cos(Math.PI / 2 * i / X);
+        d.set(A);
+        for (let i = 0; i < Bd.length; i++) d[o + i] = i < X ? d[o + i] * fout(i) + Bd[i] * fin(i) : Bd[i];
+        for (let i = 0; i < X; i++) d[i] = d[i] * fin(i) + d[L - X + i] * fout(i);
+        return { ambient: buf, loopEnd: (L - X) / sr };
       }
-      // kind: 'clap' (k: how big, 0.3 polite to 1.2), 'roar' (with applause after it) or 'groan'
+      // one recording, from its start: `gain`, `len` s at most, faded out over its last `fade` s
+      function crowdClip(buf, t, gain, len, fade, rate = 1) {
+        const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), end = Math.min(len, buf.duration / rate);
+        src.buffer = buf; src.playbackRate.value = rate;
+        g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + Math.max(0, end - fade)); g.gain.linearRampToValueAtTime(0, t + end);
+        src.connect(g); g.connect(CROWD.out); src.start(t); src.stop(t + end + 0.05);
+      }
+      // kind: 'clap' (k: how big, 0.3 polite to 1.2: the intro cheer, 2 to 6 s of it), 'roar', 'groan' or 'intro'
       function crowdPlay(kind, k = 1) {
         CROWD.last = { kind, k, heard: false }; CROWD.n++;
         if (!SFX.on || !SFX.ctx || !galleryOn() || !crowdBufs()) return false;
         if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
-        const ac = SFX.ctx, t = ac.currentTime + 0.02;
-        if (kind === 'clap' || kind === 'roar') {
-          const at = kind === 'roar' ? t + 0.3 : t, src = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter();
-          src.buffer = CROWD.bufs.clap; src.playbackRate.value = 0.94 + Math.random() * 0.12;
-          lp.type = 'lowpass'; lp.frequency.value = 5200;
-          const len = 1.6 + 2.4 * clamp(k, 0, 1);                 // (a polite ripple is short, an ovation runs on)
-          g.gain.setValueAtTime(CROWD.clap * Math.min(1.2, k), at); g.gain.setValueAtTime(CROWD.clap * Math.min(1.2, k), at + len * 0.6); g.gain.linearRampToValueAtTime(0, at + len);
-          src.connect(lp); lp.connect(g); g.connect(CROWD.out); src.start(at); src.stop(at + len + 0.05);
-        }
-        if (kind === 'roar') crowdVoice(t, CROWD.roar * k, [[0.35, 1], [1.4, 0.85], [3.6, 0]], 470, 560, 0.45, 2.2);
-        if (kind === 'groan') crowdVoice(t, CROWD.groan * k, [[0.2, 1], [0.7, 0.8], [1.7, 0]], 520, 330, 1.4, 3.5);
+        const B = CROWD.bufs, V = CROWD.vol, t = SFX.ctx.currentTime + 0.02;
+        if (kind === 'clap') crowdClip(B.intro, t, V.clap * Math.min(1.2, k), 2 + 4 * clamp(k, 0, 1), 1.2, 0.97 + Math.random() * 0.06);
+        else if (kind === 'roar') crowdClip(B.roar, t, V.roar * k, 9, 2.5);
+        else if (kind === 'groan') crowdClip(B.groan, t, V.groan * k, 5, 1.5);
+        else if (kind === 'intro') crowdClip(B.intro, t, V.intro, 9.1, 1.5);
+        else return false;
         CROWD.last.heard = true; CROWD.heard++;
         return true;
       }
@@ -15439,21 +15419,22 @@
         CROWD.ev = { ...ev, r };                                  // (for tools/test/crowd-sound.js)
         return r;
       }
-      // the murmur: on between shots (looking down the hole), quiet once you step in to the ball and while it's moving;
-      // gone when the event is over
+      // the crowd between shots (the ambient loop): on looking down the hole, quiet once you step in to the ball and
+      // while it's moving; gone when the event is over. And the cheer on the 1st tee, once a round, before the first shot.
       function crowdTick() {
         const live = galleryOn() && hp.on, want = live && SFX.on && state.view === 'scout' && !swing.active;
         if (!SFX.ctx || (!live && !CROWD.mur)) return;
         if (live && !CROWD.mur && crowdBufs()) {
-          const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), bp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
-          src.buffer = CROWD.bufs.murmur; src.loop = true; src.loopEnd = CROWD.bufs.loopEnd;
-          bp.type = 'bandpass'; bp.frequency.value = 600; bp.Q.value = 0.5; lp.type = 'lowpass'; lp.frequency.value = 2400; g.gain.value = 0;
-          src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(CROWD.out); src.start();
+          const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain();
+          src.buffer = CROWD.bufs.ambient; src.loop = true; src.loopEnd = CROWD.bufs.loopEnd; g.gain.value = 0;
+          src.connect(g); g.connect(CROWD.out); src.start(0, Math.random() * CROWD.bufs.loopEnd);     // (from anywhere in it)
           CROWD.mur = { src, g, on: false };
         }
         const M = CROWD.mur; if (!M) return;
         if (!live) { M.g.gain.setTargetAtTime(0, SFX.ctx.currentTime, 0.3); M.src.stop(SFX.ctx.currentTime + 1.5); CROWD.mur = null; return; }
-        if (want !== M.on) { M.on = want; M.g.gain.setTargetAtTime(want ? CROWD.murmur : 0, SFX.ctx.currentTime, want ? 0.8 : 0.15); }
+        if (want !== M.on) { M.on = want; M.g.gain.setTargetAtTime(want ? CROWD.vol.ambient : 0, SFX.ctx.currentTime, want ? 0.8 : 0.15); }
+        const R = round.tour || round.pvp;
+        if (R && CROWD.introFor !== R && hp.holeIdx === 0 && hp.onTee && !hp.strokes && !swing.active) { CROWD.introFor = R; if (crowdPlay('intro')) CROWD.intros++; }
       }
       setInterval(crowdTick, 250);
       /*</tour>*/

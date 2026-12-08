@@ -1,5 +1,5 @@
-// CROWD SOUNDS (user request 2026-12-07: "Add crowd sounds for the Blackwater Championship"). Made in the game from noise
-// (no recordings): a murmur between shots, applause, a roar, a groan.
+// CROWD SOUNDS (user request 2026-12-07: "Add crowd sounds for the Blackwater Championship"). Since the same day the
+// user's own recordings (sounds/crowd/): a crowd between shots, applause, a roar, a groan, and a cheer on the 1st tee.
 //   - none of it in a rival match at Blackwater; in the Championship the murmur plays looking down the hole, and goes
 //     quiet stepping in to the ball and while it's moving; Sound: Off silences it; it's gone once the event is left
 //   - the sounds: the murmur loops without a seam, the applause builds and dies away
@@ -24,6 +24,7 @@
   g.openClubhouse(); await sleep(300); g.openTours(); await sleep(400);
   document.querySelector('button[data-tour="blackwater"]').click(); await sleep(1200);
   $('riStart').click(); await sleep(3000);
+  for (let i = 0; i < 50 && !g.crowdBufs(); i++) await sleep(200);          // (the recordings load the first time they're wanted)
   g.crowdTick(); await sleep(100);
   ok(g.galleryOn() && CR.mur && CR.mur.on && g.state.view === 'scout', 'the Championship, looking down the 1st: the murmur is on');
   g.state.view = 'address'; g.crowdTick();
@@ -34,13 +35,16 @@
   const off = CR.mur && !CR.mur.on && g.crowdPlay('clap', 1) === false;
   g.setSound(true, true); g.crowdTick();
   ok(off && CR.mur.on, 'Sound: Off silences the crowd too');
-  // the sounds themselves
-  const B = g.crowdBufs(), sr = B.murmur.sampleRate, m = B.murmur.getChannelData(0), c = B.clap.getChannelData(0);
-  const rms = (d, a, b) => { let s = 0, n = 0; for (let i = Math.round(a * sr); i < Math.round(b * sr) && i < d.length; i++) { s += d[i] * d[i]; n++; } return Math.sqrt(s / Math.max(1, n)); };
-  const seam = Math.abs(m[0] - m[Math.round(B.loopEnd * sr)]);
-  ok(B.murmur.duration > 7 && seam < 0.02 && rms(m, 0, 8) > 0.1, `the murmur: ${B.murmur.duration.toFixed(1)} s, loops without a seam (${seam.toFixed(4)})`);
-  const r1 = rms(c, 0.6, 1.6), r2 = rms(c, 4, 4.5);
-  ok(r1 > 0.1 && r2 < r1 / 3, `the applause builds and dies away: ${r1.toFixed(2)} in its first seconds, ${r2.toFixed(3)} at the end`);
+  // the sounds themselves: the user's recordings (sounds/crowd/), loaded
+  const B = g.crowdBufs(), sr = B.ambient.sampleRate, m = B.ambient.getChannelData(0);
+  const db = (d, a, b) => { let s = 0, n = 0; for (let i = Math.round(a * sr); i < Math.round(b * sr) && i < d.length; i++) { s += d[i] * d[i]; n++; } return 20 * Math.log10(Math.sqrt(s / Math.max(1, n)) + 1e-9); };
+  const E = Math.round(B.loopEnd * sr), seam = Math.abs(m[0] - m[E]);
+  const jump = Math.max(...[...Array(Math.round(sr * 0.02))].map((_, i) => Math.abs((i ? m[i] : m[E]) - (i ? m[i - 1] : m[E - 1]))));
+  const steady = Math.max(...[...Array(Math.floor(B.loopEnd))].map((_, s) => Math.abs(db(m, s, s + 1) - db(m, 0, B.loopEnd))));
+  ok(B.loopEnd > 18 && seam < 1e-6 && jump < 0.2 && steady < 12, `the crowd between shots: both ambient cheers in one ${B.loopEnd.toFixed(1)} s loop, no seam (${seam.toExponential(1)}), every second within ${steady.toFixed(1)} dB of the whole`);
+  ok(['intro', 'roar', 'groan'].every((k) => B[k] && B[k].duration > 5), `the recordings: intro ${B.intro.duration.toFixed(1)} s, roar ${B.roar.duration.toFixed(1)} s, groan ${B.groan.duration.toFixed(1)} s`);
+  ok(CR.intros === 1 && CR.introFor === g.round.tour, `the cheer on the 1st tee, once (${CR.intros})`);
+  g.crowdTick(); ok(CR.intros === 1, 'and not again on the next tick');
   // what the crowd makes of each result
   const cases = [
     ['a 30 ft putt holed', { putt: true, holed: true, left: 0, fromFt: 30 }, 'roar'],

@@ -6,6 +6,10 @@
   const done = (o) => 'SOUNDCUT ' + JSON.stringify(o), P = window.__cut || {};
   const r = await fetch(window.__file); if (!r.ok) return done({ error: `no such file on the dev server: ${window.__file}` });
   let buf; try { buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await r.arrayBuffer()); } catch (e) { return done({ error: `the browser can't decode it (${e.message || e})` }); }
+  if (P.rate && P.rate !== buf.sampleRate) {          // (--rate: resampled by the browser, mono)
+    const oc = new OfflineAudioContext(1, Math.ceil(buf.duration * P.rate), P.rate), s = oc.createBufferSource();
+    s.buffer = buf; s.connect(oc.destination); s.start(); buf = await oc.startRendering();
+  }
   const sr = buf.sampleRate, n = buf.length, ch = buf.numberOfChannels, C = [...Array(ch)].map((_, i) => buf.getChannelData(i));
   const d = new Float32Array(n); for (const c of C) for (let i = 0; i < n; i++) d[i] += c[i] / ch;          // mono
   const ms = (t) => Math.round(t / 1000 * sr), H = ms(0.5);
@@ -38,10 +42,10 @@
   }
   const takes = spans.map(([start, end]) => {
     // set to the same loudness (-1 dB), half a millisecond of fade in (no click), a fade out at the end
-    const len = end - start, pk = top(start, end) || 1, out = new Int16Array(len), gain = 0.89 / pk, fadeOut = Math.min(ms(P.fade || 40), len >> 1);
+    const len = end - start, pk = top(start, end) || 1, out = new Int16Array(len), gain = 0.89 / pk, fadeOut = Math.min(ms(P.fade || 40), len >> 1), fadeIn = Math.max(H, Math.min(ms(P.fadeIn || 0), len >> 1));
     let at = start; for (let i = start; i < end; i++) if (Math.abs(d[i]) === pk) { at = i; break; }
     for (let i = 0; i < len; i++) {
-      let g = gain; if (i < H) g *= i / H; if (i >= len - fadeOut) g *= 0.5 - 0.5 * Math.cos(Math.PI * (len - i) / fadeOut);
+      let g = gain; if (i < fadeIn) g *= fadeIn === H ? i / H : 0.5 - 0.5 * Math.cos(Math.PI * i / fadeIn); if (i >= len - fadeOut) g *= 0.5 - 0.5 * Math.cos(Math.PI * (len - i) / fadeOut);
       out[i] = Math.round(Math.max(-1, Math.min(1, d[start + i] * g)) * 32767);
     }
     // was it too loud for the phone: a sample at the limit in any channel
