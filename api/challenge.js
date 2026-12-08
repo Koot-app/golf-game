@@ -91,6 +91,28 @@ function hashOf(a) {
   return o;
 }
 const parseShots = (s) => { const v = parse(s); return Array.isArray(v) ? v : []; };
+// THE RECORDINGS (user request 2026-12-08: in a live 1v1, the other player's body, swing and ball as they saw them):
+// each stroke's recording (index.html liveRecEncode) sits apart from the shots, in golf:livetr:<cid> (field
+// "<player>:<shot index>"), so a poll reads it once, with the shot it belongs to, and the hash a poll reads stays small.
+const trKey = (cid) => `golf:livetr:${cid}`;
+const TR_MAX = { pose: 600, ball: 1200, json: 16000, per: 6 };     // numbers in its pose and ball lists · its size · a send's
+function cleanTrace(t) {
+  if (!t || typeof t !== 'object') return null;
+  const int = (v, lim = 1e6) => (Number.isInteger(v) && Math.abs(v) <= lim ? v : null);
+  const ints = (a, max) => (Array.isArray(a) && a.length <= max && a.length % 3 === 0 && a.every((v) => int(v) !== null) ? a : null);
+  const p = ints(t.p, TR_MAX.pose), b = ints(t.b, TR_MAX.ball), hd = Array.isArray(t.hd) && t.hd.length === 3 && t.hd.every((v) => int(v, 5000) !== null) ? t.hd : null;
+  const f = Array.isArray(t.f) && t.f.length === 2 && t.f.every((v) => int(v) !== null) ? t.f : null, a = Array.isArray(t.a) && t.a.length === 2 && t.a.every((v) => int(v, 2000) !== null) ? t.a : null;
+  if (!p || !b || !hd || !f || !a || int(t.hz, 60) === null || t.hz < 5 || int(t.hit, 400) === null || int(t.st, 2000) === null || !['iron', 'wood', 'putter'].includes(t.ck)) return null;
+  const out = { v: 1, hz: t.hz, putt: t.putt ? 1 : 0, st: t.st, hd, ck: t.ck, hs: int(t.hs, 400) || 100, f, a, hit: t.hit, p, b };
+  return JSON.stringify(out).length <= TR_MAX.json ? out : null;
+}
+// a player's outfit (the figure's clothes): five #rrggbb colours
+function cleanLook(L) {
+  if (!L || typeof L !== 'object') return null;
+  const o = {};
+  for (const k of ['shirt', 'pants', 'cap', 'shoe', 'belt']) { if (typeof L[k] !== 'string' || !/^#[0-9a-f]{6}$/i.test(L[k])) return null; o[k] = L[k].toLowerCase(); }
+  return o;
+}
 
 // a career's handicap: _career.js (shared with api/profile.js, and the same as handicapOf() in index.html)
 const { handicapOf, outcomeFor, invPairs } = require('./_career');
@@ -341,7 +363,7 @@ async function finish(ch, result) {
   return payOut(ch);
 }
 // a live match is over (settled, forfeited, closed): both games see it on their next poll
-const liveEnd = (ch) => redis([['HSET', liveKey(ch.id), 'status', ch.status, 'line', (ch.result && ch.result.line) || ''], ['DEL', `golf:liveinv:${ch.to}`]]);
+const liveEnd = (ch) => redis([['HSET', liveKey(ch.id), 'status', ch.status, 'line', (ch.result && ch.result.line) || ''], ['DEL', `golf:liveinv:${ch.to}`], ['DEL', trKey(ch.id)]]);
 // past the deadline: whoever hasn't sent a card forfeits; if neither has, both get their stakes back
 async function expire(ch) {
   if (ch.status !== 'open' || Date.now() <= ch.deadline) return ch;
@@ -631,19 +653,31 @@ module.exports = async (req, res) => {
         const s = cleanShots(b.shots);
         if (!s) return send(400, { error: 'Those shots don\'t look right' });
         if (h.status !== 'open') return send(409, { error: 'That match is over', status: h.status, line: h.line || '' });
+        // (the recordings first: a poll between the two writes then finds a shot's recording there with it, or the
+        //  shot not yet; ones that don't look right are left out, and that stroke plays the plain way)
+        const tr = b.tr && typeof b.tr === 'object' ? Object.entries(b.tr).slice(0, TR_MAX.per) : [], put = [];
+        for (const [k, t] of tr) { const n = Number(k), c = Number.isInteger(n) && n >= 0 && n < s.length ? cleanTrace(t) : null; if (c) put.push(`${me}:${n}`, JSON.stringify(c)); }
+        if (put.length) await redis([['HSET', trKey(cid), ...put], ['EXPIRE', trKey(cid), 2 * 86400]]);
         await redis([['HSET', key, `shots:${me}`, JSON.stringify(s), `seen:${me}`, String(now)]]);
-        return send(200, { ok: true, n: s.length });
+        return send(200, { ok: true, n: s.length, tr: put.length / 2 });
       }
       if (action === 'lready') {
         if (h.status !== 'open') return send(409, { error: 'That match is over', status: h.status, line: h.line || '' });
-        await redis([['HSET', key, `ready:${me}`, h[`ready:${me}`] || String(now), `seen:${me}`, String(now)]]);
+        const look = cleanLook(b.look);                        // (your outfit, for the other player's game)
+        await redis([['HSET', key, `ready:${me}`, h[`ready:${me}`] || String(now), `seen:${me}`, String(now), ...(look ? [`look:${me}`, JSON.stringify(look)] : [])]]);
         h[`ready:${me}`] = h[`ready:${me}`] || String(now);
       } else await redis([['HSET', key, `seen:${me}`, String(now)]]);
       const theirs = parseShots(h[`shots:${o}`]), have = Number.isInteger(b.have) && b.have >= 0 ? b.have : 0;
+      // their new shots' recordings (one read, only when there are new shots)
+      let tr = [];
+      if (theirs.length > have) {
+        const [got] = await redis([['HMGET', trKey(cid), ...theirs.slice(have).map((_, j) => `${o}:${have + j}`)]]);
+        tr = (got || []).map((x) => parse(x) || null);
+      }
       return send(200, {
         status: h.status, line: h.line || '', toss: h.toss || null, now,
         ready: { me: !!h[`ready:${me}`], them: !!h[`ready:${o}`] }, seen: +(h[`seen:${o}`] || 0),
-        shots: theirs.slice(have), total: theirs.length, mine: parseShots(h[`shots:${me}`]).length,
+        shots: theirs.slice(have), tr, total: theirs.length, mine: parseShots(h[`shots:${me}`]).length, look: cleanLook(parse(h[`look:${o}`])),
       });
     }
     if (!['accept', 'decline', 'cancel', 'start', 'hole', 'submit', 'forfeit', 'lclaim'].includes(action)) return send(400, { error: 'Unknown action' });

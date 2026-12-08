@@ -9415,7 +9415,7 @@
         down: { hip: 32, sh: 8, sway: 0.05, heel: 0.12 },
         putt: { fw: 0.15, bend: 44, px: -0.13, py: 0.965, hang: [0.16, -0.93, 0.33], reach: 0.84, swing: 1.06, rock: 0.5 },
       };
-      const golfer = (() => {
+      function makeGolfer(mannequin, stanceG, lever) {
         const G = GOLFER, C = G.col, mat = (c) => new THREE.MeshLambertMaterial({ color: c });
         const M = { shirt: mat(C.arcade), pants: mat(C.pants), skin: mat(C.skin), shoe: mat(C.shoe), sole: mat(C.sole), cap: mat(C.cap), hair: mat(C.hair), glove: mat(C.glove), belt: mat(C.belt), shaft: mat(C.shaft), grip: mat(C.grip) };
         const GM = MODELS.golfer, NEW = !!GM, own = {};
@@ -9491,8 +9491,16 @@
         const limb = (L, a, j, b) => { lay(L.thigh, a, j); at(L.knee, j, 0.062); lay(L.shin, j, b); };
         const sleeveOf = (A, a, j, b, r) => { at(A.cap, a, 0.058); lay(A.sleeve, a, mix(a, j, 0.52)); lay(A.upper, mix(a, j, 0.45), j); at(A.elbow, j, 0.04); lay(A.fore, j, b); at(A.hand, b, ...SZ.hand); A.hand.quaternion.copy(r); };
 
+        let dressed = null;
+        function dress(L) {
+          const key = L ? L.key : 'arcade';
+          if (key === dressed) return;
+          dressed = key;
+          M.shirt.color.set(L ? L.shirt : C.arcade); M.pants.color.set(L ? L.pants : C.pants); M.cap.color.set(L ? L.cap : C.cap);
+          M.shoe.color.set(L ? L.shoe : C.shoe); M.belt.color.set(L ? L.belt : C.belt);
+        }
         function pose(o) {
-          M.shirt.color.setHex(o.career ? C.career : C.arcade);
+          if (o.look !== undefined) dress(o.look);
           const A = o.putt ? G.putt : null, ad = G.addr, k = clamp((o.stand - ad.stand[0]) / (ad.stand[1] - ad.stand[0]), 0, 1), s = A ? 0 : clamp(o.s, K[0].s, 1);
           const fw = A ? A.fw : lerp(ad.fw[0], ad.fw[1], k), bend0 = A ? A.bend : lerp(ad.bend[0], ad.bend[1], k), tilt0 = A ? 0 : lerp(ad.tilt[0], ad.tilt[1], k);
           const hang = norm(A ? A.hang : [lerp(ad.hang[0], ad.hang[1], k), -0.95, 0.27]), reach0 = G.reach * (A ? A.reach : 1), up = [0, 1, 0];
@@ -9568,8 +9576,34 @@
           lay(P.grip, butt, add(butt, Cd, 0.27)); lay(P.shaft, add(butt, Cd, 0.27), headP);
           return { head: headP, q: qT, eyes, at: { hips, neck, hjL, hjT, knL, knT, ankL, ankT, shL, shT, elL, elT, handL, handT } };
         }
-        return { pose, eyes: [0.22, 1.58, 0], now: null, parts: P };
-      })();
+        return { pose, dress, eyes: [0.22, 1.58, 0], now: null, parts: P };
+      }
+      const golfer = makeGolfer(mannequin, stanceG, lever);
+      const OUTFIT = {
+        shirt: ['#35e0ff', '#e63946', '#2a9d8f', '#f4a261', '#8e7dff', '#ff6fb5', '#3a86ff', '#06d6a0', '#ffffff', '#1d3557', '#9bd13a', '#ff8c42'],
+        pants: ['#2f4a6b', '#22252b', '#e9e4d6', '#6b7280', '#c8b48a', '#3b5b3b', '#7a2e2e'],
+        cap: ['#ffffff', '#14202e', '#e63946', '#2a9d8f', '#f4a261', '#3a86ff', '#ffd166', '#6b2fa0'],
+        shoe: ['#f4f6f8', '#14202e', '#7a4a2a', '#c9ced6', '#b3262e'],
+        belt: ['#14202e', '#5a3a1e', '#e9e4d6', '#2f4a6b'],
+      };
+      const outfitMemo = new Map();
+      function outfitOf(seed) {
+        const k = (seed >>> 0) || 1;
+        if (!outfitMemo.has(k)) {
+          const r = rng32((k ^ 0x5bd1e995) >>> 0), pick = (a) => a[Math.floor(r() * a.length)];
+          const o = { shirt: pick(OUTFIT.shirt), pants: pick(OUTFIT.pants), cap: pick(OUTFIT.cap), shoe: pick(OUTFIT.shoe), belt: pick(OUTFIT.belt) };
+          o.key = [o.shirt, o.pants, o.cap, o.shoe, o.belt].join('');
+          outfitMemo.set(k, o);
+        }
+        return outfitMemo.get(k);
+      }
+      function outfitClean(L) {
+        if (!L || typeof L !== 'object') return null;
+        const o = {};
+        for (const p of ['shirt', 'pants', 'cap', 'shoe', 'belt']) { if (!/^#[0-9a-f]{6}$/i.test(L[p] || '')) return null; o[p] = L[p].toLowerCase(); }
+        o.key = [o.shirt, o.pants, o.cap, o.shoe, o.belt].join('');
+        return o;
+      }
       const rig = { down: 0, size: 1, amp: 1, at: 0, dbg: null };
       const clubHead = new THREE.Group(); tee.add(clubHead);
       const ironHead = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.052, 0.02), new THREE.MeshStandardMaterial({ color: 0xd5dbe2, metalness: 0.7, roughness: 0.35 }));
@@ -13336,8 +13370,9 @@
         Hd.set(0, 0.032 + Math.max(0, lift), putt ? 0.042 : 0.05);
         P.copy(Hd).sub(stanceG.position).applyAxisAngle(Y_AXIS, stance * D2R);
         const back = (isChip() ? state.chipScale || 1 : 1) / 3.5;
-        const R = golfer.pose({ putt, s: clubPhi < 0 ? clubPhi * back : clubPhi / 3.3 * rig.amp, phi: clubPhi < 0 ? clubPhi : clubPhi * rig.amp, stand: club.stand, head: [P.x, P.y, P.z], down: rig.down,
-          career: false });
+        const po = { putt, s: clubPhi < 0 ? clubPhi * back : clubPhi / 3.3 * rig.amp, phi: clubPhi < 0 ? clubPhi : clubPhi * rig.amp, stand: club.stand, head: [P.x, P.y, P.z], down: rig.down,
+          look: null };
+        const R = golfer.pose(po);
         golfer.eyes = R.eyes; golfer.now = R;
         qSwing.setFromAxisAngle(Y_AXIS, -stance * D2R);
         qFace.setFromAxisAngle(Y_AXIS, -face * D2R);

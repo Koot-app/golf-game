@@ -15203,7 +15203,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         down: { hip: 32, sh: 8, sway: 0.05, heel: 0.12 },          // the hips leading on the way down, at the ball
         putt: { fw: 0.15, bend: 44, px: -0.13, py: 0.965, hang: [0.16, -0.93, 0.33], reach: 0.84, swing: 1.06, rock: 0.5 },     // swing, rock: the arms' and the shoulders' turn for the stroke's
       };
-      const golfer = (() => {
+      // (a figure in these three groups: yours, and in a live 1v1 the other player's (makeGolfer again, 2026-12-08); each
+      //  has its own materials, so its own clothes: dress)
+      function makeGolfer(mannequin, stanceG, lever) {
         const G = GOLFER, C = G.col, mat = (c) => new THREE.MeshLambertMaterial({ color: c });
         const M = { shirt: mat(C.arcade), pants: mat(C.pants), skin: mat(C.skin), shoe: mat(C.shoe), sole: mat(C.sole), cap: mat(C.cap), hair: mat(C.hair), glove: mat(C.glove), belt: mat(C.belt), shaft: mat(C.shaft), grip: mat(C.grip) };
         // MODELS (2026-12-08): with models/golfer.glb the head, chest, belly, hips and belt, shoes and hands are its low-poly
@@ -15293,10 +15295,21 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const limb = (L, a, j, b) => { lay(L.thigh, a, j); at(L.knee, j, 0.062); lay(L.shin, j, b); };
         const sleeveOf = (A, a, j, b, r) => { at(A.cap, a, 0.058); lay(A.sleeve, a, mix(a, j, 0.52)); lay(A.upper, mix(a, j, 0.45), j); at(A.elbow, j, 0.04); lay(A.fore, j, b); at(A.hand, b, ...SZ.hand); A.hand.quaternion.copy(r); };
 
-        // o: { s, putt, phi (a putt's stroke, rad), stand, head: the clubhead at address [x, y, z], down, career }
+        // THE CLOTHES (user request 2026-12-08: "randomize the color of the hat, shirt, pants, shoes, etc. for each
+        // player"): a career's own outfit (outfitOf), or with none the arcade's yellow shirt and the rest as made
+        let dressed = null;
+        function dress(L) {
+          const key = L ? L.key : 'arcade';
+          if (key === dressed) return;
+          dressed = key;
+          M.shirt.color.set(L ? L.shirt : C.arcade); M.pants.color.set(L ? L.pants : C.pants); M.cap.color.set(L ? L.cap : C.cap);
+          M.shoe.color.set(L ? L.shoe : C.shoe); M.belt.color.set(L ? L.belt : C.belt);
+        }
+        // o: { s, putt, phi (a putt's stroke, rad), stand, head: the clubhead at address [x, y, z], down, look (the
+        // clothes: an outfit, or null for the arcade's) }
         // → { head: the clubhead now, q: its turn from address, eyes: the middle of his head }
         function pose(o) {
-          M.shirt.color.setHex(o.career ? C.career : C.arcade);
+          if (o.look !== undefined) dress(o.look);
           const A = o.putt ? G.putt : null, ad = G.addr, k = clamp((o.stand - ad.stand[0]) / (ad.stand[1] - ad.stand[0]), 0, 1), s = A ? 0 : clamp(o.s, K[0].s, 1);
           const fw = A ? A.fw : lerp(ad.fw[0], ad.fw[1], k), bend0 = A ? A.bend : lerp(ad.bend[0], ad.bend[1], k), tilt0 = A ? 0 : lerp(ad.tilt[0], ad.tilt[1], k);
           const hang = norm(A ? A.hang : [lerp(ad.hang[0], ad.hang[1], k), -0.95, 0.27]), reach0 = G.reach * (A ? A.reach : 1), up = [0, 1, 0];
@@ -15387,11 +15400,41 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           lay(P.grip, butt, add(butt, Cd, 0.27)); lay(P.shaft, add(butt, Cd, 0.27), headP);
           return { head: headP, q: qT, eyes, at: { hips, neck, hjL, hjT, knL, knT, ankL, ankT, shL, shT, elL, elT, handL, handT } };      // (at: his joints, for the test)
         }
-        return { pose, eyes: [0.22, 1.58, 0], now: null, parts: P };
-      })();
+        return { pose, dress, eyes: [0.22, 1.58, 0], now: null, parts: P };
+      }
+      const golfer = makeGolfer(mannequin, stanceG, lever);
+      // THE OUTFITS: each career's own, picked from these by its seed (kept from season to season), so the same player
+      // looks the same on every PC. My choices: the colours. (The arcade's golfer keeps its yellow shirt.)
+      const OUTFIT = {
+        shirt: ['#35e0ff', '#e63946', '#2a9d8f', '#f4a261', '#8e7dff', '#ff6fb5', '#3a86ff', '#06d6a0', '#ffffff', '#1d3557', '#9bd13a', '#ff8c42'],
+        pants: ['#2f4a6b', '#22252b', '#e9e4d6', '#6b7280', '#c8b48a', '#3b5b3b', '#7a2e2e'],
+        cap: ['#ffffff', '#14202e', '#e63946', '#2a9d8f', '#f4a261', '#3a86ff', '#ffd166', '#6b2fa0'],
+        shoe: ['#f4f6f8', '#14202e', '#7a4a2a', '#c9ced6', '#b3262e'],
+        belt: ['#14202e', '#5a3a1e', '#e9e4d6', '#2f4a6b'],
+      };
+      const outfitMemo = new Map();
+      function outfitOf(seed) {
+        const k = (seed >>> 0) || 1;
+        if (!outfitMemo.has(k)) {
+          const r = rng32((k ^ 0x5bd1e995) >>> 0), pick = (a) => a[Math.floor(r() * a.length)];
+          const o = { shirt: pick(OUTFIT.shirt), pants: pick(OUTFIT.pants), cap: pick(OUTFIT.cap), shoe: pick(OUTFIT.shoe), belt: pick(OUTFIT.belt) };
+          o.key = [o.shirt, o.pants, o.cap, o.shoe, o.belt].join('');
+          outfitMemo.set(k, o);
+        }
+        return outfitMemo.get(k);
+      }
+      // an outfit that came from another PC (a live 1v1): only the five colours, each a #rrggbb
+      function outfitClean(L) {
+        if (!L || typeof L !== 'object') return null;
+        const o = {};
+        for (const p of ['shirt', 'pants', 'cap', 'shoe', 'belt']) { if (!/^#[0-9a-f]{6}$/i.test(L[p] || '')) return null; o[p] = L[p].toLowerCase(); }
+        o.key = [o.shirt, o.pants, o.cap, o.shoe, o.belt].join('');
+        return o;
+      }
       // the swing as the figure needs it (frame): `down` rises on the way down and stays up to the finish; `size` is how
       // long this swing's backswing was (1: a full one; a chip's by its own scale); `amp` how far the finish goes for it
       const rig = { down: 0, size: 1, amp: 1, at: 0, dbg: null };
+      /*<tour>*/let rigLast = null;/*</tour>*/                      // (golfer.pose's input this frame: poseRig; a live 1v1 records it)
       const clubHead = new THREE.Group(); tee.add(clubHead);
       const ironHead = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.052, 0.02), new THREE.MeshStandardMaterial({ color: 0xd5dbe2, metalness: 0.7, roughness: 0.35 }));
       ironHead.position.set(0.012, 0, 0.012);
@@ -20346,7 +20389,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const LIVE = { fast: 5000, slow: 20000, dropMs: 180000, answerMs: 300000 };
       const lv = { id: null, timer: 0, nextAt: 0, theirs: [], ready: { me: false, them: false }, seen: 0, now: 0, startedAt: 0, wait: null, cb: null,
         sending: false, again: false, my: { i: -1, n: 0, pos: null, holed: false }, polling: false, over: false, instant: false, turnShown: '',
-        boxId: null, boxMode: null, boxTimer: 0, dismissed: [] };
+        boxId: null, boxMode: null, boxTimer: 0, dismissed: [], trOut: {}, look: null };     // (trOut: your strokes' recordings not yet sent, by shot; look: their outfit)
       const liveOn = () => !!(round.on && round.pvp && round.pvp.live);
       const rivalOn = () => !!round.match || liveOn();
       const rivalName = () => (round.match ? npcById(round.match.npc).nick : round.pvp ? round.pvp.vsName : '');
@@ -20356,13 +20399,16 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         liveStop();
         pc.shots = pc.shots || [];
         Object.assign(lv, { id: pc.id, theirs: [], ready: { me: false, them: false }, seen: 0, now: 0, startedAt: Date.now(), wait: null, cb: null, over: false,
-          my: { i: -1, n: 0, pos: null, holed: false }, polling: true, instant: pc.holes.length > 0 || pc.shots.length > 0, turnShown: '' });     // (instant: a rejoin)
-        chApi('lready', { id: pc.id }).then((r) => { if (r.status === 200) liveTake(r.data); else if (r.status === 409) liveOver(r.data.status, r.data.line); }).catch(() => { /* the poll tries again */ });
+          my: { i: -1, n: 0, pos: null, holed: false }, polling: true, instant: pc.holes.length > 0 || pc.shots.length > 0, turnShown: '', trOut: {}, look: null });     // (instant: a rejoin)
+        lrec = null;
+        const look = career ? outfitOf(career.seed) : null;      // (your outfit, for their game's figure of you)
+        chApi('lready', { id: pc.id, look: look && { shirt: look.shirt, pants: look.pants, cap: look.cap, shoe: look.shoe, belt: look.belt } }).then((r) => { if (r.status === 200) liveTake(r.data); else if (r.status === 409) liveOver(r.data.status, r.data.line); }).catch(() => { /* the poll tries again */ });
         liveSchedule(LIVE.fast);
       }
       function liveStop() {
         clearTimeout(lv.timer); lv.polling = false; lv.wait = null; lv.cb = null;
         if (npc.starting && !round.match) npc.starting = false;
+        oppHide(); lrec = null;
         $('liveBar').classList.remove('on');
       }
       function liveSchedule(ms) {
@@ -20385,7 +20431,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function liveTake(d) {
         if (!d || !lv.polling) return;
         if (d.status && d.status !== 'open') return liveOver(d.status, d.line);
-        if (Array.isArray(d.shots) && d.total - d.shots.length === lv.theirs.length) lv.theirs.push(...d.shots);
+        if (Array.isArray(d.shots) && d.total - d.shots.length === lv.theirs.length) {
+          d.shots.forEach((s, j) => { const t = Array.isArray(d.tr) && d.tr[j]; if (t && Array.isArray(t.p) && Array.isArray(t.b)) s.tr = t; });     // (each with its recording, if it has one)
+          lv.theirs.push(...d.shots);
+        }
+        if (d.look) lv.look = outfitClean(d.look);
         if (d.ready) lv.ready = d.ready;
         if (d.seen !== undefined) { lv.seen = d.seen; lv.now = d.now; }
         const pc = round.pvp;
@@ -20401,7 +20451,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const mine = lv.theirs.filter((s) => s.i === hp.holeIdx);
         while (npc.plan.length < mine.length) {
           const s = mine[npc.plan.length], k = npc.plan.length;
-          npc.plan.push({ from: k === 0 ? { ...npc.teeSpot } : { x: s.f[0], z: s.f[1] }, to: { x: s.t[0], z: s.t[1] }, type: s.ty, holed: s.h, tee: k === 0, n: s.n });
+          npc.plan.push({ from: k === 0 ? { ...npc.teeSpot } : { x: s.f[0], z: s.f[1] }, to: { x: s.t[0], z: s.t[1] }, type: s.ty, holed: s.h, tee: k === 0, n: s.n, tr: s.tr || null });
         }
       }
       function livePlaceAll() {
@@ -20484,6 +20534,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const ty = (last && last.drop) || (!holed && moved < 0.5) ? 'pen'          // a drop, or stroke and distance
           : (last && last.putt) || surfaceAt(from.x, from.z) === 'green' ? 'putt' : Math.hypot(hole.pin.x - from.x, hole.pin.z - from.z) <= CHIP.maxYd * YD ? 'chip' : 'full';
         pc.shots.push({ i: hp.holeIdx, n: hp.strokes, f: [r2(from.x), r2(from.z)], t: [r2(to.x), r2(to.z)], ty, h: !!holed });
+        // (its recording, if this stroke was played here: kept out of the saved card, sent with the shots)
+        if (lrec && !lrec.sent && lrec.hit >= 0 && lrec.n0 < hp.strokes) { lv.trOut[pc.shots.length - 1] = liveRecEncode(lrec, { x: r2(to.x), z: r2(to.z) }); lrec.sent = true; }
         Object.assign(my, { n: hp.strokes, pos: { x: r2(to.x), z: r2(to.z) }, holed: !!holed });
         careerSave(true);
         liveSend();
@@ -20496,8 +20548,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         lv.sending = true;
         let ok = false;
         try {
-          const r = await chApi('lshot', { id: pc.id, shots: pc.shots });
+          const tr = { ...lv.trOut }, keys = Object.keys(tr).slice(0, 6);     // (the recordings not yet in: TR_MAX.per a send)
+          const r = await chApi('lshot', { id: pc.id, shots: pc.shots, ...(keys.length ? { tr: Object.fromEntries(keys.map((k) => [k, tr[k]])) } : {}) });
           ok = r.status === 200;
+          if (ok) { for (const k of keys) delete lv.trOut[k]; if (Object.keys(lv.trOut).length) lv.again = true; }
           if (r.status === 409) liveOver(r.data.status, r.data.line);
         } catch { /* offline */ }
         lv.sending = false;
@@ -20552,6 +20606,122 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         chApi('forfeit', { id: pc.id }).then(() => syncLoad()).catch(() => { /* the claim does it */ });
         career.pvpCard = null; careerSave();
         return true;
+      }
+
+      // ---- THE OTHER PLAYER'S BODY, SWING AND BALL, AS THEY SAW THEM (user request 2026-12-08: "in the live 1v1 you
+      // saw the players' bodies and swing just as you see it on your own PC", each player in their own clothes). Each of
+      // your strokes is recorded as it's played (liveRecTick, LREC.hz times a second): the figure's swing (golfer.pose's
+      // s, phi and down) from the takeaway to a moment past the finish, and the ball from the strike until it stops, as
+      // points on the hole with their height over the ground (so it plays on either game's view of the hole: npcWorld).
+      // It goes with the stroke (liveRecord → liveSend → the server's lshot, kept apart from the shots) and comes back to
+      // the other game once, with the shot. There it plays on a second figure (oppFigure) in their outfit, at their ball,
+      // and on their ball, in real time: the camera on them at address, then after the ball (npcCameraPose). Space or a
+      // click speeds it up. A stroke without one (from an older game, or lost to a reload) plays the plain way.
+      // My choices: the rate, the limits, the camera.
+      const LREC = { hz: 25, maxPose: 200, maxBall: 400, settle: 1.2, still: 0.6, stillM: 0.006, roll: 10 };
+      let lrec = null;                                         // the recording of the stroke you're playing
+      const lrV = new THREE.Vector3(), lrG = new THREE.Vector3();
+      // a point in the world → on the hole (npcWorld the other way)
+      const liveHoleOf = (wx, wz) => (onGreenView() && green && hp.frame ? green.toSurface(wx, wz) : { x: wx + hp.ball.x, z: wz + hp.ball.z });
+      // the ball now: on the hole, and its height over the ground there
+      function liveBallNow() {
+        ball.getWorldPosition(lrV);
+        const h = liveHoleOf(lrV.x, lrV.z), y = lrV.y - BALL_R - npcWorld(h.x, h.z, lrG).y;
+        return { x: h.x, z: h.z, y: y < 0.03 ? 0 : y };
+      }
+      function liveRecTick(dt) {
+        if (!liveOn() || !hp.on || !rigLast) { lrec = null; return; }
+        if (!lrec || lrec.sent) {
+          if (!swing.active || hp.done) return;
+          // the takeaway: a new recording, with where you stand and which way you're aiming
+          const po = rigLast, club = po.putt ? PUTTER_RIG : CLUBS[state.club], th = tee.rotation.y;
+          const f = liveHoleOf(0, 0), t = liveHoleOf(-Math.sin(th) * 10, -Math.cos(th) * 10), al = Math.hypot(t.x - f.x, t.z - f.z) || 1;
+          lrec = { n0: hp.strokes, acc: 1 / LREC.hz, p: [], b: [], hit: -1, still: 0, off: 0, stop: false, sent: false,
+            putt: po.putt, st: club.stand, hd: po.head.slice(), ck: club.head, hs: club.headScale || 1, f, a: [(t.x - f.x) / al, (t.z - f.z) / al] };
+        }
+        const L = lrec;
+        if (L.stop) return;
+        if (L.hit < 0 && !swing.active && hp.strokes === L.n0 && (L.off += dt) > 0.4) { lrec = null; return; }     // a practice swing (or the calibrating one): no stroke came of it
+        L.acc += dt;
+        while (L.acc >= 1 / LREC.hz && !L.stop) { L.acc -= 1 / LREC.hz; liveRecSample(L); }
+      }
+      function liveRecSample(L) {
+        const po = rigLast, np = L.p.length / 3;
+        if (L.hit < 0 && hp.strokes > L.n0) L.hit = np;          // the strike: the stroke has been counted
+        if ((L.hit < 0 || np - L.hit < LREC.hz * LREC.settle) && np < LREC.maxPose) L.p.push(Math.round(po.s * 1000), Math.round(po.phi * 1000), Math.round(po.down * 1000));
+        if (L.hit < 0) return;
+        const b = liveBallNow(), n = L.b.length;
+        if (n) {                                                 // stopped: still for LREC.still s (the still end is dropped)
+          const moved = Math.hypot(b.x - L.b[n - 3] / 100, b.z - L.b[n - 2] / 100, b.y - L.b[n - 1] / 100);
+          L.still = moved < LREC.stillM ? L.still + 1 : 0;
+          if (L.still >= LREC.hz * LREC.still) { L.b.length -= 3 * (L.still - 1); L.stop = true; return; }
+        }
+        L.b.push(Math.round(b.x * 100), Math.round(b.z * 100), Math.round(b.y * 100));
+        if (L.b.length / 3 >= LREC.maxBall || hp.done) L.stop = true;
+      }
+      // the recording as it's sent: ended where the stroke really ended (R before the ball stopped: rolled on to there)
+      function liveRecEncode(L, to) {
+        const b = L.b.slice(), n = b.length / 3;
+        const lx = n ? b[n * 3 - 3] / 100 : L.f.x, lz = n ? b[n * 3 - 2] / 100 : L.f.z, d = Math.hypot(to.x - lx, to.z - lz);
+        if (d > 0.05) {
+          const k = clamp(Math.ceil(d / LREC.roll * LREC.hz), 1, LREC.hz * 2);
+          for (let j = 1; j <= k && b.length / 3 < LREC.maxBall; j++) { const u = j / k; b.push(Math.round(lerp(lx, to.x, u) * 100), Math.round(lerp(lz, to.z, u) * 100), 0); }
+        }
+        return { v: 1, hz: LREC.hz, putt: L.putt ? 1 : 0, st: Math.round(L.st * 1000), hd: L.hd.map((v) => Math.round(v * 1000)), ck: L.ck, hs: Math.round(L.hs * 100),
+          f: [Math.round(L.f.x * 100), Math.round(L.f.z * 100)], a: [Math.round(L.a[0] * 1000), Math.round(L.a[1] * 1000)], hit: Math.max(0, L.hit), p: L.p.slice(), b };
+      }
+
+      // their figure: a second golfer, made the first time it's wanted, in its own groups in the world
+      let oppFig = null;
+      const oppA = new THREE.Vector3(), oppB = new THREE.Vector3();
+      function oppFigure() {
+        if (oppFig) return oppFig;
+        const T = new THREE.Group(), sG = new THREE.Group(), man = new THREE.Group(), lev = new THREE.Group(), head = new THREE.Group();
+        T.add(sG, head); sG.add(man, lev);
+        const g = makeGolfer(man, sG, lev), heads = { iron: ironHead.clone(), wood: woodHead.clone(), putter: putterHead.clone() };
+        head.add(heads.iron, heads.wood, heads.putter);
+        T.visible = false; scene.add(T);
+        return (oppFig = { T, sG, head, heads, g });
+      }
+      // their outfit as you see it: as sent, or from their id with none (an older game); a shirt like yours is changed
+      const idSeed = (s) => { let h = 2166136261; for (const ch of String(s || '')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+      function oppLook() {
+        const L = lv.look || outfitOf(idSeed(round.pvp && round.pvp.vs)), mine = career ? outfitOf(career.seed) : null;
+        if (!mine || L.shirt !== mine.shirt) return L;
+        const S = OUTFIT.shirt, shirt = S[(S.indexOf(L.shirt) + 3) % S.length];
+        return { ...L, shirt, key: L.key + '~' };
+      }
+      // their figure at the moment i (in recording steps) of a stroke: at their ball, facing their aim
+      function oppPose(a, i) {
+        const F = oppFigure(), T = a.tr, n = T.p.length / 3;
+        if (!n) { F.T.visible = false; return; }
+        const k = clamp(i, 0, n - 1), k0 = Math.floor(k), k1 = Math.min(n - 1, k0 + 1), u = k - k0, v = (j) => lerp(T.p[k0 * 3 + j], T.p[k1 * 3 + j], u) / 1000;
+        const st = T.st / 1000, R = F.g.pose({ putt: !!T.putt, s: v(0), phi: v(1), down: v(2), stand: st, head: T.hd.map((x) => x / 1000), look: oppLook() });
+        F.sG.position.set(-st, 0, 0);
+        for (const [kk, m] of Object.entries(F.heads)) m.visible = kk === T.ck;
+        F.heads.wood.scale.setScalar(T.hs / 100);
+        F.head.position.set(R.head[0] - st, R.head[1], R.head[2]); F.head.quaternion.copy(R.q);
+        const fr = a.st.from;
+        npcWorld(fr.x, fr.z, oppA); npcWorld(fr.x + T.a[0] / 200, fr.z + T.a[1] / 200, oppB);      // (5 m down their aim)
+        F.T.position.copy(oppA); F.T.rotation.y = Math.atan2(-(oppB.x - oppA.x), -(oppB.z - oppA.z));
+        F.T.visible = true;
+      }
+      const oppHide = () => { if (oppFig) oppFig.T.visible = false; };
+      // the ball at the moment i of a stroke: their path, moved from where they stood to where you see their ball (the
+      // tee: beside yours) at the start, and onto where it finished at the end
+      function oppBallAt(a, i) {
+        const T = a.tr, st = a.st, n = T.b.length / 3, bi = i - T.hit;
+        if (bi < 0 || !n) return { x: st.from.x, z: st.from.z, y: 0, flying: false };
+        const k = clamp(bi, 0, n - 1), k0 = Math.floor(k), k1 = Math.min(n - 1, k0 + 1), u = k - k0, w = n > 1 ? k / (n - 1) : 1;
+        const P = (j) => lerp(T.b[k0 * 3 + j], T.b[k1 * 3 + j], u) / 100;
+        const ox = st.from.x - T.f[0] / 100, oz = st.from.z - T.f[1] / 100, ex = st.to.x - T.b[n * 3 - 3] / 100, ez = st.to.z - T.b[n * 3 - 2] / 100;
+        return { x: P(0) + ox * (1 - w) + ex * w, z: P(1) + oz * (1 - w) + ez * w, y: P(2), flying: true };
+      }
+      function liveReplayStart(st, next) {
+        const T = st.tr, n = Math.max(T.p.length / 3, T.hit + T.b.length / 3);
+        npc.anim = { st, tr: T, t: 0, delay: npc.fast ? 0 : 0.6, end: n / T.hz, next };
+        npcTrailN = 0; npcTrailGeo.setDrawRange(0, 0);
+        oppPose(npc.anim, 0);
       }
 
       // ---- the invitation (to you) and yours waiting for an answer: a box over whatever you're doing
@@ -21011,7 +21181,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const rows = CAREER_STATS.map(([k, n, what]) => { const v = Math.min(COACH.maxStat, st[k] || 1); return statRowHTML(n, what, v, v + (b[k] || 0)); }).join('');     // (a caddie's help goes past 10)
         const foot = !c ? `Every career starts at ${CAREER.stats.power} in each: lessons from the coach build them up`
           : `${cd ? `<span class="cadk">■</span> ${cd.short}'s help · ` : ''}Lessons from the coach (in the clubhouse) build them up · the arcade plays everyone at ${ARCADE_STATS.power}`;
-        el.innerHTML = `${golferSvg('#35e0ff')}<div><div class="hm-st-h">${c ? 'Your golfer' : 'A new golfer'} · out of 10</div>${rows}<div class="hm-st-h hm-st-foot">${foot}</div></div>`;
+        el.innerHTML = `${golferSvg(c && c.seed !== undefined ? outfitOf(c.seed).shirt : '#35e0ff')}<div><div class="hm-st-h">${c ? 'Your golfer' : 'A new golfer'} · out of 10</div>${rows}<div class="hm-st-h hm-st-foot">${foot}</div></div>`;
       }
       /*</tour>*/function renderHomeBoard() {
         renderArcStats();
@@ -24731,6 +24901,12 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const st = npc.plan[npc.k], nick = rivalName(), live = liveOn(), d = Math.hypot(st.to.x - st.from.x, st.to.z - st.from.z);
         const yd = Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / YD);
         npc.busy = true;
+        if (live && st.tr) {                                   // a live 1v1: their stroke as they played it
+          if (!onGreenView()) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.tr.a[0], -st.tr.a[1]) * R2D);
+          if (st.tr.putt) toast(`${nick} putts from ${Math.max(1, Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / FT))} ft`, 1600);
+          else toast(`${nick} · ${st.type === 'chip' ? 'chips' : 'plays'} from ${yd} yds to the pin`, 1600);
+          return liveReplayStart(st, next);
+        }
         if (st.type === 'pen') {                               // out of bounds: the penalty stroke, and back to the tee (audit 4.7)
           // (a live 1v1: a drop or stroke and distance, the ball moved; st.n = their strokes so far, penalties in)
           toast(live ? `${nick}: a penalty stroke\nPlaying ${st.n + 1}` : `${nick}: out of bounds · +1 penalty\nHe re-tees, playing ${npc.k + 2}`, 2000);
@@ -24754,8 +24930,16 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         npcBall.visible = show; npcTrail.visible = rivalOn() && hp.on && npcTurn;
         if (!rivalOn() || !npc.plan) return;
         const a = npc.anim;
-        let hx = npc.pos.x, hz = npc.pos.z, y = 0;
-        if (a) {
+        let hx = npc.pos.x, hz = npc.pos.z, y = 0, flying = !!a;
+        if (a && a.tr) {                                       // a live 1v1: their stroke as they played it (liveReplayStart)
+          if (a.delay > 0) a.delay -= dt;
+          else a.t += dt * (npc.fast ? 4 : 1);
+          const i = a.t * a.tr.hz;
+          oppPose(a, i);
+          const b = oppBallAt(a, i);
+          hx = b.x; hz = b.z; y = b.y; flying = b.flying;
+          if (a.t >= a.end + (npc.fast ? 0.1 : 0.9)) { npcStrokeEnd(a); oppHide(); return; }
+        } else if (a) {
           if (a.delay > 0) a.delay -= dt;
           else a.t += dt;
           const u = clamp(a.t / a.dur, 0, 1), st = a.st, ease = (x) => 1 - (1 - x) ** 2;
@@ -24764,36 +24948,47 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           else if (u < 0.8) { const q = u / 0.8; along = a.land * q; y = 4 * a.apex * q * (1 - q); }
           else along = a.land + (1 - a.land) * ease((u - 0.8) / 0.2);           // then it runs out
           hx = st.from.x + (st.to.x - st.from.x) * along; hz = st.from.z + (st.to.z - st.from.z) * along;
-          if (u >= 1 && a.t >= a.dur + (npc.fast ? 0.1 : 0.9)) {                // landed and held for a moment
-            npc.anim = null; npc.pos = { ...st.to }; npc.k++; npc.trail.push({ a: st.from, b: st.to });
-            if (st.holed) { npc.done = true; npc.holed = true; }
-            saveHoleProgress();                                // (his progress on the hole too: audit 1.4)
-            const nick = rivalName();
-            if (st.holed) { npc.done = true; npc.holed = true; toast(`${nick} holes out: ${st.n || npc.k} on the hole`, 1800); }
-            else if (st.type === 'pen') { /* (its toast was shown as it began) */ }
-            else if (st.ob) toast(`${nick}: out of bounds!`, 1500);
-            else if (st.type !== 'putt') toast(`${nick}: ${(SURF[surfaceAt(st.to.x, st.to.z)] || SURF.heavy).name.toLowerCase()} · ${Math.round(npcDist() / YD)} yds left`, 1500);
-            else toast(`${nick} leaves it ${Math.max(1, Math.round(npcDist() / FT))} ft away`, 1500);
-            npc.busy = false;
-            a.next();
-            return;
-          }
+          if (u >= 1 && a.t >= a.dur + (npc.fast ? 0.1 : 0.9)) { npcStrokeEnd(a); return; }     // landed and held for a moment
         }
         npc.cur = { x: hx, z: hz };
         npcWorld(hx, hz, npcV); npcV.y += BALL_R + y;
         npcBall.position.copy(npcV);
         const dd = camera.position.distanceTo(npcV), zoom = Math.tan(camera.fov * D2R / 2) / Math.tan(27.5 * D2R);
         npcBall.scale.setScalar(Math.max(1, dd * 0.0055 * zoom / BALL_R));
-        if (a && a.delay <= 0 && npcTrailN < 600) { npcTrailPos.set([npcV.x, npcV.y, npcV.z], npcTrailN * 3); npcTrailN++; npcTrailGeo.attributes.position.needsUpdate = true; npcTrailGeo.setDrawRange(0, npcTrailN); }
-        if (a) { npcWorld(a.st.from.x, a.st.from.z, npcV2); npcWorld(a.st.to.x, a.st.to.z, npcDir); npcDir.sub(npcV2).setY(0).normalize(); }
+        if (a && flying && a.delay <= 0 && npcTrailN < 600) { npcTrailPos.set([npcV.x, npcV.y, npcV.z], npcTrailN * 3); npcTrailN++; npcTrailGeo.attributes.position.needsUpdate = true; npcTrailGeo.setDrawRange(0, npcTrailN); }
+        if (a) { npcWorld(a.st.from.x, a.st.from.z, npcV2); npcWorld(a.st.to.x, a.st.to.z, npcDir); npcDir.sub(npcV2).setY(0); if (npcDir.lengthSq() < 1e-6 && a.tr) npcDir.set(a.tr.a[0], 0, a.tr.a[1]); npcDir.normalize(); }
       }
-      // the camera while he plays: behind his ball, following it
+      // a stroke of his (or theirs) has ended: the ball where it finished, and what became of it
+      function npcStrokeEnd(a) {
+        const st = a.st;
+        npc.anim = null; npc.pos = { ...st.to }; npc.k++; npc.trail.push({ a: st.from, b: st.to });
+        if (st.holed) { npc.done = true; npc.holed = true; }
+        saveHoleProgress();                                    // (his progress on the hole too: audit 1.4)
+        const nick = rivalName();
+        if (st.holed) toast(`${nick} holes out: ${st.n || npc.k} on the hole`, 1800);
+        else if (st.type === 'pen') { if (a.tr) toast(`${nick}: a penalty stroke\nPlaying ${st.n + 1}`, 2000); /* (else its toast was shown as it began) */ }
+        else if (st.ob) toast(`${nick}: out of bounds!`, 1500);
+        else if (st.type !== 'putt') toast(`${nick}: ${(SURF[surfaceAt(st.to.x, st.to.z)] || SURF.heavy).name.toLowerCase()} · ${Math.round(npcDist() / YD)} yds left`, 1500);
+        else toast(`${nick} leaves it ${Math.max(1, Math.round(npcDist() / FT))} ft away`, 1500);
+        npc.busy = false;
+        a.next();
+      }
+      // the camera while he plays: behind his ball, following it. (A live 1v1's recorded stroke: on them from behind,
+      // down their line, until a moment after the strike; face-on, as your own address view is, it stood by your ball
+      // on the tee, 2.4 m off theirs)
       function npcCameraPose(goalPos, goalLook) {
-        const a = npc.anim, putt = a && a.st.type === 'putt', D = putt ? 3.5 : a && a.st.type === 'chip' ? 6 : 10 + (a ? Math.min(30, npcV.distanceTo(npcV2) * 0.06) : 0);
+        const a = npc.anim;
+        if (a && a.tr && oppFig && oppFig.T.visible && a.t * a.tr.hz < a.tr.hit + a.tr.hz * 0.35) {
+          const pu = !!a.tr.putt;
+          oppFig.T.updateMatrixWorld();
+          oppFig.T.localToWorld(goalPos.set(pu ? -0.3 : -0.6, pu ? 1.25 : 1.75, pu ? 2.6 : 4.2)); oppFig.T.localToWorld(goalLook.set(-0.35, pu ? 0.35 : 0.85, pu ? -2 : -4));
+          return;
+        }
+        const putt = a && a.st.type === 'putt', D = putt ? 3.5 : a && a.st.type === 'chip' ? 6 : 10 + (a ? Math.min(30, npcV.distanceTo(npcV2) * 0.06) : 0);
         goalPos.copy(npcV).addScaledVector(npcDir, -D); goalPos.y = npcV.y + (putt ? 1.2 : 2.6) + (a && !putt ? D * 0.08 : 0);
         goalLook.copy(npcV).addScaledVector(npcDir, putt ? 0.5 : 3);
       }
-      function npcHurry() { if (npcTurn) { npc.fast = true; if (npc.anim) { npc.anim.delay = 0; npc.anim.dur = Math.min(npc.anim.dur, npc.anim.t + 0.2); } } }
+      function npcHurry() { if (npcTurn) { npc.fast = true; if (npc.anim) { npc.anim.delay = 0; if (!npc.anim.tr) npc.anim.dur = Math.min(npc.anim.dur, npc.anim.t + 0.2); } } }
       // ---- the tee toss (first hole): a spinning tee; the point lands toward whoever tees off first
       let tossOpen = false, tossLand = null;          // (tossLand: lands the tee now, while it's still spinning)
       function openToss() {
@@ -26696,9 +26891,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         Hd.set(0, 0.032 + Math.max(0, lift), putt ? 0.042 : 0.05);                                   // clubhead at address
         P.copy(Hd).sub(stanceG.position).applyAxisAngle(Y_AXIS, stance * D2R);
         const back = (isChip() ? state.chipScale || 1 : 1) / 3.5;
-        const R = golfer.pose({ putt, s: clubPhi < 0 ? clubPhi * back : clubPhi / 3.3 * rig.amp, phi: clubPhi < 0 ? clubPhi : clubPhi * rig.amp, stand: club.stand, head: [P.x, P.y, P.z], down: rig.down,
-          career: /*<tour>*/careerOn/*</tour>*//*arcade:false*/ });
+        const po = { putt, s: clubPhi < 0 ? clubPhi * back : clubPhi / 3.3 * rig.amp, phi: clubPhi < 0 ? clubPhi : clubPhi * rig.amp, stand: club.stand, head: [P.x, P.y, P.z], down: rig.down,
+          look: /*<tour>*/careerOn && career ? outfitOf(career.seed) : /*</tour>*/null };
+        const R = golfer.pose(po);
         golfer.eyes = R.eyes; golfer.now = R;
+        /*<tour>*/rigLast = po;/*</tour>*/                            // (a live 1v1: this moment of your swing, for the other player: liveRecTick)
         qSwing.setFromAxisAngle(Y_AXIS, -stance * D2R);          // (the stance group's own turn)
         qFace.setFromAxisAngle(Y_AXIS, -face * D2R);
         clubHead.position.set(R.head[0], R.head[1], R.head[2]).applyQuaternion(qSwing).add(stanceG.position);
@@ -27564,6 +27761,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         animateFlags(now);                                           // (PROPS: the flags wave and fly downwind)
         /*<tour>*/galleryLOD(false);/*</tour>*/                        // (THE CROWD'S FIGURES: near ones full, far ones plain)
         poseRig(); updateShapeLine();
+        /*<tour>*/liveRecTick(dt);/*</tour>*/                          // (a live 1v1: your stroke, recorded for the other player)
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         /*<tour>*/updateNpc(dt);                                         // a career match: the rival's ball
         /*</tour>*/
@@ -27651,7 +27849,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited,
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, get oppShown() { return !!(oppFig && oppFig.T.visible); },
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)

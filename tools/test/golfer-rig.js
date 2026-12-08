@@ -116,7 +116,9 @@
   if (!window.__arcade) {
     $('chName').value = 'RIG' + (Date.now() % 1e4); g.createCareer(); await sleep(600);
     g.closeClubhouse && g.closeClubhouse(); await frames(6);
-    say(hex() === G.col.career, `in a career: the career's cyan shirt (#${hex().toString(16)})`);
+    // (2026-12-08: each career in its own outfit, picked by its seed: outfitOf)
+    const L = g.outfitOf(g.career.seed);
+    say(hex() === parseInt(L.shirt.slice(1), 16) && P.legL.thigh.material.color.getHex() === parseInt(L.pants.slice(1), 16), `in a career: its own outfit (shirt #${hex().toString(16)}, trousers ${L.pants}, cap ${L.cap})`);
   } else say(hex() === G.col.arcade, 'the arcade has no career: yellow');
   out.push(`${out.filter((l) => l.startsWith('FAIL')).length} failed of ${out.length}`);
   return out.join('\n');
