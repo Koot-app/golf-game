@@ -15,7 +15,8 @@ run('trees.py')         # pine, fir, broadleaf, trunk (Tree_Models)
 LAYOUT_N = 14
 run('grove.py')         # the old cones beside the new trees (Trees_Preview)
 run('props.py')         # flagstick, flag, tee marker, grass tuft, ball washer, bench (Prop_Models)
-run('export.py')        # models/golfer.glb, models/trees.glb, models/props.glb, models/golfer_showcase.glb
+run('crowd.py')         # the gallery's spectators: cap, arms folded, sun hat, umbrella, and the far stand-in (Crowd_Models)
+run('export.py')        # models/golfer.glb, trees.glb, props.glb, crowd.glb, golfer_showcase.glb
 exported = result
 
 shots = [

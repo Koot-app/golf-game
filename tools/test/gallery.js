@@ -52,6 +52,35 @@
   g.galleryShow(true);
   out.push(`INFO the 5th (${g.galleryInfo().people} people): ${withC.toFixed(1)} ms a frame with the crowd (${rw.triangles} triangles, ${rw.calls} draw calls), ${without.toFixed(1)} ms without (${ro.triangles}, ${ro.calls})`);
   ok(withC < without * 1.5 + 2, 'the crowd costs little to draw');
+  // THE CROWD'S FIGURES (user request 2026-12-08: "let's make assets for the crowd"): Blender's people
+  // (models/crowd.glb), four kinds near the camera and a plain stand-in further off, everyone in view drawn once; each
+  // faces the play in front of them; chipping, the people round the green stand on the chip ground, not under it
+  const MC = g.MODELS.crowd, names = [...g.FIGS.kinds, g.FIGS.far];
+  ok(!!MC && names.every((n) => MC[n] && MC[n][0].geo.attributes.color), `models/crowd.glb loaded: ${MC ? names.map((n) => `${n.slice(6)} ${MC[n] ? MC[n][0].geo.index.count / 3 : '-'}`).join(', ') + ' triangles' : 'no'}`);
+  g.galleryLOD(true);
+  const inf = g.galleryInfo(), K = g.gallery.kinds, L = g.gallery.lodAt, M4 = new g.THREE.Matrix4(), V3 = new g.THREE.Vector3();
+  ok(inf.drawn.reduce((a, b) => a + b, 0) === inf.shown && inf.drawn.every((n) => n > 0), `everyone in view drawn once: ${inf.drawn.join(' / ')} (cap, arms folded, sun hat, umbrella / the far stand-in) of ${inf.shown}`);
+  let farOff = 0;
+  for (let k = 0; k < 4; k++) for (let i = 0; i < K[k].count; i++) { K[k].getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); if (Math.hypot(V3.x - L.x, V3.z - L.z) > g.FIGS.near + 0.01) farOff++; }
+  ok(farOff === 0, `the full figures are all within ${g.FIGS.near} m of the camera (${farOff} not)`);
+  let turned = 0, worstA = 0;
+  g.gallery.people.forEach((p, i) => {
+    const m = g.gallery.M, fx = m[i * 16 + 8], fz = m[i * 16 + 10], tx = p.fx - p.x, tz = p.fz - p.z;
+    const a = Math.acos(Math.max(-1, Math.min(1, (fx * tx + fz * tz) / Math.hypot(fx, fz) / Math.hypot(tx, tz))));
+    worstA = Math.max(worstA, a); if (a > g.FIGS.jitter + 0.01) turned++;
+  });
+  ok(turned === 0, `each faces the play in front of them, give or take ${g.FIGS.jitter} radians (the most: ${worstA.toFixed(2)})`);
+  { const G = g.hole.green, l = Math.hypot(G.x, G.z);
+    g.hp.ball = { x: G.x - G.x / l * 30, z: G.z - G.z / l * 30 }; g.hp.onTee = false; g.setupNextShot(); await sleep(1500);
+    const dy = g.gallery.dy, P = g.gallery.people, raised = dy ? [...dy].filter((d) => d > 0).length : 0;
+    let wrong = 0;
+    for (let k = 0; k < 5; k++) for (let i = 0; i < K[k].count; i++) {
+      K[k].getMatrixAt(i, M4); V3.setFromMatrixPosition(M4);
+      const j = P.findIndex((p) => Math.abs(p.x - V3.x) < 1e-3 && Math.abs(p.z - V3.z) < 1e-3);
+      if (j < 0 || Math.abs(V3.y - (P[j].y + (dy ? dy[j] : 0))) > 1e-3) wrong++;
+    }
+    ok(raised > 100 && wrong === 0, `chipping 30 m short of the 5th: ${raised} people round the green up on the chip ground (up to ${dy ? Math.max(...dy).toFixed(1) : 0} m), drawn there${wrong ? `; ${wrong} drawn wrong` : ''}`);
+  }
   // THE CHAMPION'S GALLERY (user request 2026-12-07): once you've won the Championship, every invitational and friend
   // round has the crowd, as a status symbol; never a rival match
   const R = g.round, was = { tour: R.tour, pvp: R.pvp, match: R.match };

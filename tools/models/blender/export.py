@@ -26,10 +26,12 @@ parts = [bpy.data.objects[n] for n in ('golfer_head', 'golfer_chest', 'golfer_be
 trees = [bpy.data.objects[n] for n in ('tree_pine', 'tree_fir', 'tree_broadleaf', 'tree_trunk')]
 showcase = list(bpy.data.collections['Golfer_Address'].objects)
 props = [bpy.data.objects[n] for n in ('prop_pole', 'prop_flag', 'prop_marker', 'prop_tuft', 'prop_washer', 'prop_bench')]
+crowd = [bpy.data.objects[n] for n in ('crowd_cap', 'crowd_crossed', 'crowd_hat', 'crowd_umbrella', 'crowd_far')]
 sizes = {
     'golfer.glb': export(parts, os.path.join(REPO, 'models', 'golfer.glb'), False),
     'trees.glb': export(trees, os.path.join(REPO, 'models', 'trees.glb'), True),
     'props.glb': export(props, os.path.join(REPO, 'models', 'props.glb'), True),
+    'crowd.glb': export(crowd, os.path.join(REPO, 'models', 'crowd.glb'), True),
     'golfer_showcase.glb': export(showcase, os.path.join(REPO, 'models', 'golfer_showcase.glb'), 'SHOWCASE'),
 }
 result = sizes

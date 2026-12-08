@@ -215,7 +215,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'tutorial'))) files.set(`tutorial
 // the game's sounds (sounds/*.wav, cut by tools/sounds/cut.js; not sounds/raw/, the recordings they were cut from)
 if (fs.existsSync(path.join(ROOT, 'sounds'))) for (const f of fs.readdirSync(path.join(ROOT, 'sounds'))) if (/\.wav$/.test(f)) files.set(`sounds/${f}`, fs.readFileSync(path.join(ROOT, 'sounds', f)));
 // the models the page loads (models/golfer.glb, trees.glb and props.glb, from tools/models/blender; not the showcase,
-// which only the model viewer uses)
+// which only the model viewer uses, nor crowd.glb: the arcade has no gallery)
 for (const f of ['golfer.glb', 'trees.glb', 'props.glb']) files.set(`models/${f}`, fs.readFileSync(path.join(ROOT, 'models', f)));
 
 const { hits, soft } = scan(page);

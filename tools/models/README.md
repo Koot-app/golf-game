@@ -5,20 +5,23 @@ This file describes how each one maps onto the game's code.
 
 ## How the game uses them
 
-`index.html` loads `models/golfer.glb`, `models/trees.glb` and `models/props.glb` at the top of its main script. It
+`index.html` loads `models/golfer.glb`, `models/trees.glb`, `models/props.glb` and `models/crowd.glb` at the top of its main script. It
 reads them with `loadGLB()`, a few lines of its own: the content security policy doesn't allow three's GLTFLoader from
 the CDN.
 
-- **Fallback.** If a file fails or takes longer than 8 s, `MODELS.golfer`, `MODELS.trees` or `MODELS.props` is null.
-  The game then draws the old figure, the cone trees, and a plain pole and flag (no washer, bench or grass tufts).
-- **Arcade.** `tools/arcade/build.js` copies the three files into `arcade/models/`. Rebuild the arcade after re-exporting.
-- **Tests.** `tools/test/models.js` checks that the models load and are used.
+- **Fallback.** If a file fails or takes longer than 8 s, `MODELS.golfer`, `MODELS.trees`, `MODELS.props` or
+  `MODELS.crowd` is null. The game then draws the old figure, the cone trees, a plain pole and flag (no washer, bench
+  or grass tufts), and the old body-and-head spectators.
+- **Arcade.** `tools/arcade/build.js` copies golfer, trees and props into `arcade/models/`. The arcade has no gallery,
+  so it neither loads nor copies `crowd.glb`. Rebuild the arcade after re-exporting.
+- **Tests.** `tools/test/models.js` checks that the models load and are used; `tools/test/gallery.js` checks the crowd.
 
 | File | What's in it | Triangles |
 |---|---|---|
 | `models/golfer.glb` | `golfer_head`, `golfer_chest`, `golfer_belly`, `golfer_hips` (belt included), `golfer_shoe`, `golfer_hand` | 544 · 270 · 144 · 180 · 278 · 96 |
 | `models/trees.glb` | `tree_pine`, `tree_fir`, `tree_broadleaf`, `tree_trunk` | 128 · 140 · 200 · 42 |
 | `models/props.glb` | `prop_pole`, `prop_flag`, `prop_marker`, `prop_tuft`, `prop_washer`, `prop_bench` | 90 · 30 · 80 · 7 · 60 · 156 |
+| `models/crowd.glb` | `crowd_cap`, `crowd_crossed`, `crowd_hat`, `crowd_umbrella`, `crowd_far` | 176 · 188 · 206 · 210 · 32 |
 | `models/golfer_showcase.glb` | the whole golfer at address with a driver, posed as one static model (for menus or a showcase) | 2,750 |
 
 Every model is authored in the game's own coordinates, with +Y up. glTF's axes are the game's axes, so nothing needs
@@ -85,6 +88,22 @@ Each prop is made at a unit size and scaled where it's used:
 
 The pole, flag, markers and tufts carry `COLOR_0` (light and shade) that multiplies the game's colour.
 
+## Crowd → `FIGS` and `buildGallery()` in index.html
+
+The gallery's spectators (tour only: the Blackwater Championship, and every invitational once you've won it). Each
+stands at the origin, about 1.74 m tall, facing +Z; the game turns each one to face the play in front of them.
+
+- **Kinds.** `crowd_cap` (arms at the sides), `crowd_crossed` (arms folded, hair), `crowd_hat` (sun hat, hands behind
+  the back), `crowd_umbrella` (a golf umbrella up). `FIGS.weights` sets the mix: 37 · 28 · 27 · 8%.
+- **The far stand-in.** `crowd_far` is legs, a body and a head (32 triangles). `galleryLOD` draws everyone more than
+  `FIGS.near` (70 m) from the camera, or behind it, as the stand-in, and re-sorts the people when the camera moves 6 m
+  or turns. On the 5th (2,204 people) the crowd draws about 108k triangles; the old figures drew 203k.
+- **Colours.** `COLOR_0` doesn't colour the figure. Its red and blue say which of the person's own five colours a face
+  takes: skin 0,0 · shirt 1,0 · trousers 0,1 · cap, hat or umbrella 1,1 · hair 1,1 with alpha 0. Its green is the
+  shading (a little darker low down). `crowdMaterial()` paints them from five per-person instance attributes.
+- **Chipping.** The chip view draws its own ground round the green with the course sunk below it. The people that ground
+  covers are raised onto it (`galleryChipLift`); before, the whole ring round the green was hidden under it.
+
 ## Rebuilding
 
 Open Blender with the MCP add-on (or the Scripting tab) and run:
@@ -95,7 +114,8 @@ exec(open(HERE + r'\build_all.py', encoding='utf-8').read())
 ```
 
 The run rebuilds every model, re-exports `models/*.glb`, re-renders `previews/*.png`, and saves
-`back9_models.blend`. The sizes, colours and shapes are at the top of `golfer.py`, `trees.py` and `props.py`.
+`back9_models.blend`. The sizes, colours and shapes are at the top of `golfer.py`, `trees.py`, `props.py` and
+`crowd.py`.
 
 ## Viewer
 

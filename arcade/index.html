@@ -6104,8 +6104,8 @@
       }
       const MODELS = await Promise.race([
         Promise.all(['golfer', 'trees', 'props'].map((f) => loadGLB(`models/${f}.glb`).catch((e) => { console.warn('models:', e.message); return null; }))),
-        new Promise((ok) => setTimeout(() => ok([null, null, null]), 8000)),
-      ]).then(([golfer, trees, props]) => ({ golfer, trees, props }));
+        new Promise((ok) => setTimeout(() => ok([null, null, null, null]), 8000)),
+      ]).then(([golfer, trees, props, crowd]) => ({ golfer, trees, props, crowd }));
 
       const YD = 0.9144, MPH = 0.44704, D2R = Math.PI / 180, R2D = 180 / Math.PI, RPM2RAD = Math.PI / 30;
       const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -7222,6 +7222,7 @@
       let chipReadU = 0.5;
       let chipRead = null;
       let chipBase = 0;
+      let chipBox = null;
       const PUTTER_RIG = { stand: 0.42, head: 'putter' };
       const fmtFtIn = (m) => { const inches = Math.round(Math.abs(m) / INCH), ft = Math.floor(inches / 12); return ft ? `${ft} ft ${inches % 12} in` : `${inches} in`; };
 
@@ -8966,7 +8967,8 @@
         while (grp.children.length) {
           const o = grp.children.pop();
           if (o.geometry) o.geometry.dispose();
-          if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+          if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.userData.keep || m.dispose());
+          if (o.isInstancedMesh) o.dispose();
           if (o.userData.textures) o.userData.textures.forEach((t) => t.dispose());
         }
       }
@@ -9992,7 +9994,7 @@
         for (const { c, R } of dipsHere) { ix0 = Math.min(ix0, c.x - R); ix1 = Math.max(ix1, c.x + R); iz0 = Math.min(iz0, c.z - R); iz1 = Math.max(iz1, c.z + R); }
         let hMin = 0;
         for (let x = ix0; x <= ix1; x += 3) for (let z = iz0; z <= iz1; z += 3) hMin = Math.min(hMin, green.h(x, z));
-        chipBase = hMin - 0.35;
+        chipBase = hMin - 0.35; chipBox = { ix0, ix1, iz0, iz1, fade };
         const x0 = ix0 - fade, z0 = iz0 - fade, nx = Math.ceil((ix1 - ix0 + 2 * fade) / step), nz = Math.ceil((iz1 - iz0 + 2 * fade) / step);
         const pos = new Float32Array((nx + 1) * (nz + 1) * 3), col = new Float32Array((nx + 1) * (nz + 1) * 3), idx = [];
         const c = new THREE.Color(), r = rng32(31), onHoleDips = hp.on && !!hole.dips && hole.dips.length > 0;
