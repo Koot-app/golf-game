@@ -10547,6 +10547,21 @@
         // × ln(forgiveness), held to ringMin–ringMax. A club with no model (the range's, the developer tools') is 1. Chips
         // and putts keep theirs (a putter's ring is its own gate already). The numbers are mine.
         ringPerLn: 0.08, ringMin: 0.94, ringMax: 1.12,
+        // THE PURE STRIKE (user request 2026-12-07: "the game improvement iron gets a larger ring, so the user has an easier
+        // time contacting the ball ... although the spread is pretty good, even a mishit lands the ball close to target.
+        // The spread can not be as tight as a clean hit with a muscleback can. And the muscleback has the smaller ring, so
+        // the player has to use their own skill to hit a clean strike, and the reward is the tighter spread"). A full
+        // swing whose ring passes through the ball is clean (q = 1), fading to a mishit (q = 0) over `fade` ring widths
+        // past it. A club's bladeness (club.blade: 0 the most forgiving head of its kind, 1 the least, from its sweet spot
+        // and face twist against `head`'s range; worn shafts don't count) then sets: on a clean hit, the game's own random
+        // scatter (path, face, strike) × (1 − tight × blade); on a mishit, the mishit's own scatter (the contact penalty's)
+        // × mishGI … mishMB by bladeness. `kind` scales it all by the kind of club: the irons and wedges, where blades and
+        // cavities differ; the drivers and woods are left as they were (at 0.5 a clean drive flew 20–40% straighter, which
+        // was a change to every tee shot, not this). A club with no model is as it was. The numbers are mine.
+        // (cleanWork: on a clean hit, the curve put on by what wasn't set up (the swing's own path, the scatter) is no more
+        // than this club work's; the shape set up at address keeps the club's own work, so a blade still shapes best)
+        pure: { fade: 1, tight: 0.1, mishGI: 0.8, mishMB: 1.15, cleanWork: 0.5, kind: { iron: 1, wedge: 1, driver: 0, wood: 0 },
+          head: { driver: [0.76, 1.56], wood: [0.87, 1.26], iron: [0.77, 3.70], wedge: [1.0, 1.91] } },
         contactFull: 0.21,              // at this miss or more (6 ring widths) the contact factor is at its maximum
         cxContact: 2.0,                 // contact factor at a full miss (+40% per ring width); compounds with the other factors
         fxWidth: 0.28,                  // on-screen length of a 100% backswing, as a fraction of the window width
@@ -10891,6 +10906,17 @@
       // Swing numbers + setup + club + conditions -> launch conditions.
       // the swing ring's radius for a club (chip: a chip's, the same for every club)
       const ringOf = (club, chip = false) => TUNE.contactFree * (chip ? 1 : (club && club.ringK) || 1);
+      // THE PURE STRIKE: q (1 clean … 0 a mishit), the club's bladeness, and the two scatter multipliers (a: the game's own
+      // random scatter, b: the mishit's). A chip, or a club with no model, is as it was (a = b = 1).
+      function pureOf(club, miss, ring, chip = false) {
+        const P = TUNE.pure, q = clamp(1 - (Math.abs(miss || 0) - ring) / (ring * P.fade), 0, 1);
+        const blade = !chip && club && Number.isFinite(club.blade) ? club.blade : null;
+        if (blade === null) return { q, blade, a: 1, b: 1, k: 0 };
+        const kk = P.kind[club.bladeKind] ?? 1;
+        const a = 1 - P.tight * blade * kk * q;
+        const b = lerp(1 + kk * (lerp(P.mishGI, P.mishMB, blade) - 1), 1, q);
+        return { q, blade, a, b, k: kk };
+      }
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
         const lie = LIES[env.lie], slope = slopeOf(env);
         // SLOPED LIES: the angles the spin, speed, side and difficulty follow (to slopeMax), and the launch (to a bunker face's)
@@ -10918,6 +10944,9 @@
         const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
         const bsPower = powerFromBackswing(sw.bs) * chipK;
         const ring = ringOf(club, !!align);                // the swing ring's radius (THE RING BY THE CLUB)
+        // THE PURE STRIKE (TUNE.pure): how clean the strike was (1 = the ring through the ball), and what that does to this
+        // club's scatter: pureA on the game's own random scatter, pureB on the mishit's (the contact penalty's) scatter
+        const pure = pureOf(club, sw.miss, ring, !!align);
 
         // 1. World swing path
         let thM = sw.thetaMouse;
@@ -10937,7 +10966,7 @@
         // Swing audit S2.11: in the no-scatter preview (env.stock) too, so the aim line, the bag's numbers and the shape
         // presets show it (it was left out, and the preview finished where no real shot averaged).
         const bent = club.lieBias || 0;
-        const path = stanceDir + thM + bent + (!env.stock ? TUNE.basePathDeg * dexSpread * consist * bell() : 0);
+        const path = stanceDir + thM + bent + (!env.stock ? TUNE.basePathDeg * dexSpread * consist * pure.a * bell() : 0);
 
         // 2. Loft the player is asking for.  AUDIT 6: the club's spin floor also limits how far it can be de-lofted.
         //    setup.traj is the HEIGHT level chosen at address: -2 / -1 = lower (de-lofted: less backspin, more run),
@@ -11092,7 +11121,7 @@
         // 5. Strike centredness: the player's own wobble, plus baseline dexterity & complexity misses.
         const sig = sw.sigma * steady * (1 + TUNE.cxWobble * complexity);
         let strike = (sig * TUNE.strikeMmPerPx + lie.strike * dexRisk + TUNE.slopeBelowMm * Math.max(0, -slSide) + TUNE.decelStrikeMm * decelCost) * side;
-        if (!env.stock) strike += (TUNE.baseStrikeMm * dexSpread * clubSpread * consist + TUNE.cxStrikeMm * complexity) * bell();
+        if (!env.stock) strike += (TUNE.baseStrikeMm * dexSpread * clubSpread * consist * pure.a + TUNE.cxStrikeMm * complexity * pure.b) * bell();
         strike *= comp === 'tilted' ? 1 + Math.min(0.6, tilt * 0.8) : 1;
         strike = clamp(strike, -TUNE.strikeMaxMm, TUNE.strikeMaxMm);          // - heel / + toe
         const mm = Math.abs(strike);
@@ -11133,7 +11162,7 @@
         }
 
         // 7. Face, launch direction.  Baseline dexterity & complexity spread face timing (amplified on low-spin clubs).
-        const faceErr = !env.stock ? (TUNE.baseFaceDeg * dexSpread * clubSpread * consist + TUNE.cxFaceDeg * complexity) * bell() : 0;
+        const faceErr = !env.stock ? (TUNE.baseFaceDeg * dexSpread * clubSpread * consist * pure.a + TUNE.cxFaceDeg * complexity * pure.b) * bell() : 0;
         // SLOPED LIES: across a slope the face's loft leans, so it points off line: left with the ball above the feet,
         // right below them, by atan(tan loft × sin angle): a wedge's far more than a driver's. The golfer allows for
         // part of it (slopeSideK of it is left); the path stays, so it starts that way and curves on (a draw, a fade).
@@ -11148,7 +11177,9 @@
         // 8. Spin axis, then what the shape does to the flight: a draw comes out lower with less spin and releases
         //    on landing; a fade climbs, spins more and sits down.  shape: -1 = full draw ... +1 = full fade.
         const dynLoft = Math.max(4, club.dynLoft + loftDelta + lieLaunch + slLaunch);     // (SLOPED LIES, and a bunker face's own slope)
-        const axis = clamp(ftp * club.work * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
+        // (THE PURE STRIKE: on a clean hit, the face-to-path that wasn't set up curves with no more than cleanWork)
+        const ftpSet = faceDir - stanceDir, workErr = lerp(club.work, Math.min(club.work, TUNE.pure.cleanWork), pure.q * pure.k);
+        const axis = clamp((ftpSet * club.work + (ftp - ftpSet) * workErr) * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
         // a full shape is reached at shapeFullDeg of axis tilt, more for lofted clubs (a wedge needs far more tilt to bend
         // the same share of its carry), so a solved draw has a similar character with every club
         const shape = clamp(axis / Math.max(TUNE.shapeFullDeg, dynLoft * TUNE.shapeFullPerLoft), -1, 1);
@@ -11190,7 +11221,7 @@
 
         return {
           thetaMouse: thM, path, faceDyn, ftp, hla, vla, axis, strike, dynLoft, smash, clubSpeed, ballSpeed, spin,
-          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring,
+          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring, pure,
           // swing audit S7.3: a low-lofted club gets less of the in-air part (shapeAir), so it gets more of the ground part:
           // up to shapeRollLow x the release below shapeLoftLo, fading to 1x at shapeLoftHi. A driver's draw runs ~15 yds
           // past its fade and finishes ~10 past it, as the tuning comment says (was 4-6).
@@ -20663,6 +20694,12 @@
         // THE RING BY THE CLUB: its forgiveness against the base club, as the pro shop's bar reads it (TUNE.ringPerLn)
         const fg = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1)) / (out.consist || 1);
         out.ringK = clamp(1 + TUNE.ringPerLn * Math.log(fg), TUNE.ringMin, TUNE.ringMax);
+        // THE PURE STRIKE: its bladeness among its kind, by the head alone (sweet spot and twist; worn shafts aside)
+        const hr = TUNE.pure.head[m.kind];
+        if (hr) {
+          const head = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1));
+          out.blade = clamp(Math.log(hr[1] / head) / Math.log(hr[1] / hr[0]), 0, 1); out.bladeKind = m.kind;
+        }
         // an iron set's high shots: cheaper for a forgiving set, dearer for a blade (TUNE.highCxBlade, computeImpact's cx.height)
         if (m.kind === 'iron' && out.work !== undefined && out.work !== b.work) {
           const r = out.work / b.work;
@@ -26946,7 +26983,7 @@
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
-        TRACE, luxInHand, ringOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
+        TRACE, luxInHand, ringOf, pureOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },     // (the golfer: tools/test/golfer-rig.js)

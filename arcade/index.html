@@ -6110,6 +6110,8 @@
         fitMishit: 0.85,
         contactFree: 0.035,
         ringPerLn: 0.08, ringMin: 0.94, ringMax: 1.12,
+        pure: { fade: 1, tight: 0.1, mishGI: 0.8, mishMB: 1.15, cleanWork: 0.5, kind: { iron: 1, wedge: 1, driver: 0, wood: 0 },
+          head: { driver: [0.76, 1.56], wood: [0.87, 1.26], iron: [0.77, 3.70], wedge: [1.0, 1.91] } },
         contactFull: 0.21,
         cxContact: 2.0,
         fxWidth: 0.28,
@@ -6317,6 +6319,15 @@
       }
 
       const ringOf = (club, chip = false) => TUNE.contactFree * (chip ? 1 : (club && club.ringK) || 1);
+      function pureOf(club, miss, ring, chip = false) {
+        const P = TUNE.pure, q = clamp(1 - (Math.abs(miss || 0) - ring) / (ring * P.fade), 0, 1);
+        const blade = !chip && club && Number.isFinite(club.blade) ? club.blade : null;
+        if (blade === null) return { q, blade, a: 1, b: 1, k: 0 };
+        const kk = P.kind[club.bladeKind] ?? 1;
+        const a = 1 - P.tight * blade * kk * q;
+        const b = lerp(1 + kk * (lerp(P.mishGI, P.mishMB, blade) - 1), 1, q);
+        return { q, blade, a, b, k: kk };
+      }
       function computeImpact(sw, setup, club, env, rnd = Math.random) {
         const lie = LIES[env.lie], slope = slopeOf(env);
         const slUp = clamp(slope.up, -TUNE.slopeMax, TUNE.slopeMax), slSide = clamp(slope.side, -TUNE.slopeMax, TUNE.slopeMax);
@@ -6335,13 +6346,14 @@
         const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
         const bsPower = powerFromBackswing(sw.bs) * chipK;
         const ring = ringOf(club, !!align);
+        const pure = pureOf(club, sw.miss, ring, !!align);
 
         let thM = sw.thetaMouse;
         if (comp === 'tilted') thM *= 1 + Math.min(0.6, tilt * 0.8);
         thM = clamp(thM, -15, 15);
         const consist = club.consist || 1;
         const bent = club.lieBias || 0;
-        const path = stanceDir + thM + bent + (!env.stock ? TUNE.basePathDeg * dexSpread * consist * bell() : 0);
+        const path = stanceDir + thM + bent + (!env.stock ? TUNE.basePathDeg * dexSpread * consist * pure.a * bell() : 0);
 
         const traj = setup.traj || 0;
         if (traj) flags.push(`${traj < 0 ? 'LOW' : 'HIGH'} ${Math.abs(traj)}`);
@@ -6422,7 +6434,7 @@
 
         const sig = sw.sigma * steady * (1 + TUNE.cxWobble * complexity);
         let strike = (sig * TUNE.strikeMmPerPx + lie.strike * dexRisk + TUNE.slopeBelowMm * Math.max(0, -slSide) + TUNE.decelStrikeMm * decelCost) * side;
-        if (!env.stock) strike += (TUNE.baseStrikeMm * dexSpread * clubSpread * consist + TUNE.cxStrikeMm * complexity) * bell();
+        if (!env.stock) strike += (TUNE.baseStrikeMm * dexSpread * clubSpread * consist * pure.a + TUNE.cxStrikeMm * complexity * pure.b) * bell();
         strike *= comp === 'tilted' ? 1 + Math.min(0.6, tilt * 0.8) : 1;
         strike = clamp(strike, -TUNE.strikeMaxMm, TUNE.strikeMaxMm);
         const mm = Math.abs(strike);
@@ -6456,7 +6468,7 @@
           else { flags.push('FAT'); flubSpeed = 0.38; flubSpin = 0.5; }
         }
 
-        const faceErr = !env.stock ? (TUNE.baseFaceDeg * dexSpread * clubSpread * consist + TUNE.cxFaceDeg * complexity) * bell() : 0;
+        const faceErr = !env.stock ? (TUNE.baseFaceDeg * dexSpread * clubSpread * consist * pure.a + TUNE.cxFaceDeg * complexity * pure.b) * bell() : 0;
         const sideFace = slSide ? -TUNE.slopeSideK * Math.atan(Math.tan(clamp(club.dynLoft + loftDelta, 0, 70) * D2R) * Math.sin(slSide * D2R)) * R2D : 0;
         const faceDyn = faceDir + twist + strike * TUNE.gearDegPerMm * club.gear + faceErr - (club.offset || 0) + bent + sideFace;
         const faceShare = clamp(0.85 - 0.0125 * (club.dynLoft + loftDelta - 12), 0.75, 0.85);
@@ -6464,7 +6476,8 @@
         const ftp = faceDyn - path;
 
         const dynLoft = Math.max(4, club.dynLoft + loftDelta + lieLaunch + slLaunch);
-        const axis = clamp(ftp * club.work * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
+        const ftpSet = faceDir - stanceDir, workErr = lerp(club.work, Math.min(club.work, TUNE.pure.cleanWork), pure.q * pure.k);
+        const axis = clamp((ftpSet * club.work + (ftp - ftpSet) * workErr) * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
         const shape = clamp(axis / Math.max(TUNE.shapeFullDeg, dynLoft * TUNE.shapeFullPerLoft), -1, 1);
         const shapeAir = shape * clamp((dynLoft - TUNE.shapeLoftLo) / (TUNE.shapeLoftHi - TUNE.shapeLoftLo), TUNE.shapeAirMin, 1);
         const spinLaunch = (spinCtl > 0 ? TUNE.spinMoreLaunch : spinCtl < 0 ? TUNE.spinLessLaunch : 0) * spinAuth;
@@ -6489,7 +6502,7 @@
 
         return {
           thetaMouse: thM, path, faceDyn, ftp, hla, vla, axis, strike, dynLoft, smash, clubSpeed, ballSpeed, spin,
-          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring,
+          twist, decel, overswing, comp, flags, shape, complexity, cx, asked, dexRisk, fit, flop, spinCtl, spinAuth, ring, pure,
           release: -shape * lerp(TUNE.shapeRollLow, 1, clamp((dynLoft - TUNE.shapeLoftLo) / (TUNE.shapeLoftHi - TUNE.shapeLoftLo), 0, 1)) * (align ? TUNE.chipRelease : 1),
         };
       }
@@ -11652,6 +11665,11 @@
         if (out.work !== undefined && out.work !== b.work) out.shapeCx = b.work / out.work;
         const fg = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1)) / (out.consist || 1);
         out.ringK = clamp(1 + TUNE.ringPerLn * Math.log(fg), TUNE.ringMin, TUNE.ringMax);
+        const hr = TUNE.pure.head[m.kind];
+        if (hr) {
+          const head = ((out.sweet ?? b.sweet) / b.sweet) / Math.sqrt((out.gear ?? b.gear ?? 1) / (b.gear || 1));
+          out.blade = clamp(Math.log(hr[1] / head) / Math.log(hr[1] / hr[0]), 0, 1); out.bladeKind = m.kind;
+        }
         if (m.kind === 'iron' && out.work !== undefined && out.work !== b.work) {
           const r = out.work / b.work;
           out.highCx = r >= 1 ? 1 + (r - 1) * TUNE.highCxBlade : lerp(TUNE.highCxGi, 1, clamp((r - 0.45) / 0.55, 0, 1));
@@ -13840,7 +13858,7 @@
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,
         openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },
-        TRACE, luxInHand, ringOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },
+        TRACE, luxInHand, ringOf, pureOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },
         get shot() { return shot; }, get telemetry() { return telemetry; }, get green() { return green; }, get puttRun() { return puttRun; }, get puttTel() { return puttTel; }, get markRead() { return markRead; }, get paceRead() { return markRead; }
