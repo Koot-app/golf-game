@@ -10555,12 +10555,14 @@
         // past it. A club's bladeness (club.blade: 0 the most forgiving head of its kind, 1 the least, from its sweet spot
         // and face twist against `head`'s range; worn shafts don't count) then sets: on a clean hit, the game's own random
         // scatter (path, face, strike) × (1 − tight × blade); on a mishit, the mishit's own scatter (the contact penalty's)
-        // × mishGI … mishMB by bladeness. `kind` scales it all by the kind of club: the irons and wedges, where blades and
-        // cavities differ; the drivers and woods are left as they were (at 0.5 a clean drive flew 20–40% straighter, which
-        // was a change to every tee shot, not this). A club with no model is as it was. The numbers are mine.
-        // (cleanWork: on a clean hit, the curve put on by what wasn't set up (the swing's own path, the scatter) is no more
-        // than this club work's; the shape set up at address keeps the club's own work, so a blade still shapes best)
-        pure: { fade: 1, tight: 0.1, mishGI: 0.8, mishMB: 1.15, cleanWork: 0.5, kind: { iron: 1, wedge: 1, driver: 0, wood: 0 },
+        // × mishGI … mishMB by bladeness. `kind` scales it all by the kind of club: the irons and wedges in full, where
+        // blades and cavities differ; the drivers at half (user request 2026-12-08: "apply the pure strike to drivers too,
+        // but smaller"); the woods not at all. A club with no model is as it was. The numbers are mine.
+        // (cleanWork, by kind: on a clean hit, the curve put on by what wasn't set up (the swing's own path, the scatter) is
+        // no more than this club work's; the shape set up at address keeps the club's own work, so a blade still shapes best.
+        // The driver's is the most forgiving driver's own work (0.85 × 0.82), so a forgiving driver's clean drive is as it was
+        // and only the less forgiving heads straighten; at the irons' 0.5 every clean drive flew 5–40% straighter.)
+        pure: { fade: 1, tight: 0.1, mishGI: 0.8, mishMB: 1.15, cleanWork: { iron: 0.5, wedge: 0.5, driver: 0.7, wood: 0.5 }, kind: { iron: 1, wedge: 1, driver: 0.5, wood: 0 },
           head: { driver: [0.76, 1.56], wood: [0.87, 1.26], iron: [0.77, 3.70], wedge: [1.0, 1.91] } },
         contactFull: 0.21,              // at this miss or more (6 ring widths) the contact factor is at its maximum
         cxContact: 2.0,                 // contact factor at a full miss (+40% per ring width); compounds with the other factors
@@ -11178,7 +11180,7 @@
         //    on landing; a fade climbs, spins more and sits down.  shape: -1 = full draw ... +1 = full fade.
         const dynLoft = Math.max(4, club.dynLoft + loftDelta + lieLaunch + slLaunch);     // (SLOPED LIES, and a bunker face's own slope)
         // (THE PURE STRIKE: on a clean hit, the face-to-path that wasn't set up curves with no more than cleanWork)
-        const ftpSet = faceDir - stanceDir, workErr = lerp(club.work, Math.min(club.work, TUNE.pure.cleanWork), pure.q * pure.k);
+        const ftpSet = faceDir - stanceDir, workErr = lerp(club.work, Math.min(club.work, TUNE.pure.cleanWork[club.bladeKind] ?? 0.5), pure.q * pure.k);
         const axis = clamp((ftpSet * club.work + (ftp - ftpSet) * workErr) * axisGainFor(dynLoft) * shapeBoost(ftp) + strike * club.bulge * lowSpinMult, -TUNE.axisMax, TUNE.axisMax);
         // a full shape is reached at shapeFullDeg of axis tilt, more for lofted clubs (a wedge needs far more tilt to bend
         // the same share of its carry), so a solved draw has a similar character with every club

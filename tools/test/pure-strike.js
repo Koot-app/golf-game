@@ -9,7 +9,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
   const g = window.__golf, S = g.state, T = g.TUNE, YD = 0.9144, out = [], ok = (c, m) => out.push(`${c ? 'PASS' : 'FAIL'} ${m}`);
-  const P0 = JSON.parse(JSON.stringify(T.pure)), OFF = { tight: 0, cleanWork: 99, mishGI: 1, mishMB: 1 };
+  const P0 = JSON.parse(JSON.stringify(T.pure)), OFF = { tight: 0, cleanWork: { iron: 99, wedge: 99, driver: 99, wood: 99 }, mishGI: 1, mishMB: 1 };
   const slotOf = { driver: 0, iron: 7, wedge: 12 };
   // side spread (yds) of N swings with model id in its slot: clean, or mishit (2.5 ring widths off)
   const side = (id, mode, dex = 5, off = false, N = 150) => {
@@ -57,9 +57,16 @@
   // wedges: a tour wedge clean beats a cavity wedge clean, the cavity forgives the mishit
   const vc = side('w-vokey', 'clean'), cc = side('w-cb12', 'clean'), vm = side('w-vokey', 'mis'), cm = side('w-cb12', 'mis');
   ok(vc <= cc && cm < vm, `sand wedge, Dex 5: Vokey clean ${f1(vc)} vs CB 12 ${f1(cc)}; mishit ${f1(vm)} vs ${f1(cm)}`);
-  // drivers: unchanged
-  const d = ['d-td', 'd-g440k'].map((id) => [side(id, 'clean', 5, false, 100), side(id, 'clean', 5, true, 100), side(id, 'mis', 5, false, 100), side(id, 'mis', 5, true, 100)]);
-  ok(d.every(([a, b, c, e]) => a === b && c === e), `drivers as they were: ${d.map(([a, , c]) => `${f1(a)} / ${f1(c)}`).join(' · ')} (clean / mishit)`);
+  // drivers, at half strength (user request 2026-12-08: "apply the pure strike to drivers too, but smaller")
+  const [td, gk] = ['d-td', 'd-g440k'].map((id) => ({ c: side(id, 'clean', 5, false, 150), c0: side(id, 'clean', 5, true, 150), m: side(id, 'mis', 5, false, 150), m0: side(id, 'mis', 5, true, 150) }));
+  out.push(`  Dex 5, driver side spread (yds): Triple Diamond clean ${f1(td.c)} (was ${f1(td.c0)}), mishit ${f1(td.m)} (was ${f1(td.m0)}) · G440 K clean ${f1(gk.c)} (was ${f1(gk.c0)}), mishit ${f1(gk.m)} (was ${f1(gk.m0)})`);
+  ok(td.c < td.c0 * 0.92 && td.c > td.c0 * 0.75, `a low-spin driver's clean drive straightens, by less than an iron's (${f1(td.c0)} → ${f1(td.c)})`);
+  ok(Math.abs(gk.c - gk.c0) < 0.05 && gk.m < gk.m0 && td.m >= td.m0, `the most forgiving driver's clean drive is as it was (${f1(gk.c)}); its mishit lands closer (${f1(gk.m0)} → ${f1(gk.m)}), the low-spin head's no closer`);
+  ok(td.c > gk.c, `smaller than the irons': a clean low-spin drive still spreads wider than the most forgiving driver's (${f1(td.c)} vs ${f1(gk.c)})`);
+  // the woods: unchanged
+  slotOf.wood = 1;
+  const w = ['f-td', 'f-g440k'].map((id) => [side(id, 'clean', 5, false, 80), side(id, 'clean', 5, true, 80), side(id, 'mis', 5, false, 80), side(id, 'mis', 5, true, 80)]);
+  ok(w.every(([a, b, c, e]) => a === b && c === e), `fairway woods as they were: ${w.map(([a, , c]) => `${f1(a)} / ${f1(c)}`).join(' · ')} (clean / mishit)`);
   // a shape set up at address keeps the blade's work: a fade curves more with the blade, clean hit or not
   const ax = (id) => { const c = { ...g.BASE_CLUBS[7], ...g.modelMods(g.CLUB_MODELS[id], 7) }; return g.computeImpact({ bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, { face: 2, ballPos: 0, stance: -2, traj: 0, spinCtl: 0 }, c, { lie: 'fairway', slope: 'flat', power: 5, dex: 5, composure: 5, badStreak: 0, teed: false, stock: true }, () => 0.5).axis; };
   ok(ax('i-wmb') > ax('i-qimax') * 2, `a fade set up at address: the blade still shapes it (axis ${ax('i-wmb').toFixed(1)}° vs ${ax('i-qimax').toFixed(1)}°)`);
