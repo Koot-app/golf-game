@@ -110,6 +110,9 @@ async function getCareer(id) {
   const [d] = await redis([['HGET', `golf:career:${id}`, 'data']]), c = parse(d), S = await getSeason();
   return c && typeof c === 'object' && seasonOf(c) < S.no ? freshCareer(normCareer(c), S) : c;     // (last season's: as it will be)
 }
+// who in a friend round holds the Blackwater Championship's title (user request 2026-12-08: a champion's gallery comes
+// to the course for everyone playing them, on their screens too). Read from the careers the accept / start reads anyway.
+const champsOf = (ids, cs) => ids.filter((p, k) => cs[k] && Array.isArray(cs[k].titles) && cs[k].titles.some((t) => t && t.id === 'blackwater'));
 // a challenge from a season that has ended, still pending or being played: called off, nothing paid (see the top)
 const seasonOver = (ch, S) => (ch.status === 'pending' || ch.status === 'open') && (ch.season || 1) < S.no;
 async function seasonEnd(ch) {
@@ -448,6 +451,7 @@ async function invAction(ch, action, me, b) {
       if (h.some((x) => x === null)) ch.why = 'nohcp';
       else { const lo = Math.min(...h); field.forEach((p, k) => { ch.strokes[p] = Math.min(18, Math.round(h[k] - lo)); }); ch.hcps = Object.fromEntries(field.map((p, k) => [p, h[k]])); }
     }
+    ch.champs = champsOf(field, cs);                           // (the champions' gallery, for everyone in it)
     ch.field = field; ch.status = 'open'; ch.started = Date.now();
     ch.deadline = ch.started + DAYS; ch.forfeits = {};
     await putCh(ch);
@@ -679,6 +683,7 @@ module.exports = async (req, res) => {
         const [cFrom, cTo] = await Promise.all([getCareer(ch.from), getCareer(ch.to)]);
         if (!cFrom || !cTo) throw fail(404, 'That player has no career');
         ch.strokes = strokesFor(ch, cFrom, cTo);               // the strokes as of now, fixed for the round
+        ch.champs = champsOf([ch.from, ch.to], [cFrom, cTo]);    // (the champions' gallery, for both)
         const E = escrowOf(ch), short = (p) => (p === me ? `You need $${E} to accept` : `${ch.names[p]} doesn't have $${E} any more`);
         // (audit 1.6: with escrow records a retry after a lost write takes nothing twice; an older challenge as before)
         const take = (p) => (ch.esc ? takeStake(p, ch, E, short(p)) : updateCareer(p, (c) => { if ((c.cash || 0) < E) throw fail(400, short(p)); c.cash -= E; }));

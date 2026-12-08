@@ -14358,9 +14358,12 @@
       //  that, or when you play against a friend, you have that crowd on the course with you ... a status symbol"): a
       //  career with the Championship's title has the gallery in every invitational, on every course, and in friend
       //  rounds (live ones too), on its own screen. Not in rival matches.
+      // (user request 2026-12-08: "your friends should be able to see it"): in a friend round the gallery is out when
+      //  anyone in it holds the title, on every player's screen (round.pvp.champs: the others who do, from the server)
       const galleryChamp = () => !!(career && (career.titles || []).some((x) => x.id === GALLERY.tour));
+      const pvpChamps = () => (round.pvp && round.pvp.champs) || [];
       const galleryOn = () => galleryReady && careerOn && round.on
-        && (round.tour ? round.tour.id === GALLERY.tour || galleryChamp() : !!round.pvp && galleryChamp());
+        && (round.tour ? round.tour.id === GALLERY.tour || galleryChamp() : !!round.pvp && (galleryChamp() || pvpChamps().length > 0));
       const gallery = { people: [], kinds: null, M: null, C: null, lodAt: null, stand: null, clearAt: null, objs: [], lift: 0 };
       // the stand's ground plan: its front edge `along` 0, running back from the green on its line in, w across
       const inStand = (st, x, z, pad = 0) => {
@@ -20212,8 +20215,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             career.pvpCard = { id, tier: ch.tier, format: ch.format, stake: ch.stake, vs: o, vsName: ch.names[o], deadline: ch.deadline, n: ch.strokes.player ? ch.strokes.n : 0, mine: ch.strokes.player === me, holes: [],
               ...(ch.live ? { live: true, toss: ch.toss, shots: [] } : {}) };     // (a live 1v1: who has the honour on the 1st; your shots as sent)
           }
-          careerSave();
         }
+        // (the others who hold the Championship's title, by name: their gallery comes to the course for you too; the
+        //  server notes them as the round starts: ch.champs)
+        career.pvpCard.champs = (ch.champs || []).filter((p) => p !== me && ch.names[p]).map((p) => ch.names[p]);
+        careerSave();
         closeClubhouse();
         setCourse(ch.tier, true);                            // (a career round: the career's conditions)
         openRoundIntro('pvp');
@@ -20249,7 +20255,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         $('btnRound').textContent = 'Leave the round';
         const give = holeStrokes(pc.n)[hp.holeIdx];
         toast(`${pc.inv ? `🏆 ${pc.host}'s invitational, vs ${pc.vsName}` : `vs ${pc.vsName}`} · ${FR_FMT[pc.format]}, ${money(pc.stake)}${pc.format === 'skins' ? ' a skin' : ''}\n${pc.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : pc.inv && !pc.n ? 'You get no strokes' : strokesText({ player: pc.n ? (pc.mine ? session.id : pc.vs) : null, n: pc.n }, { [pc.vs]: pc.vsName })}`
-          + `${give ? `\n${pc.mine ? 'You get' : `${pc.vsName} gets`} a stroke on this hole` : ''} · ${HOLE.name}, par ${HOLE.par}${feeTxt}`, feeTxt ? 4600 : 3600);
+          + `${give ? `\n${pc.mine ? 'You get' : `${pc.vsName} gets`} a stroke on this hole` : ''} · ${HOLE.name}, par ${HOLE.par}${feeTxt}`
+          + `${pvpChamps().length ? `\n👏 The gallery's out for ${pvpChamps().join(', ')}: Blackwater champion${pvpChamps().length > 1 ? 's' : ''}` : ''}`, feeTxt ? 4600 : 3600);
       }
       // after each hole of a friend round: the card in progress (saved), and the stroke on this hole if there is one
       function pvpAfterHole(i) {
