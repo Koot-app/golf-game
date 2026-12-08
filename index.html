@@ -15348,7 +15348,9 @@
       // reactions -22 to -27), and the intro on the 1st tee only.
       const CROWD = {
         files: { amb1: 'sounds/crowd/ambient-1.wav', amb2: 'sounds/crowd/ambient-2.wav', intro: 'sounds/crowd/intro.wav', roar: 'sounds/crowd/roar.wav', groan: 'sounds/crowd/groan.wav' },
-        vol: { ambient: 0.25, intro: 1, clap: 0.9, roar: 0.55, groan: 0.45 }, xfade: 1.2,
+        // (user 2026-12-07, after playing: "the crowd cheer is too loud, turn it down a little": the intro cheer and the
+        //  applause cut from it, about 3 dB down from intro 1, clap 0.9)
+        vol: { ambient: 0.25, intro: 0.7, clap: 0.65, roar: 0.55, groan: 0.45 }, xfade: 1.2,
         bufs: null, loading: false, fails: 0, out: null, mur: null, last: null, n: 0, heard: 0, introFor: null, intros: 0,
       };
       // the recordings, decoded (null until they are: the first call starts loading them)
