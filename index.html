@@ -27083,60 +27083,77 @@
       // The swing you just made, frozen where it was drawn and held while the ball flies: the trace, the straight line through
       // the ball, the line your downswing actually took (its best fit), where the ring crossed, and a short read of it.
       // Fades in as the address overlay fades out, so the two never show at once.
-      const REPLAY_HOLD_MS = 2400, REPLAY_FADE_MS = 700;
-      function drawSwingReplay(g) {
+      // (User request 2026-12-08: it sat mid-screen, over the ball in flight. Now a small reference strip at the bottom of the
+      // screen, just above the key hints, the swing drawn to scale in it; held twice as long, 4.8 s, as it's out of the way.)
+      const REPLAY_HOLD_MS = 4800, REPLAY_FADE_MS = 700, REPLAY = { traceW: 260, band: 26, gap: 10 };
+      function drawSwingReplay(g, W, H) {
         const R = swingReplay, age = performance.now() - R.t0;
         if (age > REPLAY_HOLD_MS + REPLAY_FADE_MS) { swingReplay = null; return; }
         const a = clamp(1 - (age - REPLAY_HOLD_MS) / REPLAY_FADE_MS, 0, 1) * (1 - fxAlpha);
         if (a < 0.02 || R.iImp < 0) return;
-        const { bx, by, k, ringR, px, tol } = R.g, S = R.S;
-        const X = (x) => bx + x * k, Y = (y) => by + y * k;
+        const { k: k0, ringR: ringR0, px, tol } = R.g, S = R.S;
         const theta = R.sw.thetaMouse, fit = R.sw.fit;
         const yi = S[R.iImp].y, clean = Math.abs(yi) / px <= tol;
         const kind = Math.abs(theta) < 1 ? 0 : theta > 0 ? 1 : -1;                 // along the line / in-to-out / out-to-in
         const col = kind === 0 ? '#ffffff' : kind > 0 ? '#35e0ff' : '#ffc24a';
-        const xL = X(Math.min(S[R.iTop].x, -0.3 * px)) - 30, xR = bx + Math.max(ringR * 5, 0.3 * px * k) + 30;
-        g.save();
-        g.globalAlpha = a; g.lineJoin = g.lineCap = 'round';
-        g.fillStyle = 'rgba(8,12,18,.55)'; g.beginPath(); g.roundRect(xL, by - 120, xR - xL, 210, 12); g.fill();
-        // the straight line through the ball
-        g.lineWidth = 1; g.setLineDash([5, 6]); g.strokeStyle = 'rgba(255,255,255,.45)';
-        g.beginPath(); g.moveTo(xL + 14, by); g.lineTo(xR - 14, by); g.stroke(); g.setLineDash([]);
-        // the trace: back in cyan, down and through in orange (as it was drawn live)
-        const trace = (i0, i1, c) => { if (i1 - i0 < 1) return; g.strokeStyle = c; g.lineWidth = 2.5; g.beginPath(); for (let i = i0; i <= i1; i++) { const p = S[i]; if (i === i0) g.moveTo(X(p.x), Y(p.y)); else g.lineTo(X(p.x), Y(p.y)); } g.stroke(); };
-        trace(0, R.iTop, 'rgba(53,224,255,.55)');
-        trace(R.iTop, S.length - 1, '#ff9a3d');
-        // the line the downswing took, carried on through the ball with an arrow
-        if (fit) {
-          const ya = (x) => Y(fit.y0 + fit.slope * (x - fit.x0));
-          const x0 = -0.32 * px, x1 = 0.3 * px, ex = X(x1), ey = ya(x1), ang = Math.atan2(ey - ya(x0), ex - X(x0));
-          g.strokeStyle = g.fillStyle = col; g.lineWidth = 2; g.setLineDash([9, 6]);
-          g.beginPath(); g.moveTo(X(x0), ya(x0)); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]);
-          g.beginPath(); g.moveTo(ex + 9 * Math.cos(ang), ey + 9 * Math.sin(ang));
-          g.lineTo(ex + 9 * Math.cos(ang + 2.5), ey + 9 * Math.sin(ang + 2.5)); g.lineTo(ex + 9 * Math.cos(ang - 2.5), ey + 9 * Math.sin(ang - 2.5)); g.closePath(); g.fill();
-        }
-        // where the ring crossed the ball's line
-        g.strokeStyle = g.fillStyle = clean ? '#5ee08a' : '#ff5d6c'; g.lineWidth = 2.5;
-        g.beginPath(); g.arc(bx, Y(yi), ringR, 0, 7); g.stroke();
-        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 3.5, 0, 7); g.fill();
         // the read
         const deg = Math.abs(theta).toFixed(1);
         const line1 = R.putt
           ? (kind === 0 ? 'Straight back and through' : kind > 0 ? `Down-right ${deg}° — pushes it right` : `Up-right ${deg}° — pulls it left`)
           : (kind === 0 ? 'Along the line — your set-up shape' : kind > 0 ? `In-to-out ${deg}° — adds draw` : `Out-to-in ${deg}° — adds fade`);
         const line2 = clean ? 'Ring came through the ball' : `Ring missed — passed ${yi < 0 ? 'above' : 'below'} the ball`;
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        const cx = (xL + xR) / 2;
-        g.font = '800 11px "Segoe UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('YOUR SWING', cx, by - 102);
-        g.font = '800 17px "Segoe UI", sans-serif'; g.fillStyle = col; g.fillText(line1, cx, by - 82);
-        g.font = '700 13px "Segoe UI", sans-serif'; g.fillStyle = clean ? '#5ee08a' : '#ff5d6c'; g.fillText(line2, cx, by + 70);
+        // the swing, in mouse counts: from the top of the backswing (or 30% back) to 30% through; scaled to fit the strip
+        const sx0 = Math.min(S[R.iTop].x, -0.3 * px), sx1 = Math.max(ringR0 * 5 / k0, 0.3 * px), k = REPLAY.traceW / (sx1 - sx0);
+        const ringR = Math.max(4, ringR0 * k / k0);
+        g.save();
+        g.font = '800 13px "Segoe UI", sans-serif';
+        const w1 = g.measureText(line1).width;
+        g.font = '700 11.5px "Segoe UI", sans-serif';
+        const textW = Math.max(w1, g.measureText(line2).width, 150);
+        const pw = Math.min(W - 24, REPLAY.traceW + REPLAY.gap * 3 + textW + 14), ph = REPLAY.band * 2 + 14;
+        // just above the key hints (when they show), centred
+        const hb = $('hint').getBoundingClientRect(), bottom = hb.height > 0 && hb.top > H * 0.6 ? hb.top - 8 : H - 16;
+        const pl = (W - pw) / 2, pt = bottom - ph, by = pt + ph / 2, bx = pl + REPLAY.gap - sx0 * k;
+        const X = (x) => bx + x * k, Y = (y) => by + y * k;
+        g.globalAlpha = a; g.lineJoin = g.lineCap = 'round';
+        g.fillStyle = 'rgba(8,12,18,.72)'; g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1;
+        g.beginPath(); g.roundRect(pl, pt, pw, ph, 10); g.fill(); g.stroke();
+        // the swing's own box (a wild swing stays inside it)
+        g.save(); g.beginPath(); g.rect(pl + 4, pt + 4, REPLAY.traceW + REPLAY.gap * 2 - 8, ph - 8); g.clip();
+        // the straight line through the ball
+        g.lineWidth = 1; g.setLineDash([4, 5]); g.strokeStyle = 'rgba(255,255,255,.4)';
+        g.beginPath(); g.moveTo(X(sx0), by); g.lineTo(X(sx1), by); g.stroke(); g.setLineDash([]);
+        // the trace: back in cyan, down and through in orange (as it was drawn live)
+        const trace = (i0, i1, c) => { if (i1 - i0 < 1) return; g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); for (let i = i0; i <= i1; i++) { const p = S[i]; if (i === i0) g.moveTo(X(p.x), Y(p.y)); else g.lineTo(X(p.x), Y(p.y)); } g.stroke(); };
+        trace(0, R.iTop, 'rgba(53,224,255,.55)');
+        trace(R.iTop, S.length - 1, '#ff9a3d');
+        // the line the downswing took, carried on through the ball with an arrow
+        if (fit) {
+          const ya = (x) => Y(fit.y0 + fit.slope * (x - fit.x0));
+          const x0 = -0.32 * px, x1 = 0.3 * px, ex = X(x1), ey = ya(x1), ang = Math.atan2(ey - ya(x0), ex - X(x0));
+          g.strokeStyle = g.fillStyle = col; g.lineWidth = 1.5; g.setLineDash([6, 4]);
+          g.beginPath(); g.moveTo(X(x0), ya(x0)); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]);
+          g.beginPath(); g.moveTo(ex + 6 * Math.cos(ang), ey + 6 * Math.sin(ang));
+          g.lineTo(ex + 6 * Math.cos(ang + 2.5), ey + 6 * Math.sin(ang + 2.5)); g.lineTo(ex + 6 * Math.cos(ang - 2.5), ey + 6 * Math.sin(ang - 2.5)); g.closePath(); g.fill();
+        }
+        // where the ring crossed the ball's line
+        g.strokeStyle = clean ? '#5ee08a' : '#ff5d6c'; g.lineWidth = 2;
+        g.beginPath(); g.arc(bx, Y(yi), ringR, 0, 7); g.stroke();
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 2.5, 0, 7); g.fill();
+        g.restore();
+        // the read, to the right of the swing
+        const tx = pl + REPLAY.traceW + REPLAY.gap * 3;
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.font = '800 9.5px "Segoe UI", sans-serif'; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText('YOUR SWING', tx, by - 17);
+        g.font = '800 13px "Segoe UI", sans-serif'; g.fillStyle = col; g.fillText(line1, tx, by);
+        g.font = '700 11.5px "Segoe UI", sans-serif'; g.fillStyle = clean ? '#5ee08a' : '#ff5d6c'; g.fillText(line2, tx, by + 17);
         g.restore();
       }
       function drawSwingFx() {
         const W = window.innerWidth, H = window.innerHeight, g = fctx;
         g.clearRect(0, 0, W, H);
         if (onGreenView() && (state.view === 'overhead' || state.view === 'scout')) drawPuttPlan(g, W, H);
-        if (swingReplay) drawSwingReplay(g);
+        if (swingReplay) drawSwingReplay(g, W, H);
         if (fxAlpha < 0.02) return;
         fxAnchor.set(0, rigY() + BALL_R + ballLift(), 0).project(camera);                 // where the ball sits on screen
         const bx = (fxAnchor.x * 0.5 + 0.5) * W, by = (-fxAnchor.y * 0.5 + 0.5) * H;
