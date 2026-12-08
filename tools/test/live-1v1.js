@@ -70,6 +70,10 @@
     if (!myTee && !theirTee && dThem > dMe + 0.05) { bad++; out.push(`      out of turn on hole ${g.hp.holeIdx + 1}: me ${dMe.toFixed(1)} m, them ${dThem.toFixed(1)} m`); }
     seq.push(`${g.hp.holeIdx + 1}:${Math.round(dMe)}`);
     g.hp.strokes++; strokes++;
+    // (a poll while the ball is still out there, before R walks to it: it stays my stroke. 2026-12-08: it handed the turn
+    // over and swallowed R, so the stroke never went and both players waited for ever)
+    g.liveTakeTurns();
+    if (g.npc.starting || g.lv.wait) { bad++; out.push(`      the turn went over mid-stroke on hole ${g.hp.holeIdx + 1} (wait=${g.lv.wait})`); g.npc.starting = false; g.lv.wait = null; }
     if (dMe < 20) { g.finishHole(); await sleep(400); continue; }
     // the two players get there differently (their scores differ on some holes)
     const k = ROLE === 'A' ? (dMe > 100 ? 0.3 : 0.1) : (dMe > 100 ? 0.25 + (g.hp.holeIdx % 3) * 0.1 : 0.05);

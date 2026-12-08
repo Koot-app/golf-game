@@ -20442,6 +20442,12 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (cb) lv.cb = cb;
         if (!liveOn() || !hp.on || !npc.plan || npc.busy) return;
         if (!lv.ready.me || !lv.ready.them) return liveWait('ready');
+        // your stroke is still in play (hit, not yet walked to: R, setupNextShot, sends it): still yours. (2026-12-08: a poll
+        // landing then read the stroke as played, handed the turn over and swallowed R, so it never went: both waited for ever)
+        if (lv.my.i === hp.holeIdx && hp.strokes > lv.my.n && !hp.done) {
+          if (npc.starting || lv.wait) { npc.starting = false; lv.wait = null; npcTurn = false; liveBar(); }
+          return;
+        }
         liveFeed();
         if (npc.k < npc.plan.length) {                       // one of their shots to watch
           lv.wait = null; npc.starting = false; npcTurn = true;
