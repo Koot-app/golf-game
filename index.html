@@ -10170,7 +10170,7 @@
       <div id="chTour">
         <div class="sh-top"><div class="ch-lead">Invitationals</div><button id="toHustle">⛳ Take on a local instead</button><span class="sh-cash" id="toCash"></span></div>
         <p class="ch-p">Nine holes of stroke play against all twelve rivals (sixteen at the Tour's championship). A big entry fee, a purse for the top three, and a trophy
-          for your trophy room if you win.</p>
+          for your trophy room if you win. Play them in order: a top-three finish opens the next one.</p>
         <div class="sh-list" id="toList"></div>
         <div class="ch-msg" id="toMsg"></div>
         <div class="ch-btns"><button id="toBack">Back to the clubhouse (Esc)</button></div>
@@ -10498,13 +10498,12 @@
         //  swing (about half its full carry), so the whole scale is chipping distances and a chip is no longer played in
         //  its first quarter. The flop is not scaled: it IS a long swing, and its speed is flopSpeed. Out of reach: more club.
         swing: 0.6,
-        // (user request, 2026-12-03: "I don't want it to be so long. We can use the landing zone the user has decided on, and
-        //  make a scale appropriate for that distance. This will give us a larger landing indicator zone") the swing guide
-        //  fits the chip lined up, as putting's Short / Medium / Lag scales fit the putt: its 100% is the smallest of these
-        //  steps (shares of the longest chip, CHIP.swing, or of a flop's whole swing) whose scaleFill still covers the far
-        //  end of the landing read. The landing band sits about two-thirds to most of the way back, and is as wide as it can
-        //  be. A step is a share of the swing's speed: the same landing spot is the same shot on every scale.
-        scaleSteps: [0.25, 0.35, 0.5, 0.7, 1], scaleFill: 0.85,
+        // (2026-12-03 to 12-07 the swing guide zoomed to fit each chip, as putting's scales do, CHIP.scaleSteps: its 100% the
+        //  smallest of 25 / 35 / 50 / 70 / 100% of the longest chip that covered the landing read. User, 2026-12-07: "for
+        //  short chips, it requires a very long stroke, and it shows a very long backswing. I want the chip to be more
+        //  representative of the distance": every chip took 57–80% of the guide, a 2-yd chip as much as a 30-yd one. Now
+        //  one scale for every chip (CHIP.swing, a flop's whole swing): a sand wedge's stock chip takes about 17% for 2 yds,
+        //  28% for 5, 39% for 10, 57% for 20 and 71% for 30.)
         // (CHIPPING AUDIT C1, user report 2026-12-03: "the flop shot carries too much distance ... very open club face, high
         //  trajectory, and pretty much stop". At flopLoft 10 / flopSpeed 0.68 with every launch capped at 55° a lob wedge's
         //  flop carried 46 yds and a sand wedge's 55, only a little higher than a High Soft chip. The blade laid wide open
@@ -10749,7 +10748,7 @@
         const flop = !!setup.flop && club.loft >= CHIP.flopMinLoft;
         if (flop) flags.push('FLOP');
         // the backswing's worth: a chip preset's swing is the short one (CHIP.swing), a flop's and a full swing's the whole;
-        // and a chip's own scale (setup.chipScale, fitted to the landing spot: CHIP.scaleSteps) is a share of that
+        // and a chip's own scale (setup.chipScale: readChipMarker sets it to the longest, chipScaleMax) is a share of that
         const chipMax = align && !flop ? CHIP.swing : 1, chipK = align ? clamp(setup.chipScale ?? chipMax, 0.05, chipMax) : 1;
         const bsPower = powerFromBackswing(sw.bs) * chipK;
 
@@ -11807,7 +11806,7 @@
       const state = {
         mode: 'range',                 // range | putt (G toggles) | chip (C toggles; automatic near the green on a hole)
         chipType: 'stock',             // CHIP_TYPES key: the shot-type preset applied at address in chip mode
-        chipScale: 0.6,                // a chip's 100% backswing as a share of the club's full swing (CHIP.scaleSteps; readChipMarker picks it)
+        chipScale: 0.6,                // a chip's 100% backswing as a share of the club's full swing (readChipMarker sets it: chipScaleMax)
         shotShape: 'straight',         // SHOT_SHAPES key: full-swing shape preset (range and hole)
         spinCtl: 0,                    // spin at address: -1 less (held off, shallow) / 0 normal / +1 more (crisp, low on the face) — B cycles
         shotSet: null,                 // the setup that preset last applied, so a club change can re-solve it if it was not tweaked
@@ -14933,14 +14932,6 @@
       }
       // the longest a chip's scale goes: CHIP.swing of the club's full swing, or a flop's whole swing (as computeImpact has it)
       const chipScaleMax = () => (CHIP_TYPES[state.chipType].flop && CLUBS[state.club].loft >= CHIP.flopMinLoft ? 1 : CHIP.swing);
-      // the scale for a landing read whose far end is hiM metres of carry: the smallest step whose scaleFill covers it
-      function pickChipScale(hiM) {
-        const max = chipScaleMax(), t = bsForCarry(chipTable(max), hiM);
-        if (!t.reach || t.bs > 1) return max;
-        const need = t.bs * max;                     // (the swing's speed for it, as a share of the club's full swing)
-        for (const st of CHIP.scaleSteps) if (need <= st * max * CHIP.scaleFill + 1e-9) return st * max;
-        return max;
-      }
       function chipTable(scale = state.chipScale) {
         const key = chipKeyOf(scale);
         if (chipCache.has(key)) return chipCache.get(key);
@@ -14972,7 +14963,7 @@
         const perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;     // (past 10: statF)
         const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;    // |bias| < half: the truth is always inside
         const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
-        state.chipScale = pickChipScale(hi);          // (the swing guide fits the landing read: CHIP.scaleSteps)
+        state.chipScale = chipScaleMax();             // (one scale for every chip: the backswing goes with the distance, CHIP.swing)
         const sig = `${chipKeyOf()}#${state.markDist.toFixed(3)}#${state.aim.toFixed(2)}#${state.perception}#${chipReadU}#${green.ball.x.toFixed(2)},${green.ball.z.toFixed(2)}`;
         if (!force && sig === chipSig && chipRead) return;
         chipSig = sig;
@@ -16517,7 +16508,7 @@
             { img: 'chip-02', marks: [[33.4, 89.6, 1], [52.5, 48, 2], [40.3, 89.6, 3]], t: 'Aim at the landing spot, not the pin', pts: [`${tutK('W')} ${tutK('A')} ${tutK('S')} ${tutK('D')} move the ring.`, 'The dashed amber line is how far it rolls on a <b>flat</b> green.', 'The read at the bottom: how far to carry it, how far back to swing, and the roll.'] },
             { img: 'chip-03', t: 'Read the slope from above', pts: [`${tutK('V')} looks straight down.`, 'The white marbles roll downhill: faster where it\'s steeper.', 'Click or drag to place the ring.'] },
             { img: 'chip-04', t: 'Let the slope do its part', pts: ['Uphill it stops sooner, downhill it runs on.', 'A side slope carries it toward the low side: land it on the high side.'] },
-            { img: 'chip-05', marks: [[29.6, 63.5, 1], [28, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
+            { img: 'chip-05', marks: [[43, 63.5, 1], [38.7, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
             { svg: () => tipsChipSvg('stock'), t: 'Four ways to chip it', pts: [`${tutK('1')} <b>Low runner</b>: lands early, runs like a putt.`, `${tutK('2')} <b>Stock</b> and ${tutK('3')} <b>High soft</b>: higher, and less roll each time.`, `${tutK('4')} <b>Flop</b>: straight up, stops dead. A 50°+ wedge, and the hardest to hit.`] },
             { img: ['chip-07a', 'chip-07b'], marks: [[53.6, 58.4, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
             { img: ['chip-08a', 'chip-08b'], marks: [[39.9, 3.3, 1, 1], [55.9, 40.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
@@ -22759,6 +22750,21 @@
         const played = h.slice(last + 1).filter((x) => x.npc && x.result !== 'forfeited').length;
         return Math.max(0, TOUR_GAP - played);
       }
+      // IN ORDER (user request 2026-12-07: "invitationals have to be played in order, and you have to score in the top 3
+      // in order to progress to the next one"): an event opens once you've finished in the top TOUR_TOP of the one before
+      // it in TOURS, on top of its circuit and reputation. Once open it stays open, and any event already open can be
+      // played again. (A career that had already played an event before this rule keeps it.)
+      const TOUR_TOP = 3;
+      const tourPrev = (T) => TOURS[TOURS.indexOf(T) - 1] || null;
+      const tourTop3 = (T) => (career.history || []).some((h) => h.tour === T.id && h.place >= 1 && h.place <= TOUR_TOP);
+      const tourEarned = (T) => { const P = tourPrev(T); return !P || tourTop3(P) || (career.history || []).some((h) => h.tour === T.id); };
+      const tourOpen = (T) => (career.tierMax || 1) >= T.tier && (career.rep || 0) >= T.rep && tourEarned(T);
+      // what still stands between you and an event ('' when it's open)
+      function tourNeeds(T) {
+        const P = tourPrev(T);
+        return [!tourEarned(T) ? `a top-${TOUR_TOP} finish in the ${P.short}` : '', (career.tierMax || 1) < T.tier ? `the ${CAREER.tiers[T.tier]} circuit` : '',
+          (career.rep || 0) < T.rep ? `reputation ${T.rep}` : ''].filter(Boolean).join(' and ');
+      }
       const tourLive = () => !!(career && career.tour && career.tour.paid && !career.tour.settled);
       // a field player's score on hole i (k = their place in the field): the rival's own formula, plus the event's form
       function fieldHoleScore(t, n, k, i) {
@@ -22807,9 +22813,10 @@
         setText('toCash', money(career.cash));
         const live = tourLive() ? career.tour : null;
         $('toList').innerHTML = TOURS.map((T) => {
-          const open = (career.tierMax || 1) >= T.tier && (career.rep || 0) >= T.rep, wins = (career.titles || []).filter((x) => x.id === T.id).length;
+          const open = tourOpen(T), wins = (career.titles || []).filter((x) => x.id === T.id).length;
           const best = (career.history || []).filter((h) => h.tour === T.id).reduce((b, h) => Math.min(b, h.place || 99), 99);
-          const reqs = [(career.tierMax || 1) < T.tier ? `the ${CAREER.tiers[T.tier]} circuit` : '', (career.rep || 0) < T.rep ? `reputation ${T.rep}` : ''].filter(Boolean).join(' and ');
+          const reqs = tourNeeds(T), N = TOURS[TOURS.indexOf(T) + 1];
+          const nextEm = N && !tourEarned(N) ? `<em class="cd-read">top ${TOUR_TOP} opens the ${N.short}</em>` : '';
           const wait = open && !live ? tourWait(T) : 0;
           const btn = live && live.id === T.id ? `<button data-tour="${T.id}" class="go">Resume · thru ${live.holes.filter(Boolean).length}</button>`
             : live ? '<span class="cd-lock">You\'re in another event</span>'
@@ -22817,7 +22824,7 @@
             : open ? `<button data-tour="${T.id}" class="go" ${career.cash < T.entry ? 'disabled' : ''}>Enter · ${money(T.entry)}</button>`
             : `<span class="cd-lock">🔒 Needs ${reqs}</span>`;
           return `<div class="cd-row${wins ? ' mine' : ''}${open ? '' : ' locked'}"><div class="tr-art">${artSvg(T.art)}</div>`
-            + `<div><b>${T.name}</b><i>${T.desc}</i><div class="cd-perks"><em>${TIERS[T.tier].course}</em><em>1st ${money(T.purse[0])}</em><em>2nd ${money(T.purse[1])}</em><em>3rd ${money(T.purse[2])}</em><em>held every ${TOUR_GAP} matches</em>`
+            + `<div><b>${T.name}</b><i>${T.desc}</i><div class="cd-perks"><em>${TIERS[T.tier].course}</em><em>1st ${money(T.purse[0])}</em><em>2nd ${money(T.purse[1])}</em><em>3rd ${money(T.purse[2])}</em><em>held every ${TOUR_GAP} matches</em>${nextEm}`
             + `${wins ? `<em>🏆 won ${wins > 1 ? `${wins} times` : 'once'}</em>` : best < 99 ? `<em>best: ${best === 1 ? '1st' : best === 2 ? '2nd' : best === 3 ? '3rd' : `${best}th`}</em>` : ''}</div></div>`
             + `<div class="cd-buy"><div class="cd-price">${money(T.entry)}<small>entry fee</small></div>${btn}</div></div>`;
         }).join('');
@@ -22831,6 +22838,7 @@
         const m = career.match, pc = career.pvpCard;
         if (m && !m.settled && m.feePaid) return setText('toMsg', 'Finish (or forfeit) your rival match first.');
         if (pc && pc.holes.length) return setText('toMsg', `Finish your round against ${pc.vsName} first (🤝 Friends).`);
+        if (!tourOpen(T)) return setText('toMsg', `The ${T.short} needs ${tourNeeds(T)}.`);
         if (career.cash < T.entry || tourWait(T)) return;
         career.tour = { id: T.id, tier: T.tier, no: (career.history || []).length + 1, salt: (Math.random() * 2 ** 31) >>> 0, holes: [], paid: false, settled: false };
         careerSave();
@@ -22872,7 +22880,7 @@
       function settleTour(t) {
         const T = tourById(t.id), st = tourStandings(t, HOLES.length), me = st.find((r) => r.me);
         const place = st.indexOf(me) + 1, prize = T.purse[place - 1] || 0, rep = T.repWin[place - 1] || 0;
-        const cashBefore = career.cash;
+        const cashBefore = career.cash, N = TOURS[TOURS.indexOf(T) + 1], nWas = !N || tourEarned(N);     // (IN ORDER: the next event)
         career.cash += prize; career.rep = (career.rep || 0) + rep;
         // SPONSORS: the streak of invitationals won (a win under contract earns its renewal), then the appearance fee
         const lv0 = sponsorLevel(), run = place === 1 ? invRun() + 1 : 0;
@@ -22897,9 +22905,11 @@
         career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place, result: `${ord} in the ${T.short} (${me.total}, ${fmtToPar(me.toPar)})`, net: prize - T.entry, date: Date.now(), ...(spay ? { sp: spay.fee } : {}) });
         Object.assign(t, { settled: true, place, prize, countback });
         careerSave(); updateCareerUI();
+        const nextTxt = nWas ? '' : tourEarned(N) ? `\n🔓 Top ${TOUR_TOP}: the ${N.short} is open to you${tourOpen(N) ? '' : ` once you have ${tourNeeds(N)}`}.`
+          : `\nA top-${TOUR_TOP} finish here opens the ${N.short}.`;
         return (place === 1 ? `🏆 YOU WIN THE ${T.short.toUpperCase()}! +${money(prize)} · reputation +${rep}\nThe trophy is in your trophy room.`
           : prize ? `You finish ${ord}${countback}: +${money(prize)} · reputation +${rep}` : `You finish ${ord} of ${st.length}${countback}: out of the money (${money(T.entry)} entry).`) + markerText(marker)
-          + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '') + merchText(mc);
+          + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '') + merchText(mc) + nextTxt;
       }
       // leaving part-way is a withdrawal (the entry fee is gone)
       function confirmWithdraw() {
@@ -26446,7 +26456,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },

@@ -34,27 +34,30 @@
   { const a = chip(PW + 3, 'flop', 1); g.CHIP.swing = 1; const b = chip(PW + 3, 'flop', 1); g.CHIP.swing = K;
     say(Math.abs(a.carry - b.carry) < 0.01, `the flop is not scaled: a Lob Wedge flop's 100% carries ${f1(a.carry)} yds either way`); }
 
-  // 4. THE SCALE FITS THE LANDING (user request, 2026-12-03: "make a scale appropriate for that distance ... a larger
-  // landing indicator zone"): on the practice chipping green, the read for a landing at each distance: the scale picked,
-  // where the band sits on the guide, how much wider it is than on the longest scale, and that it is the same shot
-  out.push('4. THE SCALE FITS THE LANDING (practice green, Stimp 11.5, the read at Perception 5): scale = 100% as a share of the full swing');
+  // 4. THE BACKSWING GOES WITH THE DISTANCE (user request 2026-12-07: "for short chips, it requires a very long stroke
+  // ... I want the chip to be more representative of the distance and the backswing needed"). From 2026-12-03 the guide
+  // zoomed to fit each chip (CHIP.scaleSteps), so every chip took 57–80% of it. Now one scale for every chip: on the
+  // practice chipping green, the read for a landing at each distance: the scale, and the band on the guide.
+  out.push('4. THE BACKSWING GOES WITH THE DISTANCE (practice green, Stimp 11.5, the read at Perception 5): yds: band on the guide');
   g.setMode('chip'); st.perception = 5; st.chipCfg.pinYd = 45; g.applyChipGreen(true); await sleep(200);
-  let fits = true, sameShot = true;
+  let oneScale = true, grows = true, sw2 = null, sw10 = null;
   for (const [ci, type] of [[PW + 2, 'stock'], [PW, 'low'], [PW + 3, 'high'], [PW + 3, 'flop']]) {
     st.club = ci; g.applyChipType(type, true); st.club = ci;
     const max = type === 'flop' ? 1 : K, cells = [];
+    let prev = 0;
     for (const yd of [2, 4, 6, 8, 10, 13, 16, 20, 25, 30, 38]) {
       g.clampChipMarker(0, yd * YD); const cr = g.chipRead; if (!cr || !cr.reach) { cells.push(`${yd}: out of reach`); continue; }
-      const sc = st.chipScale, a = g.computeImpact(sw(cr.bsTrue), g.setup(), C[ci], { ...g.env(), stock: true }, () => 0.5);
-      const b = g.computeImpact(sw(cr.bsTrue * sc / max), { ...g.setup(), chipScale: max }, C[ci], { ...g.env(), stock: true }, () => 0.5);
-      sameShot = sameShot && Math.abs(a.ballSpeed - b.ballSpeed) < 0.01 && Math.abs(a.spin - b.spin) < 1;
-      if (cr.bsHi > g.CHIP.scaleFill + 0.005 && sc < max - 1e-9) fits = false;
-      cells.push(`${yd}: ${sc.toFixed(2)} band ${Math.round(cr.bsLo * 100)}–${Math.round(cr.bsHi * 100)}% (×${(max / sc).toFixed(1)})`);
+      if (Math.abs(st.chipScale - max) > 1e-9) oneScale = false;
+      if (cr.bsTrue <= prev) grows = false;
+      prev = cr.bsTrue;
+      if (ci === PW + 2 && type === 'stock') { if (yd === 2) sw2 = cr.bsTrue; if (yd === 10) sw10 = cr.bsTrue; }
+      cells.push(`${yd}: ${Math.round(cr.bsLo * 100)}–${Math.round(cr.bsHi * 100)}%`);
     }
     out.push(`   ${(C[ci].name + ' ' + type).padEnd(22)} ${cells.join(' · ')}`);
   }
-  say(fits, `the band's far end never past ${Math.round(g.CHIP.scaleFill * 100)}% of the guide unless the scale is already its longest`);
-  say(sameShot, 'the same landing spot is the same shot on every scale (ball speed and spin)');
+  say(oneScale, 'every chip is on the one scale: the longest chip (a flop: its whole swing)');
+  say(grows, 'a longer chip always asks for a longer backswing');
+  say(sw2 !== null && sw2 < 0.25 && sw10 < 0.45, `short chips take short swings: a sand wedge's 2 yds ${Math.round(sw2 * 100)}%, 10 yds ${Math.round(sw10 * 100)}%`);
   g.setMode('range');
   // 3. on a hole: every spot on rings round the green, the club and the swing the game sets up
   if (window.__tier) g.setCourse(window.__tier);

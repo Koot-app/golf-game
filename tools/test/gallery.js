@@ -10,7 +10,7 @@
   const g = window.__golf, out = [], ok = (c, m) => out.push(`${c ? 'PASS' : 'FAIL'} ${m}`);
   $('chName').value = 'GAL' + (Date.now() % 1e4); g.createCareer(); await sleep(500);
   const C = g.career;
-  Object.assign(C, { cash: 500000, rep: 500, tierMax: 4, tier: 4 }); g.careerSave();
+  Object.assign(C, { cash: 500000, rep: 500, tierMax: 4, tier: 4, history: [{ tour: 'classic', format: 'stroke', stake: 0, place: 2, result: '2nd in the Classic', net: 0, date: 1 }] });     // (a top 3 in the Classic opens it: IN ORDER) g.careerSave();
   // a rival match at Blackwater: no crowd
   g.openClubhouse(); await sleep(300); g.openMatchPicker(); await sleep(400); g.teeOffMatch(); await sleep(800); $('riStart').click(); await sleep(2500);
   ok(g.round.match && g.HOLE && !g.galleryOn() && g.galleryInfo().people === 0, `a rival match (${g.TIERS[g.round.match.tier].course}): no crowd`);

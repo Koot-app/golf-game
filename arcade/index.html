@@ -6124,7 +6124,6 @@
         maxYd: 45,
         wind: 0.5,
         swing: 0.6,
-        scaleSteps: [0.25, 0.35, 0.5, 0.7, 1], scaleFill: 0.85,
         flopMinLoft: 50, flopLoft: 20, flopSpeed: 0.58, flopVlaMax: 70, flopCx: 0.55,
         flopSpin: 0.5,
         flopHardpanMm: 1.5, flopBladeChance: 0.30,
@@ -9533,13 +9532,6 @@
         return { ballSpeed: r.ballSpeed, vla: r.vla, dir: 0, spin: r.spin, axis: 0, release: 0 };
       }
       const chipScaleMax = () => (CHIP_TYPES[state.chipType].flop && CLUBS[state.club].loft >= CHIP.flopMinLoft ? 1 : CHIP.swing);
-      function pickChipScale(hiM) {
-        const max = chipScaleMax(), t = bsForCarry(chipTable(max), hiM);
-        if (!t.reach || t.bs > 1) return max;
-        const need = t.bs * max;
-        for (const st of CHIP.scaleSteps) if (need <= st * max * CHIP.scaleFill + 1e-9) return st * max;
-        return max;
-      }
       function chipTable(scale = state.chipScale) {
         const key = chipKeyOf(scale);
         if (chipCache.has(key)) return chipCache.get(key);
@@ -9571,7 +9563,7 @@
         const perF = statF(state.perception), mult = CHIP_LIE_READ[state.lie] || 1;
         const bias = (chipReadU * 2 - 1) * lerp(0.10, 0, Math.min(1, perF)) * mult, half = Math.max(0.0075, lerp(0.12, 0.015, perF)) * mult;
         const c = state.markDist, lo = c * (1 + bias - half), hi = c * (1 + bias + half);
-        state.chipScale = pickChipScale(hi);
+        state.chipScale = chipScaleMax();
         const sig = `${chipKeyOf()}#${state.markDist.toFixed(3)}#${state.aim.toFixed(2)}#${state.perception}#${chipReadU}#${green.ball.x.toFixed(2)},${green.ball.z.toFixed(2)}`;
         if (!force && sig === chipSig && chipRead) return;
         chipSig = sig;
@@ -10786,7 +10778,7 @@
             { img: 'chip-02', marks: [[33.4, 89.6, 1], [52.5, 48, 2], [40.3, 89.6, 3]], t: 'Aim at the landing spot, not the pin', pts: [`${tutK('W')} ${tutK('A')} ${tutK('S')} ${tutK('D')} move the ring.`, 'The dashed amber line is how far it rolls on a <b>flat</b> green.', 'The read at the bottom: how far to carry it, how far back to swing, and the roll.'] },
             { img: 'chip-03', t: 'Read the slope from above', pts: [`${tutK('V')} looks straight down.`, 'The white marbles roll downhill: faster where it\'s steeper.', 'Click or drag to place the ring.'] },
             { img: 'chip-04', t: 'Let the slope do its part', pts: ['Uphill it stops sooner, downhill it runs on.', 'A side slope carries it toward the low side: land it on the high side.'] },
-            { img: 'chip-05', marks: [[29.6, 63.5, 1], [28, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
+            { img: 'chip-05', marks: [[43, 63.5, 1], [38.7, 50, 2]], t: 'The chip swing', pts: [`${tutK('Space')} steps in. Pull the ring back into the amber <b>LANDING</b> band.`, 'That length carries it to your ring.', 'Swing straight through the ball.'] },
             { svg: () => tipsChipSvg('stock'), t: 'Four ways to chip it', pts: [`${tutK('1')} <b>Low runner</b>: lands early, runs like a putt.`, `${tutK('2')} <b>Stock</b> and ${tutK('3')} <b>High soft</b>: higher, and less roll each time.`, `${tutK('4')} <b>Flop</b>: straight up, stops dead. A 50°+ wedge, and the hardest to hit.`] },
             { img: ['chip-07a', 'chip-07b'], marks: [[53.6, 58.4, 2, 1]], cap: ['Normal spin', 'More spin'], t: 'Make it check', pts: [`${tutK('B')} adds spin: the ball bites and stops sooner.`, '<b>High soft</b> with more spin stops almost where it lands.', 'Wedges only, and not from rough or sand.'] },
             { img: ['chip-08a', 'chip-08b'], marks: [[39.9, 3.3, 1, 1], [55.9, 40.5, 2, 1]], cap: ['Your swing', 'The result'], t: 'Side spin, by hand', pts: ['Swing <b>down and right</b> (in-to-out): it kicks <b>left</b> when it lands, and runs on.', 'Swing <b>up and right</b> (out-to-in): it kicks <b>right</b>, and checks.', 'A spinning wedge does it most, a low runner hardly at all.'] },
