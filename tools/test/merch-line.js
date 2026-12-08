@@ -1,5 +1,6 @@
-// YOUR OWN LINE (user request, 2026-12-07): win all five invitationals in a row, in any order (a loss or a withdrawal
-// ends the run), and your name goes on a line of merchandise that pays $50,000 a day in royalties for 10 days. The first
+// YOUR OWN LINE (user request, 2026-12-07): win all five invitationals in a row (since the same day, in order: one run
+// from the Muni Open to the Championship; a loss or a withdrawal ends the run), and your name goes on a line of
+// merchandise that pays $50,000 a day in royalties for 10 days. The first
 // day's comes the next time you're in the clubhouse, then one every 24 hours; days you miss are paid when you're back.
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" merch @tools/test/merch-line.js "window.__x=1" merch
 // A career on this PC only (no profile, nothing sent to the server). Invitationals are settled with a made-up card
@@ -25,20 +26,18 @@
   const run = () => g.merchRun().join(', ') || 'none';
   say(g.MERCH.perDay === 50000 && g.MERCH.days === 10 && g.TOURS.length === 5, `the line: ${g.MERCH.perDay} a day for ${g.MERCH.days} days, all ${g.TOURS.length} invitationals`);
   say(g.merchRun().length === 0 && !g.merchOn(), 'a new career: no run, no line');
-  // ---- the run: wins add their event, a repeat win keeps it going, a loss ends it
+  // ---- the run: wins add their event (in order now: THE RUN, tools/test/tour-order.js), a loss ends it
   let r = tour('muniopen', true);
   say(g.merchRun().length === 1 && /1 of the 5 invitationals won in a row/.test(r.msg), `a win: ${run()} · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
-  r = tour('muniopen', true);
-  say(g.merchRun().length === 1 && !/👕/.test(r.msg), `the same event again: the run goes on, still ${run()}, nothing said`);
   tour('palmproam', true); r = tour('hawthorne', true);
   say(g.merchRun().length === 3 && /3 of the 5/.test(r.msg), `two more: ${run()}`);
   r = tour('classic', false);
-  say(g.merchRun().length === 0 && /the run is over \(it was 3 of 5\)/.test(r.msg) && !C().merch, `a loss ends it: ${run()} · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
-  // ---- all five, in another order
-  for (const id of ['blackwater', 'classic', 'muniopen', 'hawthorne']) tour(id, true);
+  say(g.merchRun().length === 0 && /not this run: it needed a win \(you'd won 3 of 5\)/.test(r.msg) && !C().merch, `a loss ends it: ${run()} · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
+  // ---- all five, in order, in the next run
+  for (const id of ['muniopen', 'palmproam', 'hawthorne', 'classic']) tour(id, true);
   say(g.merchRun().length === 4 && !C().merch, `four in a new run, no line yet: ${run()}`);
   const cash0 = C().cash;
-  r = tour('palmproam', true);
+  r = tour('blackwater', true);
   const m = C().merch;
   say(!!m && m.days === 10 && m.paid === 0 && !!C().mcCall && g.merchRun().length === 0 && g.merchOn(),
     `the fifth: the line starts (10 days, nothing paid yet), the agent is waiting, the run starts again · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
@@ -65,8 +64,8 @@
   say(/has run its course: \$500,000/.test($('spNow').textContent), 'the desk: the line has run its course');
   // ---- all five again while a line is still paying: ten more days
   C().merch = { at: Date.now() - 2 * DAY, days: 10, paid: 3, total: 150000, n: 1 };
-  for (const id of ['hawthorne', 'muniopen', 'blackwater', 'palmproam']) tour(id, true);
-  r = tour('classic', true);
+  for (const id of ['muniopen', 'palmproam', 'hawthorne', 'classic']) tour(id, true);
+  r = tour('blackwater', true);
   say(C().merch.days === 20 && C().merch.paid === 3 && C().merch.n === 2 && C().mcCall.more && /in a row again: 10 more days/.test(r.msg), `all five again while it pays: ${C().merch.days} days now · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
   delete C().mcCall;
   // ---- a withdrawal ends the run

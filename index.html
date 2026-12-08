@@ -10170,7 +10170,7 @@
       <div id="chTour">
         <div class="sh-top"><div class="ch-lead">Invitationals</div><button id="toHustle">⛳ Take on a local instead</button><span class="sh-cash" id="toCash"></span></div>
         <p class="ch-p">Nine holes of stroke play against all twelve rivals (sixteen at the Tour's championship). A big entry fee, a purse for the top three, and a trophy
-          for your trophy room if you win. Play them in order: a top-three finish opens the next one.</p>
+          for your trophy room if you win. They're one run, in order: a top-three finish moves you on to the next, and an event you've played stays closed until the run starts over from the Muni Open (any other finish, or the Championship played).</p>
         <div class="sh-list" id="toList"></div>
         <div class="ch-msg" id="toMsg"></div>
         <div class="ch-btns"><button id="toBack">Back to the clubhouse (Esc)</button></div>
@@ -22757,19 +22757,38 @@
         const played = h.slice(last + 1).filter((x) => x.npc && x.result !== 'forfeited').length;
         return Math.max(0, TOUR_GAP - played);
       }
-      // IN ORDER (user request 2026-12-07: "invitationals have to be played in order, and you have to score in the top 3
-      // in order to progress to the next one"): an event opens once you've finished in the top TOUR_TOP of the one before
-      // it in TOURS, on top of its circuit and reputation. Once open it stays open, and any event already open can be
-      // played again. (A career that had already played an event before this rule keeps it.)
+      // THE RUN (user requests 2026-12-07: "invitationals have to be played in order, and you have to score in the top 3
+      // in order to progress to the next one"; then "you need to do the invitationals one in a row. So you can't just
+      // keep replaying the last invitational. Once you compete in it, it's locked out until you start from the beginning
+      // again"). The five are one run, in TOURS order, and only one of them is open at a time: career.invAt, the next in
+      // the run (on top of its circuit and reputation). A top-TOUR_TOP finish moves the run on to the next event; any
+      // other finish, a withdrawal, or the end of the run (the Championship played) starts it over from the first. An
+      // event you've played in this run is closed until then. (A career from before this: read from its last event.)
       const TOUR_TOP = 3;
       const tourPrev = (T) => TOURS[TOURS.indexOf(T) - 1] || null;
-      const tourTop3 = (T) => (career.history || []).some((h) => h.tour === T.id && h.place >= 1 && h.place <= TOUR_TOP);
-      const tourEarned = (T) => { const P = tourPrev(T); return !P || tourTop3(P) || (career.history || []).some((h) => h.tour === T.id); };
+      function tourAt() {
+        if (!career) return 0;
+        if (Number.isInteger(career.invAt) && career.invAt >= 0 && career.invAt < TOURS.length) return career.invAt;
+        const h = career.history || [];
+        for (let i = h.length - 1; i >= 0; i--) {
+          const k = h[i] && h[i].tour ? TOURS.findIndex((T) => T.id === h[i].tour) : -1;
+          if (k >= 0) return h[i].place >= 1 && h[i].place <= TOUR_TOP && k + 1 < TOURS.length ? k + 1 : 0;
+        }
+        return 0;
+      }
+      // after an event: where the run goes (top 3 on to the next, anything else back to the start)
+      function tourRunOn(T, place) {
+        const k = TOURS.indexOf(T);
+        career.invAt = place >= 1 && place <= TOUR_TOP && k + 1 < TOURS.length ? k + 1 : 0;
+        return career.invAt;
+      }
+      const tourEarned = (T) => TOURS.indexOf(T) === tourAt();
       const tourOpen = (T) => (career.tierMax || 1) >= T.tier && (career.rep || 0) >= T.rep && tourEarned(T);
       // what still stands between you and an event ('' when it's open)
       function tourNeeds(T) {
-        const P = tourPrev(T);
-        return [!tourEarned(T) ? `a top-${TOUR_TOP} finish in the ${P.short}` : '', (career.tierMax || 1) < T.tier ? `the ${CAREER.tiers[T.tier]} circuit` : '',
+        const k = TOURS.indexOf(T), at = tourAt();
+        if (k < at) return `the run to start over (from the ${TOURS[0].short})`;
+        return [k > at ? `a top-${TOUR_TOP} finish in the ${tourPrev(T).short}` : '', (career.tierMax || 1) < T.tier ? `${/^the /i.test(CAREER.tiers[T.tier]) ? CAREER.tiers[T.tier] : `the ${CAREER.tiers[T.tier]}`} circuit` : '',
           (career.rep || 0) < T.rep ? `reputation ${T.rep}` : ''].filter(Boolean).join(' and ');
       }
       const tourLive = () => !!(career && career.tour && career.tour.paid && !career.tour.settled);
@@ -22822,13 +22841,14 @@
         $('toList').innerHTML = TOURS.map((T) => {
           const open = tourOpen(T), wins = (career.titles || []).filter((x) => x.id === T.id).length;
           const best = (career.history || []).filter((h) => h.tour === T.id).reduce((b, h) => Math.min(b, h.place || 99), 99);
-          const reqs = tourNeeds(T), N = TOURS[TOURS.indexOf(T) + 1];
-          const nextEm = N && !tourEarned(N) ? `<em class="cd-read">top ${TOUR_TOP} opens the ${N.short}</em>` : '';
+          const reqs = tourNeeds(T), k = TOURS.indexOf(T), at = tourAt(), N = TOURS[k + 1];
+          const nextEm = `<em class="cd-read">${k < at ? '✓ played in this run' : k === at ? `you're here · ${N ? `top ${TOUR_TOP} opens the ${N.short}` : 'the last of the run'}` : k === at + 1 ? 'up next in the run' : 'later in the run'}</em>`;
           const wait = open && !live ? tourWait(T) : 0;
           const btn = live && live.id === T.id ? `<button data-tour="${T.id}" class="go">Resume · thru ${live.holes.filter(Boolean).length}</button>`
             : live ? '<span class="cd-lock">You\'re in another event</span>'
             : wait ? `<span class="cd-lock">Next one in ${wait} match${wait > 1 ? 'es' : ''}</span>`
             : open ? `<button data-tour="${T.id}" class="go" ${career.cash < T.entry ? 'disabled' : ''}>Enter · ${money(T.entry)}</button>`
+            : k < at ? `<span class="cd-lock">🔒 Closed until the run starts over</span>`
             : `<span class="cd-lock">🔒 Needs ${reqs}</span>`;
           return `<div class="cd-row${wins ? ' mine' : ''}${open ? '' : ' locked'}"><div class="tr-art">${artSvg(T.art)}</div>`
             + `<div><b>${T.name}</b><i>${T.desc}</i><div class="cd-perks"><em>${TIERS[T.tier].course}</em><em>1st ${money(T.purse[0])}</em><em>2nd ${money(T.purse[1])}</em><em>3rd ${money(T.purse[2])}</em><em>held every ${TOUR_GAP} matches</em>${nextEm}`
@@ -22845,7 +22865,7 @@
         const m = career.match, pc = career.pvpCard;
         if (m && !m.settled && m.feePaid) return setText('toMsg', 'Finish (or forfeit) your rival match first.');
         if (pc && pc.holes.length) return setText('toMsg', `Finish your round against ${pc.vsName} first (🤝 Friends).`);
-        if (!tourOpen(T)) return setText('toMsg', `The ${T.short} needs ${tourNeeds(T)}.`);
+        if (!tourOpen(T)) return setText('toMsg', TOURS.indexOf(T) < tourAt() ? `You've played the ${T.short} in this run: it opens again when the run starts over.` : `The ${T.short} needs ${tourNeeds(T)}.`);
         if (career.cash < T.entry || tourWait(T)) return;
         career.tour = { id: T.id, tier: T.tier, no: (career.history || []).length + 1, salt: (Math.random() * 2 ** 31) >>> 0, holes: [], paid: false, settled: false };
         careerSave();
@@ -22887,7 +22907,7 @@
       function settleTour(t) {
         const T = tourById(t.id), st = tourStandings(t, HOLES.length), me = st.find((r) => r.me);
         const place = st.indexOf(me) + 1, prize = T.purse[place - 1] || 0, rep = T.repWin[place - 1] || 0;
-        const cashBefore = career.cash, N = TOURS[TOURS.indexOf(T) + 1], nWas = !N || tourEarned(N);     // (IN ORDER: the next event)
+        const cashBefore = career.cash, N = TOURS[TOURS.indexOf(T) + 1];
         career.cash += prize; career.rep = (career.rep || 0) + rep;
         // SPONSORS: the streak of invitationals won (a win under contract earns its renewal), then the appearance fee
         const lv0 = sponsorLevel(), run = place === 1 ? invRun() + 1 : 0;
@@ -22897,6 +22917,7 @@
         const spOpen = sponsorLevel() > lv0 ? sponsorLevel() : 0;      // (a level of deals just opened)
         if (spOpen) career.spCall = { lv: spOpen, tour: T.id, at: Date.now() };     // (a maker comes over in the clubhouse: sponsorCall)
         const mc = merchAfterTour(T, place === 1);           // (your own line: all five in a row)
+        const runAt = tourRunOn(T, place);                  // (THE RUN: on to the next event, or back to the first)
         const marker = collectMarker();                     // money owed comes out of the prize (audit 7.1)
         t.outcome = { cashBefore, cashAfter: career.cash, rep, total: me.total, toPar: me.toPar, field: st.length, marker, owed: career.debt || 0, sp: spay, spOpen, mc, shown: false };
         if (place === 1) career.titles = [...(career.titles || []), { id: T.id, date: Date.now(), score: me.total }];
@@ -22912,8 +22933,9 @@
         career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place, result: `${ord} in the ${T.short} (${me.total}, ${fmtToPar(me.toPar)})`, net: prize - T.entry, date: Date.now(), ...(spay ? { sp: spay.fee } : {}) });
         Object.assign(t, { settled: true, place, prize, countback });
         careerSave(); updateCareerUI();
-        const nextTxt = nWas ? '' : tourEarned(N) ? `\n🔓 Top ${TOUR_TOP}: the ${N.short} is open to you${tourOpen(N) ? '' : ` once you have ${tourNeeds(N)}`}.`
-          : `\nA top-${TOUR_TOP} finish here opens the ${N.short}.`;
+        const nextTxt = runAt ? `\n🔓 Top ${TOUR_TOP}: the ${N.short} is next in your run${tourOpen(N) ? '' : ` (once you have ${tourNeeds(N)})`}. The ${T.short} is closed until the run starts over.`
+          : !N ? `\n🏁 That's the whole run: it starts over from the ${TOURS[0].short}.`
+          : `\nOut of the top ${TOUR_TOP}: the run starts over from the ${TOURS[0].short}.`;
         return (place === 1 ? `🏆 YOU WIN THE ${T.short.toUpperCase()}! +${money(prize)} · reputation +${rep}\nThe trophy is in your trophy room.`
           : prize ? `You finish ${ord}${countback}: +${money(prize)} · reputation +${rep}` : `You finish ${ord} of ${st.length}${countback}: out of the money (${money(T.entry)} entry).`) + markerText(marker)
           + sponsorPayText(spay) + (spOpen ? `\n💼 ${run} in a row: ${SPONSOR.level[spOpen].toLowerCase()} are on the table at the sponsors' desk` : '') + merchText(mc) + nextTxt;
@@ -22927,6 +22949,7 @@
         career.history.push({ tour: T.id, format: 'stroke', stake: T.entry, place: 99, result: `withdrew from the ${T.short}`, net: -T.entry, date: Date.now() });
         career.spRun = 0;                                    // (sponsors: a withdrawal ends the streak of wins)
         career.mcRun = [];                                   // (and the run for your own line)
+        career.invAt = 0;                                    // (and THE RUN starts over from the first event)
         Object.assign(t, { settled: true, place: 0, prize: 0, wd: true });
         careerSave(); archiveRound();
         return true;
@@ -23091,13 +23114,20 @@
       //      career.mcRun = the events won in the run (settleTour) · career.merch = { at, days, paid, total, n }
       //      · career.mcCall = the announcement waiting in the clubhouse (merchCall) · a new season starts without them
       const MERCH = { perDay: 50000, days: 10, dayMs: 24 * 3600 * 1000 };
-      // the events won in the run so far (a career from before this: read from its history)
+      // (2026-12-07, later: the events are now one run in order (THE RUN, tourAt), so "in a row" is every event of one
+      //  run won, from the first to the Championship. The user: "coming first in all of them gets you that merch
+      //  sponsorship deal. But now they have to be played in a row.")
+      // the events won in the run so far: every event of this run up to where it is, or none once one wasn't won (a
+      // career from before this: read from its history)
       function merchRun() {
         if (!career) return [];
-        if (Array.isArray(career.mcRun)) return career.mcRun.filter((id) => tourById(id));
-        const got = [], h = career.history || [];
-        for (let i = h.length - 1; i >= 0; i--) { if (!h[i] || !h[i].tour) continue; if (h[i].place !== 1) break; if (!got.includes(h[i].tour)) got.unshift(h[i].tour); }
-        return got;
+        let got = Array.isArray(career.mcRun) ? career.mcRun : [];
+        if (!Array.isArray(career.mcRun)) {
+          const h = career.history || [];
+          for (let i = h.length - 1; i >= 0; i--) { if (!h[i] || !h[i].tour) continue; if (h[i].place !== 1) break; if (!got.includes(h[i].tour)) got = [h[i].tour, ...got]; }
+        }
+        const pre = TOURS.slice(0, tourAt()).map((T) => T.id);
+        return pre.every((id) => got.includes(id)) ? pre : [];
       }
       const merchOn = () => !!(career && career.merch && career.merch.paid < career.merch.days);
       const merchName = () => `The ${career.name} Collection`;
@@ -23119,7 +23149,7 @@
         return out;
       }
       const merchWhat = (r) => (r.start ? (r.more ? `all ${TOURS.length} again: ${MERCH.days} more days of royalties` : `all ${TOURS.length} in a row: ${money(MERCH.perDay)} a day for ${MERCH.days} days`)
-        : r.grew ? `${r.n} of the ${TOURS.length} invitationals won in a row` : `the run is over (it was ${r.lost} of ${TOURS.length})`);
+        : r.grew ? `${r.n} of the ${TOURS.length} invitationals won in a row` : `not this run: it needed a win (you'd won ${r.lost} of ${TOURS.length})`);
       const merchShows = (r) => !!(r && (r.start || r.grew || r.lost >= 2));
       const merchText = (r) => (!merchShows(r) ? '' : !r.start ? `\n👕 Your own line: ${merchWhat(r)}`
         : r.more ? `\n👕 All ${TOURS.length} invitationals in a row again: ${MERCH.days} more days of royalties from your own line (the clubhouse)`
@@ -23143,8 +23173,8 @@
       function merchPanel() {
         const run = merchRun(), m = career.merch;
         const steps = TOURS.map((T) => `<span class="${run.includes(T.id) ? 'on' : ''}">${run.includes(T.id) ? '✓' : '○'} ${T.short}</span>`).join('');
-        let h = `<div class="sp-deal mc-line"><b>👕 Your own line</b> · win all ${TOURS.length} invitationals in a row, in any order, and your name goes on a line of merchandise: `
-          + `${money(MERCH.perDay)} a day in royalties for ${MERCH.days} days. A loss or a withdrawal starts the run again.`;
+        let h = `<div class="sp-deal mc-line"><b>👕 Your own line</b> · win all ${TOURS.length} invitationals of one run, in order from the ${TOURS[0].short} to the ${TOURS[TOURS.length - 1].short}, and your name goes on a line of merchandise: `
+          + `${money(MERCH.perDay)} a day in royalties for ${MERCH.days} days. Anything but a win means waiting for the next run.`;
         if (merchOn()) {
           const left = merchNext() - Date.now(), hrs = Math.max(1, Math.ceil(left / 3600000));
           h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · the next ${money(MERCH.perDay)} ${left <= 0 ? 'is due now' : `in about ${hrs} hour${hrs === 1 ? '' : 's'}`}`;
@@ -26463,7 +26493,7 @@
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },

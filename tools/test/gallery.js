@@ -65,7 +65,7 @@
   Object.assign(R, was);
   // a real Muni Open on Rolling Pines, as the champion
   g.leaveHole(); await sleep(800);
-  C.tour = null; g.careerSave();
+  C.tour = null; C.invAt = 0; g.careerSave();                     // (THE RUN: back at its first event)
   g.openClubhouse(); await sleep(300); g.openTours(); await sleep(400);
   const mb = document.querySelector('button[data-tour="muniopen"]');
   if (!mb || mb.disabled) ok(false, `the Muni Open can be entered (${mb ? 'disabled' : 'no button'}: ${$('toList').textContent.slice(0, 120)})`);
