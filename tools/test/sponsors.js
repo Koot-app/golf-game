@@ -104,7 +104,7 @@
   const fitRows = () => [...document.querySelectorAll('#spList .cd-row.fit')], fitTop = () => (document.querySelector('#spNow .sp-fit') || { textContent: '' }).textContent;
   say(g.sponsorSwaps(S('sp-ping-p')).length === 0 && g.sponsorSwaps(S('sp-tm-p')).join() === 'putter' && g.sponsorSwaps(S('sp-ttl')).join() === 'iron,wedge,putter',
     `what signing would change: Ping's putter deal nothing, TaylorMade's the ${g.sponsorSwaps(S('sp-tm-p')).join()}, Titleist's staff deal ${g.sponsorSwaps(S('sp-ttl')).join(', ')}`);
-  say(fitRows().length === 1 && /^P\s*Ping/.test(fitRows()[0].textContent.trim()) && /no clubs to change/.test(fitRows()[0].textContent) && /Ping's putter deal 🔒/.test(fitTop()),
+  say(fitRows().length === 1 && /^P\s*Ping/.test(fitRows()[0].textContent.trim()) && /no clubs to change/i.test(fitRows()[0].textContent) && /Ping's putter deal 🔒/.test(fitTop()),
     `the desk marks the one deal the bag qualifies for: "${fitTop().trim().slice(0, 90)}"`);
   // ---- a title under contract earns the renewal
   tour('muniopen', true); g.sponsorSign('sp-sc-p');
@@ -178,7 +178,7 @@
   say(g.sponsorLevel() === 3 && g.sponsorSign('sp-atelier') === false, 'three in a row: a cabinet deal is still locked');
   g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(300);
   const luxRows = () => [...document.querySelectorAll('#spList .cd-row.lux')];
-  say(luxRows().length === 3 && luxRows().every((x) => x.classList.contains('locked') && /Win 4 invitationals in a row \(you're on 3\)/.test(x.textContent)) && /Cabinet deals/.test(document.querySelector('#spList .sp-lv.lux').textContent)
+  say(luxRows().length === 3 && luxRows().every((x) => x.classList.contains('locked') && /Win 4 in a row \(you're on 3\)/.test(x.textContent)) && /Cabinet deals/.test(document.querySelector('#spList .sp-lv.lux').textContent)
     && document.querySelectorAll('#spNow > .sp-steps span').length === 4, 'the desk: a gold "Cabinet deals" heading, three gold rows locked ("you\'re on 3"), four steps in the streak');
   r = tour('classic', true);
   say(g.invRun() === 4 && g.sponsorLevel() === 4 && r.t.outcome.spOpen === 4 && /4 in a row: cabinet deals are on the table/.test(r.msg), `the 4th win in a row opens them: "${(r.msg.split('\n').find((l) => /cabinet/.test(l)) || '').trim()}"`);

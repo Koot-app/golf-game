@@ -8540,7 +8540,7 @@
 
     .sp-steps span {
       flex: 1;
-      min-width: 140px;
+      min-width: 100px;
       padding: 5px 9px;
       border-radius: 7px;
       border: 1px solid rgba(216, 180, 90, .22);
@@ -8559,6 +8559,104 @@
       padding-top: 8px;
       border-top: 1px solid rgba(216, 180, 90, .2);
       line-height: 1.5;
+    }
+
+    /* the desk redesigned (user request 2026-12-08: "more clear, easy to follow ... very short, concise explanations") */
+    .sp-how {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 0 0 10px;
+    }
+
+    .sp-how div {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(255, 236, 196, .06);
+      border: 1px solid rgba(216, 180, 90, .18);
+    }
+
+    .sp-how b {
+      display: block;
+      font-size: 12.5px;
+      color: #f6dc95;
+      white-space: nowrap;
+    }
+
+    .sp-how i {
+      display: block;
+      font-style: normal;
+      font-size: 11.5px;
+      color: #dcc9a4;
+      margin-top: 1px;
+    }
+
+    .sp-run {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sp-run>b {
+      font-family: Georgia, serif;
+      font-size: 30px;
+      line-height: 1;
+      color: #f6dc95;
+    }
+
+    .sp-run span {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f3e6c8;
+    }
+
+    .sp-run em {
+      display: block;
+      font-style: normal;
+      font-size: 12px;
+      font-weight: 600;
+      color: #9be8b0;
+    }
+
+    .sp-steps span b {
+      display: block;
+      font-size: 12px;
+      color: inherit;
+    }
+
+    .sp-steps span i {
+      display: block;
+      font-style: normal;
+      font-size: 11px;
+      opacity: .8;
+    }
+
+    .sp-steps span.lux.on {
+      border-color: #f0cf6e;
+      background: rgba(201, 162, 83, .18);
+      color: #f6d77a;
+    }
+
+    .sp-deal small {
+      font-size: 12px;
+      color: #dcc9a4;
+    }
+
+    .sp-cur b {
+      color: #9be8b0;
+    }
+
+    .cd-perks em.own {
+      background: rgba(255, 255, 255, .07);
+      color: #cdbb98;
+    }
+
+    #spList .cd-row {
+      padding: 10px 14px;
+    }
+
+    #spList .cd-row>div>i {
+      margin: 1px 0 6px;
     }
 
     .cd-face.sp {
@@ -8589,7 +8687,7 @@
 
     .sp-more {
       display: inline-block;
-      margin-top: 7px;
+      margin-left: 10px;
       font-size: 11.5px;
       text-decoration: none;
       color: #9fd6ff;
@@ -8612,9 +8710,9 @@
     /* the desk's level headings (Putter deals, Club deals, Staff deals): big enough to break the list up, with what
        opens the level and what it asks on a line of their own (user request 2026-12-05: the small ones were hard to see) */
     #clubhouse .sh-cat.model.sp-lv {
-      margin: 24px 0 10px;
-      padding-bottom: 7px;
-      font-size: 19px;
+      margin: 20px 0 8px;
+      padding-bottom: 6px;
+      font-size: 18px;
       line-height: 1.2;
     }
 
@@ -10212,9 +10310,12 @@
       <!-- SPONSORS (user request 2026-12-05): deals earned by winning invitationals in a row -->
       <div id="chSponsor">
         <div class="sh-top"><div class="ch-lead">The sponsors' desk</div><span class="sh-cash" id="spCash"></span></div>
-        <p class="ch-p">Win invitationals in a row and the equipment makers come calling. Sign with one and they pay you an appearance fee
-          every time you finish a rival match or an invitational, more on the bigger circuits. In return you play their clubs and
-          nobody else's: they supply them free. One sponsor at a time.</p>
+        <div class="sp-how">
+          <div><b>🏆 Win in a row</b><i>Wins open bigger deals</i></div>
+          <div><b>✍ Sign one sponsor</b><i>Only their clubs, free</i></div>
+          <div><b>💵 Paid every match</b><i>More on bigger courses</i></div>
+          <div><b>🔁 10-match contract</b><i>Win a title in it to renew</i></div>
+        </div>
         <div class="sh-list"><div class="sp-now" id="spNow"></div><div id="spList"></div></div>
         <div class="ch-msg" id="spMsg"></div>
         <div class="ch-btns"><button id="spBack">Back to the clubhouse (Esc)</button></div>
@@ -23859,31 +23960,31 @@
       // lv = the level; rate = the fee's multiple; driver / wood / iron / wedge / putter = the models of theirs you may play
       // (the first is the one they hand you); a kind that isn't listed stays your own choice
       const SPONSORS = [
-        { id: 'sp-ping-p', lv: 1, brand: 'Ping', rate: 1, putter: ['p-pldanser'], pitch: 'The Anser: a blade with a touch more forgiveness.' },
-        { id: 'sp-tm-p', lv: 1, brand: 'TaylorMade', rate: 1, putter: ['p-spider'], pitch: 'The Spider: the most stable putter there is.' },
-        { id: 'sp-sc-p', lv: 1, brand: 'Scotty Cameron', rate: 1.2, putter: ['p-newport'], pitch: 'The Newport 2: the best feel for pace, and a small sweet spot.' },
-        { id: 'sp-lab-p', lv: 1, brand: 'LAB Golf', rate: 1.2, putter: ['p-oz1'], pitch: 'The OZ.1: the straightest start lines, and the strictest on rhythm.' },
-        { id: 'sp-clev-w', lv: 2, brand: 'Cleveland', rate: 2, wedge: ['w-cbx2'], pitch: 'Forgiving cavity-back wedges with decent spin.' },
-        { id: 'sp-vokey-w', lv: 2, brand: 'Titleist Vokey', rate: 2.2, wedge: ['w-vokey'], pitch: 'Tour wedges: the most spin and the most versatile.' },
-        { id: 'sp-ping-d', lv: 2, brand: 'Ping', rate: 2.5, driver: ['d-g440k'], wood: ['f-g440k'], pitch: 'The most forgiving driver going, and the fairway woods and hybrid that go with it.' },
-        { id: 'sp-takomo-i', lv: 2, brand: 'Takomo', rate: 2.5, iron: ['i-takomo'], pitch: 'A small maker with a small cheque, and an accurate game-improvement iron.' },
-        { id: 'sp-mizuno-i', lv: 2, brand: 'Mizuno', rate: 3, iron: ['i-jpxhm'], pitch: 'The longest irons in the shop. They land flat and run.' },
-        { id: 'sp-srixon-i', lv: 2, brand: 'Srixon', rate: 3, iron: ['i-zxi7'], pitch: 'A players\' cavity with some help in it: the all-rounder.' },
-        { id: 'sp-te-i', lv: 2, brand: 'Tour Edge', rate: 3.2, iron: ['i-temb'], pitch: 'True muscle backs, with a bit more forgiveness than most.' },
-        { id: 'sp-wilson-i', lv: 2, brand: 'Wilson', rate: 3.5, iron: ['i-wmb'], pitch: 'Blades: a tiny sweet spot, and they shape anything. The biggest cheque for irons, for the hands that can use them.' },
+        { id: 'sp-ping-p', lv: 1, brand: 'Ping', rate: 1, putter: ['p-pldanser'], pitch: 'A blade, a touch forgiving' },
+        { id: 'sp-tm-p', lv: 1, brand: 'TaylorMade', rate: 1, putter: ['p-spider'], pitch: 'The most stable putter' },
+        { id: 'sp-sc-p', lv: 1, brand: 'Scotty Cameron', rate: 1.2, putter: ['p-newport'], pitch: 'Best feel for pace, small sweet spot' },
+        { id: 'sp-lab-p', lv: 1, brand: 'LAB Golf', rate: 1.2, putter: ['p-oz1'], pitch: 'Straightest starts, strict on rhythm' },
+        { id: 'sp-clev-w', lv: 2, brand: 'Cleveland', rate: 2, wedge: ['w-cbx2'], pitch: 'Forgiving cavity wedges' },
+        { id: 'sp-vokey-w', lv: 2, brand: 'Titleist Vokey', rate: 2.2, wedge: ['w-vokey'], pitch: 'Tour wedges: the most spin' },
+        { id: 'sp-ping-d', lv: 2, brand: 'Ping', rate: 2.5, driver: ['d-g440k'], wood: ['f-g440k'], pitch: 'The most forgiving driver and woods' },
+        { id: 'sp-takomo-i', lv: 2, brand: 'Takomo', rate: 2.5, iron: ['i-takomo'], pitch: 'Accurate game-improvement irons, a small cheque' },
+        { id: 'sp-mizuno-i', lv: 2, brand: 'Mizuno', rate: 3, iron: ['i-jpxhm'], pitch: 'The longest irons: land flat and run' },
+        { id: 'sp-srixon-i', lv: 2, brand: 'Srixon', rate: 3, iron: ['i-zxi7'], pitch: 'Players\' cavity: the all-rounder' },
+        { id: 'sp-te-i', lv: 2, brand: 'Tour Edge', rate: 3.2, iron: ['i-temb'], pitch: 'Muscle backs, a little forgiving' },
+        { id: 'sp-wilson-i', lv: 2, brand: 'Wilson', rate: 3.5, iron: ['i-wmb'], pitch: 'Blades: shape anything, the biggest irons cheque' },
         { id: 'sp-tm', lv: 3, brand: 'TaylorMade', rate: 6, driver: ['d-qi4d', 'd-qi4dls'], wood: ['f-qi4d', 'f-qi4dls'], iron: ['i-qimax'], putter: ['p-spider'],
-          pitch: 'Driver, woods, irons and putter. Forgiving all the way through, but their irons won\'t hit a stinger. Your wedges stay your own choice.' },
+          pitch: 'Forgiving throughout; the irons won\'t hit a stinger' },
         { id: 'sp-cal', lv: 3, brand: 'Callaway', rate: 6, driver: ['d-maxd', 'd-td'], wood: ['f-maxd', 'f-td'], iron: ['i-ai200'], wedge: ['w-cb12', 'w-opus'],
-          pitch: 'Driver, woods, irons and wedges: everything you swing. Your putter stays your own choice.' },
+          pitch: 'Everything you swing' },
         { id: 'sp-ttl', lv: 3, brand: 'Titleist', rate: 6.5, iron: ['i-620cb'], wedge: ['w-vokey'], putter: ['p-newport'],
-          pitch: 'Irons, wedges and putter: the scoring clubs, and none of them forgiving. Your driver and woods stay your own choice.' },
+          pitch: 'The scoring clubs, none forgiving' },
         // THE MEMBERS' CABINET (four in a row): the luxury makers. Rates are mine, above the staff deals'
         { id: 'sp-majesty', lv: 4, brand: 'Majesty', rate: 9, driver: ['d-prestigio'], wood: ['f-prestigio'], iron: ['i-prestigio'],
-          pitch: 'Gold-plated driver, woods and irons, and forgiving under the shine. Your wedges and putter stay your own choice.' },
+          pitch: 'Gold-plated, forgiving under the shine' },
         { id: 'sp-honma', lv: 4, brand: 'Honma', rate: 10, driver: ['d-beres5'], wood: ['f-beres5'], iron: ['i-beres5'],
-          pitch: '24-carat trim on the driver, woods and irons, hand-finished in Sakata. Your wedges and putter stay your own choice.' },
+          pitch: '24-carat trim, hand-finished' },
         { id: 'sp-atelier', lv: 4, brand: 'Hawthorne Atelier', rate: 12, driver: ['d-atelier'], wood: ['f-atelier'], iron: ['i-atelier'], wedge: ['w-damascus', 'w-rosegold'], putter: ['p-atelier'],
-          pitch: 'The whole bag, one of one: the Crown Jewel driver, platinum irons, Damascus and rose-gold wedges, the platinum mallet. Everything you swing.' },
+          pitch: 'The whole bag, one of one' },
       ];
       const spLux = (S) => S.lv >= 4;                         // (a cabinet deal: gold at the desk)
       const SP_KINDS = ['driver', 'wood', 'iron', 'wedge', 'putter'];
@@ -24008,11 +24109,11 @@
       function merchPanel() {
         const run = merchRun(), m = career.merch;
         const steps = TOURS.map((T) => `<span class="${run.includes(T.id) ? 'on' : ''}">${run.includes(T.id) ? '✓' : '○'} ${T.short}</span>`).join('');
-        let h = `<div class="sp-deal mc-line"><b>👕 Your own line</b> · win all ${TOURS.length} invitationals of one run, in order from the ${TOURS[0].short} to the ${TOURS[TOURS.length - 1].short}, and your name goes on a line of merchandise: `
-          + `${money(MERCH.perDay)} a day in royalties for ${MERCH.days} days. Anything but a win means waiting for the next run.`;
+        // (user request 2026-12-08: the desk redesigned, "very short, concise explanations")
+        let h = `<div class="sp-deal mc-line"><b>👕 Your own line</b> · win all ${TOURS.length} events of one run: ${money(MERCH.perDay)} a day for ${MERCH.days} days`;
         if (merchOn()) {
           const left = merchNext() - Date.now(), hrs = Math.max(1, Math.ceil(left / 3600000));
-          h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · the next ${money(MERCH.perDay)} ${left <= 0 ? 'is due now' : `in about ${hrs} hour${hrs === 1 ? '' : 's'}`}`;
+          h += `<br><b>${escH(merchName())}</b> · ${m.paid} of ${m.days} days paid · ${money(m.total || 0)} so far · next ${left <= 0 ? 'due now' : `in ${hrs} h`}`;
         } else if (m) h += `<br>${escH(merchName())} has run its course: ${money(m.total || 0)} in royalties.`;
         return `${h}<div class="sp-steps">${steps}</div></div>`;
       }
@@ -24091,7 +24192,7 @@
       function sponsorKit(S) {
         const names = (ids) => ids.map((id) => (CLUB_MODELS[id] ? CLUB_MODELS[id].name : PUTTERS[id].name.replace(`${S.brand} `, ''))).join(' or ');
         const out = [];
-        if (S.driver) out.push(`${S.wood ? 'Driver, woods and hybrid' : 'Driver'}: ${names(S.driver)}`);
+        if (S.driver) out.push(`${S.wood ? 'Driver and woods' : 'Driver'}: ${names(S.driver)}`);
         if (S.iron) out.push(`Irons: ${names(S.iron)}`);
         if (S.wedge) out.push(`Wedges: ${names(S.wedge)}`);
         if (S.putter) out.push(`Putter: ${names(S.putter)}`);
@@ -24130,7 +24231,7 @@
             + `<div class="sh-btns"><button data-try="${id}">Try it on the range</button></div></div>`;
         };
         const head = { driver: 'Driver', wood: 'Fairway woods and hybrid', iron: 'Irons · the set, 4–PW', wedge: 'Wedges', putter: 'Putter' };
-        return `<div class="sp-kit"><div class="sp-kit-h">What you'd be playing with ${S.brand}. The bars compare each club with the others of its kind in the pro shop.</div>`
+        return `<div class="sp-kit"><div class="sp-kit-h">${S.brand}'s clubs · the bars compare each with its kind in the pro shop</div>`
           + SP_KINDS.filter((k) => S[k]).map((k) => `<div class="sh-cat">${head[k]}${S[k].length > 1 ? ' · your pick of these' : ''}</div>${S[k].map(card).join('')}`).join('') + '</div>';
       }
       function openSponsors() {
@@ -24143,35 +24244,42 @@
       function renderSponsors() {
         setText('spCash', money(career.cash));
         const run = invRun(), lv = sponsorLevel(), cur = sponsorOf(), sp = career.sponsor, plural = (n) => `${n} match${n === 1 ? '' : 'es'}`;
-        const steps = [1, 2, 3, 4].map((n) => `<span class="${lv >= n ? 'on' : ''}">${lv >= n ? '✓' : '🔒'} ${SPONSOR.level[n]} · ${n === 1 ? 'win an invitational' : `win ${n} in a row`}</span>`).join('');
-        let now = `<b>Invitationals won in a row: ${run}</b>${(career.spKeep || 0) > Math.min(SPONSOR.top, run) ? ` · renewal earned: ${SPONSOR.level[Math.min(SPONSOR.top, career.spKeep)].toLowerCase()} are open for your next contract` : ''}<div class="sp-steps">${steps}</div>`;
-        if (cur) now += `<div class="sp-deal"><b>💼 Signed with ${cur.brand}</b> · ${plural(sp.left)} of ${SPONSOR.term} left · ${money(sponsorFee(cur, career.tier))} a match at ${TIERS[career.tier].course} · ${money(sp.paid || 0)} paid so far<br>`
-          + `${sp.title ? '✓ You won an invitational under this contract: the renewal is yours when it\'s up.' : 'Win an invitational before it\'s up to earn the renewal. If you don\'t, the deal lapses and your streak starts again.'}</div>`;
-        else if (!lv) now += '<div class="sp-deal">No deals on the table yet. Win an invitational and the putter makers will call.</div>';
-        now += merchPanel();
+        // (user request 2026-12-08: "redesign the sponsors page ... more clear, easy to follow ... very short, concise
+        //  explanations": the streak as a number and a four-step ladder, the contract in a line, each deal as its brand,
+        //  a few words, what you'd play and its fee; the fee by circuit is the price's tooltip)
+        const keep = (career.spKeep || 0) > Math.min(SPONSOR.top, run) ? SPONSOR.level[Math.min(SPONSOR.top, career.spKeep)] : '';
+        const steps = [1, 2, 3, 4].map((n) => `<span class="${lv >= n ? 'on' : ''}${n === 4 ? ' lux' : ''}"><b>${lv >= n ? '✓' : '🔒'} ${SPONSOR.level[n]}</b><i>${n === 1 ? '1 win' : `${n} wins in a row`}</i></span>`).join('');
+        let now = `<div class="sp-run"><b>${run}</b><span>invitational${run === 1 ? '' : 's'} won in a row${keep ? `<em>✓ Renewal earned: ${keep.toLowerCase()} open</em>` : ''}</span></div><div class="sp-steps">${steps}</div>`;
+        if (cur) now += `<div class="sp-deal sp-cur"><b>💼 ${cur.brand}</b> · ${sp.left} of ${plural(SPONSOR.term)} left · ${money(sponsorFee(cur, career.tier))} a match · ${money(sp.paid || 0)} paid`
+          + `<br><small>${sp.title ? '✓ Renewal earned' : 'Win an invitational before it ends to renew, or the deal and your streak lapse'}</small></div>`;
+        else if (!lv) now += '<div class="sp-deal">No deals yet: win an invitational.</div>';
         // the deals your bag already qualifies for, as it is (a lock: the streak hasn't opened that one yet)
         const canSign = (S) => lv >= S.lv && (!cur || S.lv > cur.lv);
         const fits = SPONSORS.filter((S) => S !== cur && !sponsorSwaps(S).length);
-        if (fits.length) now += `<div class="sp-deal sp-fit"><b>✓ Your bag already qualifies:</b> ${fits.map((S) => `${S.brand}'s ${sponsorWord(S)}${canSign(S) ? '' : ' 🔒'}`).join(' · ')}. `
-          + `You play their clubs already, so signing wouldn't change one.${fits.some((S) => !canSign(S)) ? ' (🔒 not open to you yet.)' : ''}</div>`;
+        if (fits.length) now += `<div class="sp-deal sp-fit"><b>✓ No clubs to change:</b> ${fits.map((S) => `${S.brand}'s ${sponsorWord(S)}${canSign(S) ? '' : ' 🔒'}`).join(' · ')}</div>`;
+        now += merchPanel();
         $('spNow').innerHTML = now;
         const iron = (S) => S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat));
+        const what = { 1: 'their putter', 2: 'one kind of their clubs', 3: 'most of their bag', 4: 'the cabinet\'s gold' };
+        const ownWord = { driver: 'driver', wood: 'woods', iron: 'irons', wedge: 'wedges', putter: 'putter' };
         let h = '', at = 0;
         for (const S of SPONSORS) {
-          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat model sp-lv${spLux(S) ? ' lux' : ''}">${spLux(S) ? '✦ ' : ''}${SPONSOR.level[at]}<span>${at === 1 ? 'Win an invitational' : `Win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : at === 3 ? 'you play most of a bag of theirs' : 'you play the members\' cabinet\'s gold, free'}</span></div>`; }
+          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat model sp-lv${spLux(S) ? ' lux' : ''}">${spLux(S) ? '✦ ' : ''}${SPONSOR.level[at]}<span>${at === 1 ? '1 win' : `${at} wins in a row`} · ${what[at]}</span></div>`; }
           const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier), fit = fits.includes(S);
-          const perks = (fit ? '<em class="fit" title="Every club this deal covers is already one of theirs in your bag: signing changes nothing">✓ Your bag qualifies · no clubs to change</em>' : '')
+          const own = S.lv >= 3 ? SP_KINDS.filter((k) => !S[k]) : [];          // (what a staff or cabinet deal leaves to you)
+          const perks = (fit ? '<em class="fit" title="Every club this deal covers is already one of theirs in your bag: signing changes nothing">✓ No clubs to change</em>' : '')
             + sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
-            + `<em title="The appearance fee for a finished match or invitational, by the circuit it's played on: ${[1, 2, 3, 4].map((t) => `${CAREER.tiers[t]} ${money(sponsorFee(S, t))}`).join(' · ')}">by circuit: ${[1, 2, 3, 4].map((t) => money(sponsorFee(S, t))).join(' · ')}</em>`
-            + (iron(S) && (career.tierMax || 1) < 3 ? `<em class="warn" title="Joining the country clubs asks for players' irons (in-between or blades)">⚠ ${TIERS[3].course} asks for players' irons to join</em>` : '');
-          const btn = mine ? `<span class="cd-on">✓ Your sponsor · ${plural(sp.left)} left</span><button data-out="1" class="no">Buy out · ${money(SPONSOR.buyOut * sponsorFee(S, career.tierMax || 1))}</button>`
-            : cur && S.lv <= cur.lv ? `<span class="cd-lock">Under contract with ${cur.brand}</span>`
+            + (own.length ? `<em class="own">Your own ${own.map((k) => ownWord[k]).join(' and ')}</em>` : '')
+            + (iron(S) && (career.tierMax || 1) < 3 ? `<em class="warn" title="Joining ${TIERS[3].course} asks for players' irons (in-between or blades)">⚠ ${TIERS[3].course.split(' ')[0]} won't take these irons</em>` : '');
+          const btn = mine ? `<span class="cd-on">✓ Signed · ${plural(sp.left)} left</span><button data-out="1" class="no">Buy out · ${money(SPONSOR.buyOut * sponsorFee(S, career.tierMax || 1))}</button>`
+            : cur && S.lv <= cur.lv ? `<span class="cd-lock">You're with ${cur.brand}</span>`
             : open ? `<button data-sign="${S.id}" class="go">${cur ? 'Move up · sign' : 'Sign'}</button>`
-            : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} invitationals in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
+            : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
           const kit = spOpenId === S.id;                       // (its clubs' tile is open under it)
-          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}${kit ? ' open' : ''}${spLux(S) ? ' lux' : ''}" data-deal="${S.id}" title="${kit ? 'Click to hide their clubs' : 'Click to see their clubs and what they do'}"><div class="cd-face sp${spLux(S) ? ' lux' : ''}">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
-            + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div><u class="sp-more">${kit ? '▾ Hide their clubs' : '▸ See their clubs and what they do'}</u></div>`
-            + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`
+          const byTier = [1, 2, 3, 4].map((t) => `${CAREER.tiers[t]} ${money(sponsorFee(S, t))}`).join(' · ');
+          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}${kit ? ' open' : ''}${spLux(S) ? ' lux' : ''}" data-deal="${S.id}" title="${kit ? 'Click to hide their clubs' : 'Click to see their clubs'}"><div class="cd-face sp${spLux(S) ? ' lux' : ''}">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
+            + `<div><b>${S.brand}</b><u class="sp-more">${kit ? '▾ hide clubs' : '▸ see clubs'}</u><i>${S.pitch}</i><div class="cd-perks">${perks}</div></div>`
+            + `<div class="cd-buy"><div class="cd-price" title="A match, by course: ${byTier}">${money(fee)}<small>a match</small></div>${btn}</div></div>`
             + (kit ? sponsorKitHTML(S) : '');
         }
         $('spList').innerHTML = h;
