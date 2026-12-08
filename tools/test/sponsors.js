@@ -69,8 +69,9 @@
   // ---- the fees
   const fees = (id) => [1, 2, 3, 4].map((t) => g.sponsorFee(S(id), t)).join('/');
   say(fees('sp-ping-p') === '25/100/400/1200' && fees('sp-cal') === '150/600/2400/7200', `fees by circuit: Ping putter ${fees('sp-ping-p')} · Callaway staff ${fees('sp-cal')}`);
-  say(g.SPONSORS.every((s) => ['driver', 'wood', 'iron', 'wedge'].every((k) => !s[k] || s[k].every((id) => g.CLUB_MODELS[id] && g.CLUB_MODELS[id].kind === k && !g.CLUB_MODELS[id].lux && g.CLUB_MODELS[id].price > 0))
-    && (!s.putter || s.putter.every((id) => g.PUTTERS[id] && g.SHOP.putters[id] && !g.PUTTERS[id].lux))), 'every deal\'s clubs are in the shop, of the right kind, none of them luxury or used');
+  // (the luxury makers' clubs only in the cabinet deals, four in a row: user request 2026-12-07)
+  say(g.SPONSORS.every((s) => ['driver', 'wood', 'iron', 'wedge'].every((k) => !s[k] || s[k].every((id) => g.CLUB_MODELS[id] && g.CLUB_MODELS[id].kind === k && !g.CLUB_MODELS[id].lux === (s.lv < 4) && g.CLUB_MODELS[id].price > 0))
+    && (!s.putter || s.putter.every((id) => g.PUTTERS[id] && g.SHOP.putters[id] && !g.PUTTERS[id].lux === (s.lv < 4)))), 'every deal\'s clubs are in the shop, of the right kind, none used; luxury ones in the cabinet deals and only there');
   // ---- a loss, then a win: putter deals
   let r = tour('muniopen', false);
   say(g.invRun() === 0 && g.sponsorLevel() === 0, 'an invitational lost: still nothing');
@@ -168,6 +169,41 @@
   C().tierMax = 3; C().tier = 3; C().rep = 300; C().cash = 50000;
   r = await match(true);
   say(r.m.outcome.sp.fee === 2400 && r.d === r.m.net + 2400, `a match at Hawthorne: Callaway pays ${r.m.outcome.sp.fee}`);
+  // ---- four in a row: the members' cabinet (user request 2026-12-07: "winning 4 invitationals in a row unlocks that
+  // sponsorship for these golden clubs")
+  const cab = g.SPONSORS.filter((s) => s.lv === 4);
+  say(cab.length === 3 && g.SPONSOR.level[4] === 'Cabinet deals', `the cabinet deals: ${cab.map((s) => `${s.brand} (${["driver", "wood", "iron", "wedge", "putter"].filter((k) => s[k]).join(", ")})`).join(' · ')}`);
+  say(fees('sp-majesty') === '225/900/3600/10800' && fees('sp-honma') === '250/1000/4000/12000' && fees('sp-atelier') === '300/1200/4800/14400', `their fees by circuit: Majesty ${fees('sp-majesty')} · Honma ${fees('sp-honma')} · Hawthorne Atelier ${fees('sp-atelier')}`);
+  C().spRun = 3;
+  say(g.sponsorLevel() === 3 && g.sponsorSign('sp-atelier') === false, 'three in a row: a cabinet deal is still locked');
+  g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(300);
+  const luxRows = () => [...document.querySelectorAll('#spList .cd-row.lux')];
+  say(luxRows().length === 3 && luxRows().every((x) => x.classList.contains('locked') && /Win 4 invitationals in a row \(you're on 3\)/.test(x.textContent)) && /Cabinet deals/.test(document.querySelector('#spList .sp-lv.lux').textContent)
+    && document.querySelectorAll('#spNow > .sp-steps span').length === 4, 'the desk: a gold "Cabinet deals" heading, three gold rows locked ("you\'re on 3"), four steps in the streak');
+  r = tour('classic', true);
+  say(g.invRun() === 4 && g.sponsorLevel() === 4 && r.t.outcome.spOpen === 4 && /4 in a row: cabinet deals are on the table/.test(r.msg), `the 4th win in a row opens them: "${(r.msg.split('\n').find((l) => /cabinet/.test(l)) || '').trim()}"`);
+  // the rep comes over in the clubhouse
+  C().spCall = { lv: 4, tour: 'classic', at: Date.now() }; g.careerSave();
+  g.openClubhouse(); await sleep(900);
+  say(ask() && /Four straight titles/.test(askText()) && /Cabinet deals are open to you: 4 invitationals won in a row/i.test(askText()) && !!document.querySelector('#spAskCard .cd-face.sp.lux'), `a cabinet maker's rep: "${(askText().match(/Four straight titles[^.]*\./) || [''])[0]}"`);
+  $('spAskNo').click(); await sleep(200);
+  g.openSponsors(); await sleep(300);
+  say(luxRows().every((x) => !x.classList.contains('locked') && /Move up · sign/.test(x.textContent)), 'all three can be signed now (moving up from Callaway)');
+  row('sp-atelier').querySelector('b').click(); await sleep(200);
+  const luxCards = kits().length ? [...kits()[0].querySelectorAll('.sh-item')] : [];
+  say(luxCards.length === 6 && luxCards.every((c) => c.classList.contains('lux') && /✦/.test(c.querySelector('.sh-name b').textContent)), `its clubs' tile: ${luxCards.length} gold cards`);
+  say(g.sponsorSign('sp-atelier') === true && cur() === S('sp-atelier'), 'signed with Hawthorne Atelier');
+  const L = C().bag;
+  say(L[0] === 'd-atelier' && L[3] === 'f-atelier' && [4, 5, 6, 7, 8, 9, 10].every((i) => L[i] === 'i-atelier') && L[11] === 'w-damascus' && L[12] === 'w-damascus' && C().putter === 'p-atelier',
+    `the whole bag is the cabinet's: ${g.CLUB_MODELS[L[0]].name} driver, ${g.CLUB_MODELS[L[7]].name} irons, ${g.CLUB_MODELS[L[12]].name} wedges, ${g.PUTTERS[C().putter].name}`);
+  say(['d-atelier', 'i-atelier', 'w-damascus'].every((id) => C().issued.some((x) => x.endsWith(':' + id))) && !g.sponsorAllows('d-qi4d') && !g.sponsorAllows('i-prestigio') && !g.sponsorAllows('p-circlet'), 'free from them, flagged as theirs; no other maker\'s clubs, not even another cabinet one');
+  g.openClubhouse(); await sleep(200);
+  key('KeyJ'); await sleep(600);
+  g.setClub(0); await sleep(100);
+  say(g.luxInHand() === true, 'on the range with their driver: the gold tracer is in play');
+  C().tier = 4; C().tierMax = 4; C().cash = 200000;
+  r = await match(true);
+  say(r.m.outcome.sp.fee === 14400, `a match on the Tour: Hawthorne Atelier pays ${r.m.outcome.sp.fee}`);
   g.openClubhouse(); await sleep(200); g.openSponsors(); await sleep(400);
   return out.join('\n') + `\n${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.length}`;
 })()

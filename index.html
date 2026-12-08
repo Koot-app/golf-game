@@ -9165,6 +9165,29 @@
       font-weight: 400;
     }
 
+    /* a cabinet deal at the sponsors' desk (four in a row): the luxury gear's gold */
+    .cd-row.lux:not(.mine) {
+      border-color: rgba(240, 207, 110, .7);
+      background: linear-gradient(110deg, rgba(201, 162, 83, .16) 0%, rgba(255, 236, 170, .07) 40%, rgba(255, 246, 208, .2) 50%, rgba(255, 236, 170, .07) 60%, rgba(201, 162, 83, .16) 100%);
+      background-size: 300% 100%;
+      animation: luxSheen 6s linear infinite;
+    }
+
+    .cd-row.lux > div > b {
+      color: #f6d77a;
+    }
+
+    .cd-face.sp.lux {
+      background: linear-gradient(145deg, #f6d77a, #c9a253 55%, #8a6a24);
+      color: #2a1a04;
+      border-color: #f0cf6e;
+    }
+
+    #clubhouse .sh-cat.model.sp-lv.lux {
+      color: #f6d77a;
+      border-bottom-color: rgba(240, 207, 110, .6);
+    }
+
     .br-sum div.lux {
       border-color: rgba(240, 207, 110, .7);
       background: rgba(201, 162, 83, .18);
@@ -14721,7 +14744,8 @@
 
       // ---- shot tracer: a neon tube with an additive glow, plus a 1-px line so it stays visible from the tee
       class Tracer {
-        constructor(color, thin = 1) {      // thin < 1: a slimmer tube for short shots seen through a zoomed lens (chips)
+        constructor(color, thin = 1, two = null) {      // thin < 1: a slimmer tube for short shots seen through a zoomed lens (chips)
+          // (two: a second tone for the glow and the hairline, { glow, line, glowOp }: the cabinet's gold, a metal's highlight)
           this.max = 1500; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
           const idx = new Uint32Array((this.max - 1) * this.R * 6);
           for (let i = 0, o = 0; i < this.max - 1; i++) for (let k = 0; k < this.R; k++) {
@@ -14736,10 +14760,11 @@
             m.frustumCulled = false; m.userData.radius = radius; return m;
           };
           this.core = tube(0.03 * thin, 1, THREE.NormalBlending);
-          this.glow = tube(0.09 * thin, 0.22, THREE.NormalBlending);
+          this.glow = tube(0.09 * thin, two ? two.glowOp : 0.22, THREE.NormalBlending);
+          if (two) this.glow.material.color.setHex(two.glow);
           const lg = new THREE.BufferGeometry();
           lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.max * 3), 3)); lg.setDrawRange(0, 0);
-          this.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1, fog: false }));
+          this.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: two ? two.line : color, transparent: true, opacity: 1, fog: false }));
           this.line.frustumCulled = false;
           this.group = new THREE.Group(); this.group.add(this.glow, this.core, this.line);
         }
@@ -14782,11 +14807,18 @@
         dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
       }
       const trails = [];
+      // THE CABINET'S GOLD (user request 2026-12-07: "make the tracer arc of the golf shots be gold when you're using one of
+      // those limited edition clubs. Those are the members cabinet clubs"): the club in your hands is a Luxury model, your own
+      // or one out on a demo. A cabinet putter's roll line is gold too (strikePutt). Looks only: nothing plays differently.
+      const TRACE = { pink: 0xff3ea5, demo: 0xffd23a, lux: 0xf7b500, luxGlow: 0xffd45e, luxLine: 0xffc93c };
+      const luxInHand = () => /*<tour>*/careerOn && isLux(isPutt() ? state.putter : demo && demo.model && demo.on && demo.idx === state.club ? demo.model : career.bag[state.club])/*</tour>*//*arcade: false*/;
       function newTracer() {
         trails.forEach((t) => t.dim());
         while (trails.length >= 6) { const t = trails.shift(); t.group.removeFromParent(); t.dispose(); }
         const demoShot = /*<tour>*/careerOn && demo && demo.model && demo.on && demo.idx === state.club/*</tour>*//*arcade: false*/;      // a pro-shop demo flies gold, like its badge
-        const t = new Tracer(demoShot ? 0xffd23a : 0xff3ea5, isChip() ? 0.35 : 1); t.group.visible = !isPutt(); scene.add(t.group); trails.push(t); return t;
+        const lux = luxInHand();
+        const t = new Tracer(lux ? TRACE.lux : demoShot ? TRACE.demo : TRACE.pink, isChip() ? 0.35 : 1, lux ? { glow: TRACE.luxGlow, line: TRACE.luxLine, glowOp: 0.34 } : null);
+        t.lux = lux; t.group.visible = !isPutt(); scene.add(t.group); trails.push(t); return t;
       }
       // on a hole, your earlier shots' tracers step aside while you're at address (user request), and come back after
       function hideOldTracersAtAddress() {
@@ -14972,6 +15004,7 @@
       // the ball away: res is computePutt's (v0, start, skidFt, flags); tools/test/pin-cam.js strikes one of its own
       function strikePutt(res) {
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
+        rollTrail.material.color.setHex(luxInHand() ? TRACE.lux : TRACE.pink);      // (THE CABINET'S GOLD: a cabinet putter's line)
         const mk = () => createPutt(green, res.v0, state.aim + res.start, res.skidFt);
         puttRun = { sim: mk(), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null,
           pinCam: green.distFt >= PIN_CAM.puttFt ? pinCamPlan(mk(), stepPutt, (q) => q.phase === 'roll') : null };
@@ -23337,6 +23370,9 @@
       //    one win           a putter deal: you play their putter
       //    two in a row      a club deal: their driver and woods, or their irons, or their wedges
       //    three in a row    a staff deal: most of the bag
+      //    four in a row     a cabinet deal: the members' cabinet's gold (user request 2026-12-07: "winning 4 invitationals in
+      //                      a row unlocks that sponsorship for these golden clubs"), the luxury makers' driver, woods and irons
+      //                      (one of them the whole bag). Their clubs fly the gold tracer, as any cabinet club does.
       //  A sponsor pays an appearance fee each time you finish a rival match or an invitational (not a forfeit or a
       //  withdrawal, not a friend round): SPONSOR.fee for the circuit it was played on × the deal's rate, so a bigger deal
       //  and a bigger circuit pay more, and a deal can't be milked at the muni. In return every club of the kinds the deal
@@ -23346,14 +23382,15 @@
       //  the renewal is earned (career.spKeep: that level stays open for your next signature); if you don't, it lapses and
       //  the streak starts again from nothing. Moving up a level replaces the deal; leaving early costs SPONSOR.buyOut fees.
       //  The user's choices: paid per match (not per day), a fixed term with an earned renewal, one sponsor at a time, the
-      //  clubs supplied free. Mine: the numbers, the makers at each level (the catalogue's own, none of the luxury ones),
+      //  clubs supplied free. Mine: the numbers, the makers at each level (the catalogue's own; the luxury ones only at the
+      //  cabinet level),
       //  the buy-out, and that a lapse clears the streak (or a player who never entered another event could sign again
       //  for ever on one old win).
       //  career.sponsor = { id, left, title, at, paid } · career.spRun = invitationals won in a row (settleTour; a career
       //  from before this counts them from its history) · a new season starts without any of it (api/_career.js freshCareer)
       // =====================================================================================================
-      const SPONSOR = { term: 10, fee: { 1: 25, 2: 100, 3: 400, 4: 1200 }, buyOut: 3, need: { 1: 1, 2: 2, 3: 3 },
-        level: { 1: 'Putter deals', 2: 'Club deals', 3: 'Staff deals' } };
+      const SPONSOR = { term: 10, fee: { 1: 25, 2: 100, 3: 400, 4: 1200 }, buyOut: 3, need: { 1: 1, 2: 2, 3: 3, 4: 4 }, top: 4,
+        level: { 1: 'Putter deals', 2: 'Club deals', 3: 'Staff deals', 4: 'Cabinet deals' } };
       // lv = the level; rate = the fee's multiple; driver / wood / iron / wedge / putter = the models of theirs you may play
       // (the first is the one they hand you); a kind that isn't listed stays your own choice
       const SPONSORS = [
@@ -23375,7 +23412,15 @@
           pitch: 'Driver, woods, irons and wedges: everything you swing. Your putter stays your own choice.' },
         { id: 'sp-ttl', lv: 3, brand: 'Titleist', rate: 6.5, iron: ['i-620cb'], wedge: ['w-vokey'], putter: ['p-newport'],
           pitch: 'Irons, wedges and putter: the scoring clubs, and none of them forgiving. Your driver and woods stay your own choice.' },
+        // THE MEMBERS' CABINET (four in a row): the luxury makers. Rates are mine, above the staff deals'
+        { id: 'sp-majesty', lv: 4, brand: 'Majesty', rate: 9, driver: ['d-prestigio'], wood: ['f-prestigio'], iron: ['i-prestigio'],
+          pitch: 'Gold-plated driver, woods and irons, and forgiving under the shine. Your wedges and putter stay your own choice.' },
+        { id: 'sp-honma', lv: 4, brand: 'Honma', rate: 10, driver: ['d-beres5'], wood: ['f-beres5'], iron: ['i-beres5'],
+          pitch: '24-carat trim on the driver, woods and irons, hand-finished in Sakata. Your wedges and putter stay your own choice.' },
+        { id: 'sp-atelier', lv: 4, brand: 'Hawthorne Atelier', rate: 12, driver: ['d-atelier'], wood: ['f-atelier'], iron: ['i-atelier'], wedge: ['w-damascus', 'w-rosegold'], putter: ['p-atelier'],
+          pitch: 'The whole bag, one of one: the Crown Jewel driver, platinum irons, Damascus and rose-gold wedges, the platinum mallet. Everything you swing.' },
       ];
+      const spLux = (S) => S.lv >= 4;                         // (a cabinet deal: gold at the desk)
       const SP_KINDS = ['driver', 'wood', 'iron', 'wedge', 'putter'];
       const sponsorById = (id) => SPONSORS.find((s) => s.id === id) || null;
       // the sponsor you're signed with (null: none, or the contract has run out)
@@ -23398,7 +23443,7 @@
         return n;
       }
       // the level open to you: by the streak, or by a renewal you earned
-      const sponsorLevel = () => (career ? Math.max(Math.min(3, invRun()), Math.min(3, career.spKeep || 0)) : 0);
+      const sponsorLevel = () => (career ? Math.max(Math.min(SPONSOR.top, invRun()), Math.min(SPONSOR.top, career.spKeep || 0)) : 0);
       // THE TOUR VAN: a sponsor's model into slot i, free. It's flagged as theirs (the shop won't buy it back) unless it
       // was yours already. True if the bag was full and it had to wait in the locker.
       const isIssued = (i, id) => (career.issued || []).includes(`${i}:${id}`);
@@ -23600,7 +23645,7 @@
         if (S.putter && !S.putter.includes(career.putter)) out.push('putter');
         return out;
       }
-      const sponsorWord = (S) => (S.lv === 1 ? 'putter deal' : S.lv === 3 ? 'staff deal' : S.wedge ? 'wedge deal' : S.iron ? 'irons deal' : 'driver and woods deal');
+      const sponsorWord = (S) => (S.lv === 1 ? 'putter deal' : S.lv === 4 ? 'cabinet deal' : S.lv === 3 ? 'staff deal' : S.wedge ? 'wedge deal' : S.iron ? 'irons deal' : 'driver and woods deal');
       // A DEAL'S CLUBS (user request, 2026-12-05: "clicking on a sponsorship option tile should bring up another tile
       // showing that club's attributes, just like we do in the store"): under the deal you click, a card for each model
       // it would put in your bag, as the pro shop shows them (the note, the bias, the four bars), with the shop's free
@@ -23610,12 +23655,12 @@
         const card = (id) => {
           if (!CLUB_MODELS[id]) {                             // a putter
             const p = PUTTERS[id], using = career.putter === id, owned = career.putters.includes(id);
-            return `<div class="sh-item${using ? ' owned' : ''}"><div><div class="sh-name"><b>${p.name}</b>${using ? '<span>✓ in your bag</span>' : owned ? '<span>in your locker</span>' : ''}</div>`
+            return `<div class="sh-item${using ? ' owned' : ''}${p.lux ? ' lux' : ''}"><div><div class="sh-name"><b>${p.lux ? '✦ ' : ''}${p.name}</b>${using ? '<span>✓ in your bag</span>' : owned ? '<span>in your locker</span>' : ''}</div>`
               + `<div class="sh-note">${SHOP.putters[id].note}</div></div><div class="sh-bars">${putterBarsHTML(p)}</div>`
               + `<div class="sh-btns"><button data-tryputter="${id}">Try it on the putting green</button></div></div>`;
           }
           const m = CLUB_MODELS[id], s = shopStats(id), at = SHOP.slots[m.kind].filter((i) => career.bag[i] === id);
-          return `<div class="sh-item${at.length ? ' owned' : ''}"><div><div class="sh-name"><b>${m.brand} ${m.name}</b>${at.length ? `<span>✓ ${m.kind === 'iron' ? 'in your bag' : at.map(SLOT_NAME).join(', ')}</span>` : ''}</div>`
+          return `<div class="sh-item${at.length ? ' owned' : ''}${m.lux ? ' lux' : ''}"><div><div class="sh-name"><b>${m.lux ? '✦ ' : ''}${m.brand} ${m.name}</b>${at.length ? `<span>✓ ${m.kind === 'iron' ? 'in your bag' : at.map(SLOT_NAME).join(', ')}</span>` : ''}</div>`
             + `<div class="sh-note">${m.note}</div><div class="sh-tag">${shopBias(s)}</div></div><div class="sh-bars">${shopBarsHTML(m, s)}</div>`
             + `<div class="sh-btns"><button data-try="${id}">Try it on the range</button></div></div>`;
         };
@@ -23633,8 +23678,8 @@
       function renderSponsors() {
         setText('spCash', money(career.cash));
         const run = invRun(), lv = sponsorLevel(), cur = sponsorOf(), sp = career.sponsor, plural = (n) => `${n} match${n === 1 ? '' : 'es'}`;
-        const steps = [1, 2, 3].map((n) => `<span class="${lv >= n ? 'on' : ''}">${lv >= n ? '✓' : '🔒'} ${SPONSOR.level[n]} · ${n === 1 ? 'win an invitational' : `win ${n} in a row`}</span>`).join('');
-        let now = `<b>Invitationals won in a row: ${run}</b>${(career.spKeep || 0) > Math.min(3, run) ? ` · renewal earned: ${SPONSOR.level[Math.min(3, career.spKeep)].toLowerCase()} are open for your next contract` : ''}<div class="sp-steps">${steps}</div>`;
+        const steps = [1, 2, 3, 4].map((n) => `<span class="${lv >= n ? 'on' : ''}">${lv >= n ? '✓' : '🔒'} ${SPONSOR.level[n]} · ${n === 1 ? 'win an invitational' : `win ${n} in a row`}</span>`).join('');
+        let now = `<b>Invitationals won in a row: ${run}</b>${(career.spKeep || 0) > Math.min(SPONSOR.top, run) ? ` · renewal earned: ${SPONSOR.level[Math.min(SPONSOR.top, career.spKeep)].toLowerCase()} are open for your next contract` : ''}<div class="sp-steps">${steps}</div>`;
         if (cur) now += `<div class="sp-deal"><b>💼 Signed with ${cur.brand}</b> · ${plural(sp.left)} of ${SPONSOR.term} left · ${money(sponsorFee(cur, career.tier))} a match at ${TIERS[career.tier].course} · ${money(sp.paid || 0)} paid so far<br>`
           + `${sp.title ? '✓ You won an invitational under this contract: the renewal is yours when it\'s up.' : 'Win an invitational before it\'s up to earn the renewal. If you don\'t, the deal lapses and your streak starts again.'}</div>`;
         else if (!lv) now += '<div class="sp-deal">No deals on the table yet. Win an invitational and the putter makers will call.</div>';
@@ -23648,7 +23693,7 @@
         const iron = (S) => S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat));
         let h = '', at = 0;
         for (const S of SPONSORS) {
-          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat model sp-lv">${SPONSOR.level[at]}<span>${at === 1 ? 'Win an invitational' : `Win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : 'you play most of a bag of theirs'}</span></div>`; }
+          if (S.lv !== at) { at = S.lv; h += `<div class="sh-cat model sp-lv${spLux(S) ? ' lux' : ''}">${spLux(S) ? '✦ ' : ''}${SPONSOR.level[at]}<span>${at === 1 ? 'Win an invitational' : `Win ${at} invitationals in a row`} · ${at === 1 ? 'you play their putter' : at === 2 ? 'you play one kind of their clubs' : at === 3 ? 'you play most of a bag of theirs' : 'you play the members\' cabinet\'s gold, free'}</span></div>`; }
           const mine = cur === S, open = lv >= S.lv, fee = sponsorFee(S, career.tier), fit = fits.includes(S);
           const perks = (fit ? '<em class="fit" title="Every club this deal covers is already one of theirs in your bag: signing changes nothing">✓ Your bag qualifies · no clubs to change</em>' : '')
             + sponsorKit(S).map((t) => `<em class="big">${t}</em>`).join('')
@@ -23659,7 +23704,7 @@
             : open ? `<button data-sign="${S.id}" class="go">${cur ? 'Move up · sign' : 'Sign'}</button>`
             : `<span class="cd-lock">🔒 ${S.lv === 1 ? 'Win an invitational' : `Win ${S.lv} invitationals in a row`}${run && S.lv > 1 ? ` (you're on ${run})` : ''}</span>`;
           const kit = spOpenId === S.id;                       // (its clubs' tile is open under it)
-          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}${kit ? ' open' : ''}" data-deal="${S.id}" title="${kit ? 'Click to hide their clubs' : 'Click to see their clubs and what they do'}"><div class="cd-face sp">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
+          h += `<div class="cd-row${mine ? ' mine' : ''}${fit ? ' fit' : ''}${open || mine ? '' : ' locked'}${kit ? ' open' : ''}${spLux(S) ? ' lux' : ''}" data-deal="${S.id}" title="${kit ? 'Click to hide their clubs' : 'Click to see their clubs and what they do'}"><div class="cd-face sp${spLux(S) ? ' lux' : ''}">${S.brand.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>`
             + `<div><b>${S.brand}</b><i>${S.pitch}</i><div class="cd-perks">${perks}</div><u class="sp-more">${kit ? '▾ Hide their clubs' : '▸ See their clubs and what they do'}</u></div>`
             + `<div class="cd-buy"><div class="cd-price">${money(fee)}<small>a match · ${CAREER.tiers[career.tier]}</small></div>${btn}</div></div>`
             + (kit ? sponsorKitHTML(S) : '');
@@ -23762,7 +23807,7 @@
         const cur = sponsorOf(), ch = sponsorSwaps(S), fee = sponsorFee(S, career.tier);
         const soft = S.iron && S.iron.every((id) => !['In-between', 'Blade'].includes(CLUB_MODELS[id].cat)) && (career.tierMax || 1) < 3;
         const list = ch.map((k) => SP_KIND_WORD[k]).join(', ').replace(/, ([^,]*)$/, ' and $1');
-        openSpAsk(`<div class="oc-kick">Sponsorship contract</div><div class="cd-face sp">${sponsorMark(S)}</div><div class="oc-big">${S.brand}</div>`
+        openSpAsk(`<div class="oc-kick">Sponsorship contract</div><div class="cd-face sp${spLux(S) ? ' lux' : ''}">${sponsorMark(S)}</div><div class="oc-big">${S.brand}</div>`
           + `<div class="oc-sub">Their ${sponsorWord(S)}, for ${SPONSOR.term} matches</div>`
           + spAskRows([
             ['They pay', `${money(fee)} for every match you finish<small>On the ${CAREER.tiers[career.tier]} circuit, rival matches and invitationals. By circuit: ${[1, 2, 3, 4].map((t) => money(sponsorFee(S, t))).join(' · ')}</small>`],
@@ -23816,14 +23861,15 @@
         if (sponsorLevel() < c.lv || (cur && cur.lv >= c.lv)) { delete career.spCall; careerSave(); return; }     // (nothing to offer now)
         const S = sponsorCaller(c.lv), T = tourById(c.tour), fee = sponsorFee(S, career.tier), fit = !sponsorSwaps(S).length;
         const n = SPONSORS.filter((x) => x.lv === c.lv).length - 1, ev = T ? `the ${T.short}` : 'that invitational';
-        const what = S.lv === 1 ? 'their putter' : S.lv === 3 ? 'most of a bag of theirs' : `their ${SP_KIND_WORD[S.iron ? 'iron' : S.wedge ? 'wedge' : 'driver']}${S.wood ? ' and woods' : ''}`;
+        const what = S.lv === 1 ? 'their putter' : S.lv === 4 ? (S.putter ? 'every club in your bag, one of one' : 'their driver, woods and irons') : S.lv === 3 ? 'most of a bag of theirs' : `their ${SP_KIND_WORD[S.iron ? 'iron' : S.wedge ? 'wedge' : 'driver']}${S.wood ? ' and woods' : ''}`;
         const say = (c.lv === 1 ? `Great win at ${ev}. Everybody was watching your putter out there, and we'd like them watching ours. ${S.brand} wants to sign you to a putter deal.`
           : c.lv === 2 ? `Two in a row. That doesn't happen by accident, and people have noticed. ${S.brand} wants ${what} in your bag.`
-            : `Three straight titles. You're the story on this circuit now, and ${S.brand} wants you on staff: ${what}.`)
+            : c.lv === 3 ? `Three straight titles. You're the story on this circuit now, and ${S.brand} wants you on staff: ${what}.`
+              : `Four straight titles. The members talk about nobody else, and the cabinet's makers only sign players like that. ${S.brand} wants their gold in your hands: ${what}.`)
           + ` ${money(fee)} every time you finish a match, and the clubs are on us.`
           + (fit ? ' You already play ours, so nothing in your bag has to change.' : '')
           + (cur ? ` We know you're with ${cur.brand}. Sign with us and that contract ends, at no cost to you.` : '');
-        openSpAsk(`<div class="oc-kick">After ${ev}</div><div class="cd-face sp">${sponsorMark(S)}</div><div class="oc-big">${S.brand} would like a word</div>`
+        openSpAsk(`<div class="oc-kick">After ${ev}</div><div class="cd-face sp${spLux(S) ? ' lux' : ''}">${sponsorMark(S)}</div><div class="oc-big">${S.brand} would like a word</div>`
           + `<div class="oc-sub">${SPONSOR.level[c.lv]} are open to you${c.lv > 1 ? `: ${c.lv} invitationals won in a row` : ''}</div>`
           + `<div class="oc-say sp-say">“${say}”<i>— the ${S.brand} tour rep</i></div>`
           + spAskRows([
@@ -24660,7 +24706,7 @@
           g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(X(m.x, m.z), Y(m.x, m.z), 3, 0, 7); g.fill();
         }
         if (!onGreenView() && !hp.done && state.view !== 'flight') drawShotPreview(g, X, Y, hp.ball);     // the shot's path to its carry, and where it lands
-        if (shot && !shot.done) { const s = shotHolePos(); g.fillStyle = '#ff3ea5'; g.beginPath(); g.arc(X(s.x, s.z), Y(s.x, s.z), 2.5, 0, 7); g.fill(); }
+        if (shot && !shot.done) { const s = shotHolePos(); g.fillStyle = shot.tracer ? '#' + new THREE.Color(shot.tracer.color).getHexString() : '#ff3ea5'; g.beginPath(); g.arc(X(s.x, s.z), Y(s.x, s.z), 2.5, 0, 7); g.fill(); }
         const px = X(hole.pin.x, hole.pin.z), py = Y(hole.pin.x, hole.pin.z);
         g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 9); g.stroke();
         g.fillStyle = '#ff3b3b'; g.fillRect(px, py - 9, 6, 4);
@@ -26887,6 +26933,7 @@
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
         /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
+        TRACE, luxInHand, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },     // (the golfer: tools/test/golfer-rig.js)

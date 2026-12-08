@@ -5539,6 +5539,14 @@
 
     
 
+    
+
+    
+
+    
+
+    
+
     #scorecard.arch {
       z-index: 8;
     }
@@ -9243,7 +9251,7 @@
       const blob = flat(new THREE.CircleGeometry(1, 20), overlayMat(0x000000, 0.33, 5), 0, 0, 6); scene.add(blob);
 
       class Tracer {
-        constructor(color, thin = 1) {
+        constructor(color, thin = 1, two = null) {
           this.max = 1500; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
           const idx = new Uint32Array((this.max - 1) * this.R * 6);
           for (let i = 0, o = 0; i < this.max - 1; i++) for (let k = 0; k < this.R; k++) {
@@ -9258,10 +9266,11 @@
             m.frustumCulled = false; m.userData.radius = radius; return m;
           };
           this.core = tube(0.03 * thin, 1, THREE.NormalBlending);
-          this.glow = tube(0.09 * thin, 0.22, THREE.NormalBlending);
+          this.glow = tube(0.09 * thin, two ? two.glowOp : 0.22, THREE.NormalBlending);
+          if (two) this.glow.material.color.setHex(two.glow);
           const lg = new THREE.BufferGeometry();
           lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.max * 3), 3)); lg.setDrawRange(0, 0);
-          this.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1, fog: false }));
+          this.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: two ? two.line : color, transparent: true, opacity: 1, fog: false }));
           this.line.frustumCulled = false;
           this.group = new THREE.Group(); this.group.add(this.glow, this.core, this.line);
         }
@@ -9302,11 +9311,15 @@
         dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
       }
       const trails = [];
+      const TRACE = { pink: 0xff3ea5, demo: 0xffd23a, lux: 0xf7b500, luxGlow: 0xffd45e, luxLine: 0xffc93c };
+      const luxInHand = () => false;
       function newTracer() {
         trails.forEach((t) => t.dim());
         while (trails.length >= 6) { const t = trails.shift(); t.group.removeFromParent(); t.dispose(); }
         const demoShot = false;
-        const t = new Tracer(demoShot ? 0xffd23a : 0xff3ea5, isChip() ? 0.35 : 1); t.group.visible = !isPutt(); scene.add(t.group); trails.push(t); return t;
+        const lux = luxInHand();
+        const t = new Tracer(lux ? TRACE.lux : demoShot ? TRACE.demo : TRACE.pink, isChip() ? 0.35 : 1, lux ? { glow: TRACE.luxGlow, line: TRACE.luxLine, glowOp: 0.34 } : null);
+        t.lux = lux; t.group.visible = !isPutt(); scene.add(t.group); trails.push(t); return t;
       }
       function hideOldTracersAtAddress() {
         const hide = hp.on && state.view === 'address';
@@ -9463,6 +9476,7 @@
       }
       function strikePutt(res) {
         rollTrailN = 0; rollTrail.geometry.setDrawRange(0, 0);
+        rollTrail.material.color.setHex(luxInHand() ? TRACE.lux : TRACE.pink);
         const mk = () => createPutt(green, res.v0, state.aim + res.start, res.skidFt);
         puttRun = { sim: mk(), res, markFlatFt: markRead ? markRead.flatFt : state.markDist / FT, age: 0, acc: 0, done: false, aim: state.aim, summary: null,
           pinCam: green.distFt >= PIN_CAM.puttFt ? pinCamPlan(mk(), stepPutt, (q) => q.phase === 'roll') : null };
@@ -12082,7 +12096,7 @@
           g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(X(m.x, m.z), Y(m.x, m.z), 3, 0, 7); g.fill();
         }
         if (!onGreenView() && !hp.done && state.view !== 'flight') drawShotPreview(g, X, Y, hp.ball);
-        if (shot && !shot.done) { const s = shotHolePos(); g.fillStyle = '#ff3ea5'; g.beginPath(); g.arc(X(s.x, s.z), Y(s.x, s.z), 2.5, 0, 7); g.fill(); }
+        if (shot && !shot.done) { const s = shotHolePos(); g.fillStyle = shot.tracer ? '#' + new THREE.Color(shot.tracer.color).getHexString() : '#ff3ea5'; g.beginPath(); g.arc(X(s.x, s.z), Y(s.x, s.z), 2.5, 0, 7); g.fill(); }
         const px = X(hole.pin.x, hole.pin.z), py = Y(hole.pin.x, hole.pin.z);
         g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 9); g.stroke();
         g.fillStyle = '#ff3b3b'; g.fillRect(px, py - 9, 6, 4);
@@ -13821,6 +13835,7 @@
         CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,
         openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },
+        TRACE, luxInHand, get trails() { return trails; }, get rollTrail() { return rollTrail; },
         toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight }; },
         GOLFER, golfer, rig, get clubPhi() { return clubPhi; },
         get shot() { return shot; }, get telemetry() { return telemetry; }, get green() { return green; }, get puttRun() { return puttRun; }, get puttTel() { return puttTel; }, get markRead() { return markRead; }, get paceRead() { return markRead; }
