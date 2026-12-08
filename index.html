@@ -11850,15 +11850,29 @@
           for (const b of bumps) b.amp *= f;
           for (const tr of tiers) tr.rise *= f;
         };
+        // Contours laid on top of a green's own (greenShape's, 2026-12-08) give way first, and only those making the
+        // steepest spot steeper, by as much as it takes: a green tilted near the cap keeps its contours everywhere else,
+        // and the green as designed stays. (A contour's own slope at a point, the same sums as grad's.)
+        const added = bumps.filter((b) => b.added);
+        const bumpPush = (b, x, z, ux, uz) => {          // how far b steepens the slope at (x, z) along (ux, uz)
+          const dx = x - b.x, dz = z - b.z, s2 = b.sigma * b.sigma;
+          if (b.len) {
+            const a = dx * b.c + dz * b.s, w = -dx * b.s + dz * b.c, l2 = s2 * b.len * b.len, e = b.amp * Math.exp(-(a * a / s2 + w * w / l2) / 2);
+            return e * (-a * b.c / s2 + w * b.s / l2) * ux + e * (-a * b.s / s2 - w * b.c / l2) * uz;
+          }
+          const k = -b.amp / s2 * Math.exp(-(dx * dx + dz * dz) / (2 * s2));
+          return k * dx * ux + k * dz * uz;
+        };
         const allPts = () => true;
         const capRegion = (cap, filterFn) => {
-          for (let pass = 0; pass < 8; pass++) {
-            let max = 0;
+          let targeted = 0, general = 0;
+          for (let pass = 0; pass < 40 && general < 8; pass++) {
+            let max = 0, mx = 0, mz = 0, mg = null;
+            const at = (x, z) => { const g = grad(x, z), m = Math.hypot(g.x, g.z); if (m > max) { max = m; mx = x; mz = z; mg = g; } };
             for (let x = outline.x - R; x <= outline.x + R + 1e-6; x += 0.5) {
               for (let z = outline.z - R; z <= outline.z + R + 1e-6; z += 0.5) {
                 if (!inside(x, z) || !filterFn(x, z)) continue;
-                const g = grad(x, z), m = Math.hypot(g.x, g.z);
-                if (m > max) max = m;
+                at(x, z);
               }
             }
             if (filterFn !== allPts && inside(pin.x, pin.z)) {
@@ -11866,12 +11880,23 @@
                 if (dx * dx + dz * dz > 1.44) continue;
                 const px = pin.x + dx, pz = pin.z + dz;
                 if (!inside(px, pz)) continue;
-                const g = grad(px, pz), m = Math.hypot(g.x, g.z);
-                if (m > max) max = m;
+                at(px, pz);
               }
             }
             if (max <= cap) break;
-            if (pass < 6 && (bumps.length || tiers.length)) {
+            if (added.length && targeted < 30) {
+              const ux = mg.x / max, uz = mg.z / max, push = added.map((b) => bumpPush(b, mx, mz, ux, uz));
+              // (each takes its share of the excess by its push squared: the one making the spot steep gives way, a far
+              // one whose edge barely reaches it hardly at all)
+              const P2 = push.reduce((s, p) => s + (p > 0 ? p * p : 0), 0), D = max - cap * 0.992;
+              if (P2 > 1e-12) {
+                added.forEach((b, j) => { if (push[j] > 0) b.amp *= clamp(1 - D * push[j] / P2, 0, 1); });
+                targeted++;
+                continue;
+              }
+            }
+            general++;
+            if (general <= 6 && (bumps.length || tiers.length)) {
               scaleFeatures((cap * 0.992) / max);
             } else {
               const f = (cap * 0.992) / max;
@@ -11888,7 +11913,9 @@
 
       function makeSurface(def = {}) {
         const tilt = { x: (def.tilt && def.tilt.x) || 0, z: (def.tilt && def.tilt.z) || 0 };
-        const bumps = (def.bumps || []).map((b) => ({ x: b.x, z: b.z, amp: b.amp, sigma: b.sigma }));
+        // (a bump can be long, 2026-12-08: len × as long as it is wide, its length along ang, a ridge or a swale)
+        const bumps = (def.bumps || []).map((b) => ({ x: b.x, z: b.z, amp: b.amp, sigma: b.sigma, ...(b.len > 1 ? { len: b.len, c: Math.cos(b.ang || 0), s: Math.sin(b.ang || 0) } : {}), ...(b.added ? { added: true } : {}) }));
+        const asked = bumps.reduce((s, b) => s + (b.added ? Math.abs(b.amp) : 0), 0);     // (the added contours, as asked: fitSurface may scale them down)
         const tiers = (def.tiers || []).map((t) => ({ x: t.x, z: t.z, ang: t.ang || 0, rise: t.rise, width: t.width, c: Math.cos(t.ang || 0), s: Math.sin(t.ang || 0) }));
         const outline = def.outline ? { rot: 0, ...def.outline } : { x: 0, z: 0, rx: 16.5, rz: 16.5, rot: 0 };
         const pin = def.pin ? { x: def.pin.x, z: def.pin.z } : { x: outline.x, z: outline.z };
@@ -11898,6 +11925,7 @@
           let y = tilt.x * x + tilt.z * z;
           for (const b of bumps) {
             const dx = x - b.x, dz = z - b.z, s2 = b.sigma * b.sigma;
+            if (b.len) { const a = dx * b.c + dz * b.s, w = -dx * b.s + dz * b.c, l2 = s2 * b.len * b.len; y += b.amp * Math.exp(-(a * a / s2 + w * w / l2) / 2); continue; }
             y += b.amp * Math.exp(-(dx * dx + dz * dz) / (2 * s2));
           }
           for (const tr of tiers) {
@@ -11910,6 +11938,11 @@
           let gx = tilt.x, gz = tilt.z;
           for (const b of bumps) {
             const dx = x - b.x, dz = z - b.z, s2 = b.sigma * b.sigma;
+            if (b.len) {                                       // (a long one: across a, along w)
+              const a = dx * b.c + dz * b.s, w = -dx * b.s + dz * b.c, l2 = s2 * b.len * b.len, e = b.amp * Math.exp(-(a * a / s2 + w * w / l2) / 2);
+              gx += e * (-a * b.c / s2 + w * b.s / l2); gz += e * (-a * b.s / s2 - w * b.c / l2);
+              continue;
+            }
             const k = -b.amp / s2 * Math.exp(-(dx * dx + dz * dz) / (2 * s2));
             gx += k * dx; gz += k * dz;
           }
@@ -11922,7 +11955,7 @@
           }
           return { x: gx, z: gz };
         };
-        const surf = { h, grad, inside, outline, pin, stimp, decel: rollDecel(stimp), tilt, bumps, tiers, seed };
+        const surf = { h, grad, inside, outline, pin, stimp, decel: rollDecel(stimp), tilt, bumps, tiers, seed, asked };
         fitSurface(surf);
         // THE GREEN'S SURROUNDS (user report, 2026-12-01: "the green looks sunken into the ground"). The green's tilt is a plane,
         // and it used to run on forever: the ground round the green, and wherever a chip was played from, tilted with it. The
@@ -14737,6 +14770,57 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         useCourse(v);
         buildHole(hp.holeIdx);
       }
+      // MORE SHAPE ON THE GREENS (user request 2026-12-08: "Let's give the greens more shape", after "a lot of shots I
+      // hit on the green ... the putt is exactly straight uphill or downhill"). The greens were one tilted plane with a
+      // bump or two (Blackwater's barely more than the plane), so the slope ran the same way all over a green and a
+      // putt's character came down to which side of the hole you were. Each green now has GREEN_SHAPE's contours on
+      // top of its own: a ridge or a swale a few metres from the hole, lying across the way in from one side, and
+      // mounds, hollows, ridges and swales round the rest, none of their middles near the hole. They're laid out by the
+      // course and the hole (the same on every PC, every round), more and bigger on the harder courses. fitSurface
+      // still holds every green under PUTT.maxSlope and the hole's own ground under maxSlopeAtPin: where a contour
+      // would go past them it gives way (only it, only as much as it must), the green as designed kept. Each green's
+      // tilt stays as it was: easing it to make room for bigger contours cost the putts their break. Blackwater's
+      // greens, tilted near the cap, keep the least of theirs. Measured (tools/test probes, 2026-12-08): the way the
+      // slope runs within 10 m of the hole now varies 0.26 / 0.40 / 0.31 / 0.23 (was 0.23 / 0.22 / 0.16 / 0.03; 0 is
+      // one plane). My choices: every number here.
+      const GREEN_SHAPE = {
+        n: { 1: 3, 2: 4, 3: 5, 4: 6 },                       // contours on a green, by course (tier)
+        amp: { 1: 2.4, 2: 3, 3: 3.8, 4: 4.6 },               // inches, typical (each 0.75-1.25 of it, up or down)
+        sigma: [0.2, 0.32],                                  // its width (sd) as a share of the green's mean radius
+        len: [1, 2.8],                                       // how much longer than wide (1: round)
+        near: [2.1, 2.5],                                    // the first one's middle from the hole, in its own widths (sd)
+        clear: 1.8,                                          // the others' middles no nearer the hole than this many of their widths
+        within: 0.82,                                        // their middles inside this share of the green's outline
+      };
+      function greenShape(tier, idx, grn, pin) {
+        const r = rng32((Math.imul(tier, 7919) ^ Math.imul(idx + 1, 104729) ^ 0x2c9277b5) >>> 0), G = GREEN_SHAPE, out = [];
+        const R = (grn.rx + grn.rz) / 2, A = G.amp[tier] * INCH, sign = () => (r() < 0.5 ? -1 : 1);
+        const one = (x, z, ang) => {
+          const len = lerp(G.len[0], G.len[1], r() ** 1.4);
+          out.push({ x, z, amp: sign() * A * lerp(0.75, 1.25, r()), sigma: R * lerp(G.sigma[0], G.sigma[1], r()), ...(len > 1.15 ? { len, ang } : {}), added: true });
+        };
+        // the first: near the hole, its length across the line to the hole (a ridge or a swale to putt over). Its middle
+        // sits G.near of its own widths from the hole, where its slope has nearly died away: the hole's own ground stays
+        // under maxSlopeAtPin without fitSurface scaling the whole green down (at one width the hole sat on its steepest)
+        for (let t = 0; t < 30; t++) {
+          const a = r() * Math.PI * 2, sg = R * lerp(G.sigma[0], G.sigma[1], r()), d = sg * lerp(G.near[0], G.near[1], r());
+          const x = pin.x + Math.cos(a) * d, z = pin.z + Math.sin(a) * d;
+          if (inEllipse(grn, x, z) > G.within ** 2) continue;
+          one(x, z, a); Object.assign(out[0], { sigma: sg, len: Math.max(out[0].len || 1, 1.8), ang: a });     // (long, across: ang is its width's way)
+          break;
+        }
+        // the rest: anywhere on the green, clear of the hole
+        for (let t = 0; t < 200 && out.length < G.n[tier]; t++) {
+          const a = r() * Math.PI * 2, q = Math.sqrt(r()) * G.within, c = Math.cos(grn.rot || 0), s = Math.sin(grn.rot || 0);
+          const U = Math.cos(a) * grn.rx * q, V = Math.sin(a) * grn.rz * q, x = grn.x + U * c - V * s, z = grn.z - (U * s + V * c);
+          const sg = R * lerp(G.sigma[0], G.sigma[1], r());
+          if (Math.hypot(x - pin.x, z - pin.z) < G.clear * sg || inEllipse(grn, x, z) > G.within ** 2) continue;
+          one(x, z, r() * Math.PI); out[out.length - 1].sigma = sg;
+        }
+        return out;
+      }
+      // the course being played, as a tier (1 Rolling Pines, the arcade's too)
+      const courseTier = () => (courseV && courseV.holes === HOLES_T4 ? 4 : courseV && courseV.holes === HOLES_T3 ? 3 : courseV && courseV.holes === HOLES_T2 ? 2 : 1);
       function buildHole(idx) {
         const def = variantDef(HOLES[idx]); HOLE = def;
         const curve = new THREE.CatmullRomCurve3(def.path.map(([x, z]) => new THREE.Vector3(x * YD, 0, z * YD)), false, 'centripetal');
@@ -14746,7 +14830,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const grn = m(def.green), pin = { x: def.pin[0] * YD, z: def.pin[1] * YD }, gs = def.greenSurface;
         const surface = makeSurface({
           tilt: { ...gs.tilt },
-          bumps: (gs.bumps || []).map((b) => ({ x: grn.x + b.x * YD, z: grn.z + b.z * YD, amp: b.amp * INCH, sigma: b.sigma * YD })),
+          bumps: [...(gs.bumps || []).map((b) => ({ x: grn.x + b.x * YD, z: grn.z + b.z * YD, amp: b.amp * INCH, sigma: b.sigma * YD })), ...greenShape(courseTier(), idx, grn, pin)],
           tiers: (gs.tiers || []).map((t) => ({ x: grn.x + t.x * YD, z: grn.z + t.z * YD, ang: t.ang, rise: t.rise * INCH, width: t.width * YD })),
           outline: grn, pin, stimp: state.greenCfg.stimp, seed: 100 + idx,
         });
