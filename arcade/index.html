@@ -6122,6 +6122,7 @@
 
       const CHIP = {
         maxYd: 45,
+        wind: 0.5,
         swing: 0.6,
         scaleSteps: [0.25, 0.35, 0.5, 0.7, 1], scaleFill: 0.85,
         flopMinLoft: 50, flopLoft: 20, flopSpeed: 0.58, flopVlaMax: 70, flopCx: 0.55,
@@ -6602,7 +6603,7 @@
       }
 
       function createChip(g, L, wind) {
-        const f = createFlight(L, wind, 0);
+        const f = createFlight(L, wind ? { x: wind.x * CHIP.wind, z: wind.z * CHIP.wind } : wind, 0);
         f.g = g; f.q = null; f.holed = false; f.landSurf = null;
         f.chip = true; f.axisDeg = L.axis || 0;
         return f;

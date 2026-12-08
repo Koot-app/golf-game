@@ -10488,6 +10488,11 @@
       // =====================================================================================================
       const CHIP = {
         maxYd: 45,                      // on a hole, chipping takes over inside this many yards of the pin (off the green)
+        // (user request 2026-12-07: "audit how wind affects chipping ... a little too strong", then "halve the wind on
+        //  chips") the share of the wind a chip feels (createChip). At full wind 10 mph into it took ~10% off where a chip
+        //  finished (an 18-yd chip 5.6 ft short), what the 1%-per-mph rule gives a full shot; chips should feel less. The
+        //  carry barely moved: the wind slowed the ball before it landed, and the roll goes with the landing speed squared.
+        wind: 0.5,
         // (user request, 2026-12-03: "if you're set up for chipping you shouldn't have the full yardage available to you for
         //  that club") the chipping swing is a short one: a full backswing in chip mode is this share of the club's full
         //  swing (about half its full carry), so the whole scale is chipping distances and a chip is no longer played in
@@ -11242,7 +11247,7 @@
       //      rolling with the putting physics, so a chip takes the slope, the Stimp and the cup exactly like a putt.
       //      g = a green view (greenView) plus surfAt(x, z) -> CHIP.surf key, and drag(x, z) for the roll.
       function createChip(g, L, wind) {
-        const f = createFlight(L, wind, 0);
+        const f = createFlight(L, wind ? { x: wind.x * CHIP.wind, z: wind.z * CHIP.wind } : wind, 0);     // (a chip feels CHIP.wind of it)
         f.g = g; f.q = null; f.holed = false; f.landSurf = null;
         f.chip = true; f.axisDeg = L.axis || 0;              // (the landing kick of a cut or hook-spin chip: chipBounce)
         return f;
