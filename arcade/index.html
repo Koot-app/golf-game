@@ -9441,7 +9441,7 @@
         ARC.key = '';
       }
       const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
-      const SCOUT_CAM = { x: 1.6, y: 3.4, z: 6.5 };
+      const SCOUT_CAM = { x: 0.8, y: 3.4, z: 6.5 };
       function arcMats(col) {
         const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         return [m(0.14), m(0.75)];

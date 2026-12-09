@@ -59,7 +59,7 @@
   // ---- the scout camera: to the right of the line
   await sleep(1500);
   const cam = g.camera.position.clone(), local = cam.clone(); g.tee.worldToLocal(local);
-  say(g.SCOUT_CAM.x > 1 && local.x > 1, `the scout camera: ${local.x.toFixed(1)} m right of the line, ${local.y.toFixed(1)} up, ${local.z.toFixed(1)} back`);
+  say(g.SCOUT_CAM.x > 0.5 && local.x > 0.5, `the scout camera: ${local.x.toFixed(1)} m right of the line, ${local.y.toFixed(1)} up, ${local.z.toFixed(1)} back`);
   // ---- done with the hole: none
   g.hp.done = true; await settle(200);
   const doneShown = A.shown; g.hp.done = false;

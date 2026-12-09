@@ -15283,7 +15283,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // ground (SHOT TYPES), which showed only a curving shot's path. The look (colours, thickness, how see-through) is
       // my choice. Built afresh only when what it shows changes, and looked at ARC.every ms at most.
       const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
-      const SCOUT_CAM = { x: 1.6, y: 3.4, z: 6.5 };          // (the scout view's camera, from the ball: right, up, back)
+      // (the scout view's camera, from the ball: right, up, back; user 2026-12-09: 0.8 right, after trying 1.6)
+      const SCOUT_CAM = { x: 0.8, y: 3.4, z: 6.5 };
       function arcMats(col) {
         const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         return [m(0.14), m(0.75)];                         // (the area, its rim)
