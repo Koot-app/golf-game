@@ -35,6 +35,8 @@ const [W, H] = (process.env.PROBE_SIZE || '1600x900').split('x').map(Number);
   const ev = async (x) => { const r = await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) problems.push('EVAL ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result?.value; };
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  // (PROBE_CPU=4: the page's CPU slowed 4 times, as on a low-spec PC)
+  if (+process.env.PROBE_CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: +process.env.PROBE_CPU });
   await send('Page.navigate', { url });
   for (let i = 0; i < 40; i++) { await sleep(300); if (await ev('!!window.__golf')) break; }
   await sleep(500);

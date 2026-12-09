@@ -15361,12 +15361,17 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // kind of the spread. So if you're in the sand, it should widen, or in the rough"; the lie's scatter widens it, the
       // rough and sand ~35% longer, heavy rough ~1.7x wider). The arc: in the green read, its higher look, peeking at the
       // landing spot and the overhead; not at address. The area: every view but the flight. Neither while a rival plays.
-      // Built afresh only when the chip changes, CHIP_ARC.every ms at most. The look and the scatter's size: my choices.
-      const CHIP_ARC = { every: 120, n: 24, minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false, spread: new Map() };
+      // Built afresh when the chip changes, at once (user report 2026-12-09: "it feels a little bit slow and clunky ...
+      // almost like a hardware constraint": it was looked at 8 times a second, so as the marker moved the arc and the area
+      // trailed it in steps, as a game at 8 frames a second does). Kept cheap for that: the area's buffers are written in
+      // place, and the scatter is shared by backswings within CHIP_ARC.bsStep (24 chips flown once, not each frame of a
+      // held key). The look and the scatter's size: my choices.
+      const CHIP_ARC = { n: 24, bsStep: 0.005, seg: 40, rings: [0.001, 0.25, 0.5, 0.75, 1], minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', shown: false, spread: new Map() };
       // the landing spread of chips at backswing bs (in the shot's own frame: x right, −z down the line, from the ball),
       // its centre against where the stock chip lands, and the 2-sigma axes with the read's blur down the line
       function chipLandSpread(bs, blurM) {
-        const key = `${chipKeyOf()}|${bs.toFixed(3)}|${swingHistVer}|${state.dex}|${state.composure}`;
+        bs = Math.max(CHIP_ARC.bsStep, Math.round(bs / CHIP_ARC.bsStep) * CHIP_ARC.bsStep);      // (a half-percent of backswing: the same scatter)
+        const key = `${chipKeyOf()}|${bs.toFixed(4)}|${swingHistVer}|${state.dex}|${state.composure}`;
         let s = CHIP_ARC.spread.get(key);
         if (!s) {
           const flatG = flatChipView(green.stimp, 'green'), rnd = rng32(31337), su = { ...setup(), chipScale: state.chipScale }, P = [];
@@ -15399,13 +15404,17 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           const [fill, rim] = arcMats(ARC.exact);
           CHIP_ARC.land = new THREE.Group();
           for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; CHIP_ARC.land.add(me); }
+          // (its buffers made once and written in place: it's redrawn as the marker moves, every frame a key is held)
+          const N = CHIP_ARC.seg, R = CHIP_ARC.rings.length, [fg, rg] = CHIP_ARC.land.children.map((m) => m.geometry), fi = [], ri = [];
+          for (let j = 0; j < R - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; fi.push(a, a + N, b, b, a + N, b + N); }
+          for (let i = 0; i < N; i++) { const b = ((i + 1) % N) * 2; ri.push(i * 2, i * 2 + 1, b, b, i * 2 + 1, b + 1); }
+          fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R * N * 3), 3)); fg.setIndex(fi);
+          rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * N * 3), 3)); rg.setIndex(ri);
+          for (const gm of [fg, rg]) gm.attributes.position.setUsage(THREE.DynamicDrawUsage);
           puttG.add(CHIP_ARC.land);
         }
         CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = landOn;
         if (!landOn) return;
-        const now = performance.now();
-        if (now - CHIP_ARC.at < CHIP_ARC.every) return;
-        CHIP_ARC.at = now;
         const exact = fmtYd(cr.lo) === fmtYd(cr.hi), col = exact ? ARC.exact : ARC.rough, aim = state.aim * D2R, L = state.markDist;
         const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
         // ---- the arc: the chip at the marker's backswing over the real ground, to where it first comes down, eased onto the marker
@@ -15425,22 +15434,16 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (lk !== CHIP_ARC.landKey) {
           CHIP_ARC.landKey = lk;
           const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < CHIP_ARC.minR ? (l > 1e-3 ? { x: w.x / l * CHIP_ARC.minR, z: w.z / l * CHIP_ARC.minR } : { x: CHIP_ARC.minR, z: 0 }) : w; };
-          const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = 40;
+          const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = CHIP_ARC.seg;
           CHIP_ARC.ell = { cx, cz, U, V };          // (the overhead map draws it too)
-          const at = (t, k) => { const x = cx + k * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = cz + k * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x, green.h(x, z) + CHIP_ARC.lift, z]; };
-          const pos = [], idx = [], rs = [0.001, 0.25, 0.5, 0.75, 1];
-          for (const k of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, k));
-          for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; idx.push(a, a + N, b, b, a + N, b + N); }
-          const [fillM, rimM] = CHIP_ARC.land.children;
-          fillM.geometry.dispose(); fillM.geometry = new THREE.BufferGeometry(); fillM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fillM.geometry.setIndex(idx);
-          const rp = [], ri = [];
+          const [fillM, rimM] = CHIP_ARC.land.children, fp = fillM.geometry.attributes.position, rp = rimM.geometry.attributes.position, lift = CHIP_ARC.lift;
           for (let i = 0; i < N; i++) {
-            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t), l = Math.hypot(ox, oz) || 1, w = Math.min(CHIP_ARC.rim, l * 0.4);
-            const x1 = cx + ox, z1 = cz + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
-            rp.push(x0, green.h(x0, z0) + CHIP_ARC.lift, z0, x1, green.h(x1, z1) + CHIP_ARC.lift, z1);
-            ri.push(i * 2, i * 2 + 1, ((i + 1) % N) * 2, ((i + 1) % N) * 2, i * 2 + 1, ((i + 1) % N) * 2 + 1);
+            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t);
+            CHIP_ARC.rings.forEach((k, j) => { const x = cx + k * ox, z = cz + k * oz; fp.setXYZ(j * N + i, x, green.h(x, z) + lift, z); });
+            const l = Math.hypot(ox, oz) || 1, w = Math.min(CHIP_ARC.rim, l * 0.4), x1 = cx + ox, z1 = cz + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
+            rp.setXYZ(i * 2, x0, green.h(x0, z0) + lift, z0); rp.setXYZ(i * 2 + 1, x1, green.h(x1, z1) + lift, z1);
           }
-          rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rimM.geometry.setIndex(ri);
+          fp.needsUpdate = rp.needsUpdate = true;
         }
         for (const m of CHIP_ARC.land.children) m.material.color.setHex(col);
         if (CHIP_ARC.ell) CHIP_ARC.ell.col = col;

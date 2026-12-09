@@ -93,6 +93,14 @@
   const d0 = st.markDist; g.clampChipMarker(st.aim, d0 + 3); await sleep(500);
   say(onMarker() < 0.05 && CT.n > 10, `the marker moved 3 m on: the arc follows it (${onMarker().toFixed(3)} m off)`);
   g.clampChipMarker(st.aim, d0); await sleep(300);
+  // (user report 2026-12-09, "slow and clunky ... like a hardware constraint": the arc and area were redrawn 8 times a
+  //  second, trailing the marker in steps. Moved a little each frame, as a held key moves it, they follow every frame)
+  {
+    let frames = 0, followed = 0, k = 0;
+    await new Promise((done) => { const f = () => { if (k > 0) { frames++; if (onMarker() < 0.02) followed++; } if (k++ >= 40) return done(); g.clampChipMarker(st.aim, d0 + k * 0.05); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    g.clampChipMarker(st.aim, d0); await sleep(300);
+    say(followed >= frames - 1, `moved a little every frame, the arc is on the marker in ${followed} of ${frames} frames`);
+  }
   const per0 = st.perception; st.perception = 13; await sleep(500);
   const hiCol = colNow(), hiExact = exactNow(); st.perception = 1; await sleep(500);
   const loCol = colNow(), loExact = exactNow(); st.perception = per0; await sleep(300);

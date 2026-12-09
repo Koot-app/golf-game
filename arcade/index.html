@@ -9491,9 +9491,10 @@
           for (const m of [fillM, rimM]) m.material.color.setHex(col);
         }
       }
-      const CHIP_ARC = { every: 120, n: 24, minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false, spread: new Map() };
+      const CHIP_ARC = { n: 24, bsStep: 0.005, seg: 40, rings: [0.001, 0.25, 0.5, 0.75, 1], minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', shown: false, spread: new Map() };
       function chipLandSpread(bs, blurM) {
-        const key = `${chipKeyOf()}|${bs.toFixed(3)}|${swingHistVer}|${state.dex}|${state.composure}`;
+        bs = Math.max(CHIP_ARC.bsStep, Math.round(bs / CHIP_ARC.bsStep) * CHIP_ARC.bsStep);
+        const key = `${chipKeyOf()}|${bs.toFixed(4)}|${swingHistVer}|${state.dex}|${state.composure}`;
         let s = CHIP_ARC.spread.get(key);
         if (!s) {
           const flatG = flatChipView(green.stimp, 'green'), rnd = rng32(31337), su = { ...setup(), chipScale: state.chipScale }, P = [];
@@ -9524,13 +9525,16 @@
           const [fill, rim] = arcMats(ARC.exact);
           CHIP_ARC.land = new THREE.Group();
           for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; CHIP_ARC.land.add(me); }
+          const N = CHIP_ARC.seg, R = CHIP_ARC.rings.length, [fg, rg] = CHIP_ARC.land.children.map((m) => m.geometry), fi = [], ri = [];
+          for (let j = 0; j < R - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; fi.push(a, a + N, b, b, a + N, b + N); }
+          for (let i = 0; i < N; i++) { const b = ((i + 1) % N) * 2; ri.push(i * 2, i * 2 + 1, b, b, i * 2 + 1, b + 1); }
+          fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(R * N * 3), 3)); fg.setIndex(fi);
+          rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(2 * N * 3), 3)); rg.setIndex(ri);
+          for (const gm of [fg, rg]) gm.attributes.position.setUsage(THREE.DynamicDrawUsage);
           puttG.add(CHIP_ARC.land);
         }
         CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = landOn;
         if (!landOn) return;
-        const now = performance.now();
-        if (now - CHIP_ARC.at < CHIP_ARC.every) return;
-        CHIP_ARC.at = now;
         const exact = fmtYd(cr.lo) === fmtYd(cr.hi), col = exact ? ARC.exact : ARC.rough, aim = state.aim * D2R, L = state.markDist;
         const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
         const key = `${chipSig}|${col}`;
@@ -9548,22 +9552,16 @@
         if (lk !== CHIP_ARC.landKey) {
           CHIP_ARC.landKey = lk;
           const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < CHIP_ARC.minR ? (l > 1e-3 ? { x: w.x / l * CHIP_ARC.minR, z: w.z / l * CHIP_ARC.minR } : { x: CHIP_ARC.minR, z: 0 }) : w; };
-          const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = 40;
+          const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = CHIP_ARC.seg;
           CHIP_ARC.ell = { cx, cz, U, V };
-          const at = (t, k) => { const x = cx + k * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = cz + k * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x, green.h(x, z) + CHIP_ARC.lift, z]; };
-          const pos = [], idx = [], rs = [0.001, 0.25, 0.5, 0.75, 1];
-          for (const k of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, k));
-          for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; idx.push(a, a + N, b, b, a + N, b + N); }
-          const [fillM, rimM] = CHIP_ARC.land.children;
-          fillM.geometry.dispose(); fillM.geometry = new THREE.BufferGeometry(); fillM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fillM.geometry.setIndex(idx);
-          const rp = [], ri = [];
+          const [fillM, rimM] = CHIP_ARC.land.children, fp = fillM.geometry.attributes.position, rp = rimM.geometry.attributes.position, lift = CHIP_ARC.lift;
           for (let i = 0; i < N; i++) {
-            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t), l = Math.hypot(ox, oz) || 1, w = Math.min(CHIP_ARC.rim, l * 0.4);
-            const x1 = cx + ox, z1 = cz + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
-            rp.push(x0, green.h(x0, z0) + CHIP_ARC.lift, z0, x1, green.h(x1, z1) + CHIP_ARC.lift, z1);
-            ri.push(i * 2, i * 2 + 1, ((i + 1) % N) * 2, ((i + 1) % N) * 2, i * 2 + 1, ((i + 1) % N) * 2 + 1);
+            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t);
+            CHIP_ARC.rings.forEach((k, j) => { const x = cx + k * ox, z = cz + k * oz; fp.setXYZ(j * N + i, x, green.h(x, z) + lift, z); });
+            const l = Math.hypot(ox, oz) || 1, w = Math.min(CHIP_ARC.rim, l * 0.4), x1 = cx + ox, z1 = cz + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
+            rp.setXYZ(i * 2, x0, green.h(x0, z0) + lift, z0); rp.setXYZ(i * 2 + 1, x1, green.h(x1, z1) + lift, z1);
           }
-          rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rimM.geometry.setIndex(ri);
+          fp.needsUpdate = rp.needsUpdate = true;
         }
         for (const m of CHIP_ARC.land.children) m.material.color.setHex(col);
         if (CHIP_ARC.ell) CHIP_ARC.ell.col = col;
