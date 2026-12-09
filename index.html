@@ -3858,6 +3858,14 @@
       padding: 3px 11px 3px 8px;
     }
 
+    /* (the cup alone, in a scorecard's name column) */
+    .gs-tag.mini {
+      margin-left: 5px;
+      padding: 0 5px;
+      font-size: 10px;
+      letter-spacing: 0;
+    }
+
     .ch-kpis {
       margin-left: auto;
       display: flex;
@@ -15913,6 +15921,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const where = `${Math.abs(long) < 0.03 ? 'pin high' : `${fmtFtIn(long)} ${long > 0 ? 'long' : 'short'}`}, ${Math.abs(side) < 0.03 ? 'on line' : `${fmtFtIn(side)} ${side > 0 ? 'right' : 'left'}`}`;
         toast(q.holed ? `${fl}HOLED IT\nfrom ${green.distFt < 10 ? green.distFt.toFixed(1) : green.distFt.toFixed(0)} ft` : `${fl}${q.lip ? 'LIPPED OUT · ' : ''}${fmtFtIn(left)} left\n${where}`, 4500);
         /*<tour>*/crowdReact({ putt: true, holed: q.holed, lip: q.lip, left, fromFt: green.distFt, early: !!puttRun.crowdEarly });/*</tour>*/      // (CROWD SOUNDS: the Championship's gallery)
+        shotApplause({ putt: true, holed: q.holed, left, fromFt: green.distFt });     // (APPLAUSE, elsewhere)
         skShotDone({ holed: q.holed, leftFt: left / FT, longFt: long / FT });
       }
 
@@ -16500,7 +16509,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       //  A browser starts no sound before a key or a click, so the first one of either sets it up (sfxInit).
       // =====================================================================================================
       const SFX = {
-        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav' },
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav', applause: 'sounds/applause.wav' },
         // how loud each plays at a full swing (every file is cut to the same level: a wedge is not as loud as a driver)
         vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
         puttVol: [0.3, 0.75], puttFull: 4.5,       // a putt: from a tap-in to one struck at puttFull m/s (about 60 ft on a medium green)
@@ -16545,6 +16554,45 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);      // the ball drops into the cup: a putt, a chip-in or a hole-out
       // the putter's strike: louder the harder the ball is struck (its speed off the face)
       const sfxPutt = (res) => sfxPlay('putt', lerp(SFX.puttVol[0], SFX.puttVol[1], clamp(res.v0 / SFX.puttFull, 0, 1)), 0.985 + Math.random() * 0.03);
+      // APPLAUSE (user request 2026-12-09: "another sound ... applause ... played when you make a decent shot. So it's
+      // just a nice subdued clapping sound. So I picture landing on the fairway or something, or landing on the green").
+      // The user's recording (sounds/raw/Applause.m4a → tools/sounds/cut.js → sounds/applause.wav, 4.7 s), played as the
+      // ball comes to rest on a hole (a round's or the arcade's; not the range) after a decent shot (applauseFor): a full
+      // shot on the green (more, and longer, the closer to the pin), or one of APPLAUSE.fairwayYds or more that stays
+      // in the fairway (a good drive, a good lay-up); a chip to within APPLAUSE.chipFt; a putt holed from
+      // APPLAUSE.puttFt or more; anything holed from off the green. With the Championship's gallery out its own crowd
+      // reacts instead (crowdReact). What counts, how loud and how long: my choices, told to the user.
+      const APPLAUSE = { vol: 0.4, fairwayYds: 150, chipFt: 3, puttFt: 8, n: 0, ev: null };
+      // how warm (0 none, up to 1) a shot's applause is. ev: as crowdReact's (a putt { putt, holed, fromFt }, a chip
+      // { chip, holed, left (m) }, a full shot { holed, surf, toPin (yds), total (yds) })
+      function applauseFor(ev) {
+        if (ev.putt) return ev.holed && ev.fromFt >= APPLAUSE.puttFt ? (ev.fromFt >= 20 ? 1 : 0.7) : 0;
+        if (ev.chip) return ev.holed ? 1 : ev.left <= APPLAUSE.chipFt * FT ? 0.6 : 0;
+        if (ev.holed) return 1;
+        if (ev.surf === 'green') return ev.toPin <= 4 ? 1 : ev.toPin <= 12 ? 0.8 : 0.6;
+        if (ev.surf === 'fairway' && ev.total >= APPLAUSE.fairwayYds) return 0.5;
+        return 0;
+      }
+      // the ball has stopped (or dropped): applause if it earned some. Longer (2 to 4.7 s) and a little louder the
+      // better the shot, faded out at its end, a touch higher or lower each time.
+      function shotApplause(ev) {
+        if (!hp.on) return 0;
+        /*<tour>*/if (galleryOn()) return 0;/*</tour>*/                // (the gallery's crowd has its own say)
+        const k = applauseFor(ev);
+        APPLAUSE.ev = { ...ev, k };                              // (for tools/test/applause.js)
+        if (!k) return 0;
+        APPLAUSE.n++;
+        SFX.last = { name: 'applause', gain: APPLAUSE.vol * (0.55 + 0.45 * k), heard: false };
+        if (!SFX.on || !SFX.ctx || !SFX.buf.applause) return k;
+        if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
+        const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + 0.02, rate = 0.96 + Math.random() * 0.08;
+        const end = Math.min(2 + 2.7 * k, SFX.buf.applause.duration / rate), gain = SFX.last.gain;
+        src.buffer = SFX.buf.applause; src.playbackRate.value = rate;
+        g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + Math.max(0, end - 1.2)); g.gain.linearRampToValueAtTime(0, t + end);
+        src.connect(g); g.connect(ac.destination); src.start(t); src.stop(t + end + 0.05);
+        SFX.played++; SFX.last.heard = true;
+        return k;
+      }
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch { /* ignore */ }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
@@ -16568,7 +16616,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         files: { amb1: 'sounds/crowd/ambient-1.wav', amb2: 'sounds/crowd/ambient-2.wav', intro: 'sounds/crowd/intro.wav', roar: 'sounds/crowd/roar.wav', groan: 'sounds/crowd/groan.wav' },
         // (user 2026-12-07, after playing: "the crowd cheer is too loud, turn it down a little": the intro cheer and the
         //  applause cut from it, about 3 dB down from intro 1, clap 0.9)
-        vol: { ambient: 0.25, intro: 0.7, clap: 0.65, roar: 0.55, groan: 0.45 }, xfade: 1.2,
+        // (user 2026-12-09: the crowd between shots "should be quieter" as you look down the hole: half, about 6 dB
+        //  down from 0.25)
+        vol: { ambient: 0.125, intro: 0.7, clap: 0.65, roar: 0.55, groan: 0.45 }, xfade: 1.2,
         longFt: 20, lead: 1.5,              // (a putt holed from longFt or more roars, the roar going up `lead` s before it drops)
         bufs: null, loading: false, fails: 0, out: null, mur: null, last: null, n: 0, heard: 0, introFor: null, intros: 0,
       };
@@ -16737,6 +16787,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         toast(shot.holed ? `${flagsTxt ? flagsTxt + '\n' : ''}CHIPPED IN!` : `${flagsTxt ? flagsTxt + '\n' : ''}${carry.toFixed(carry < 10 ? 1 : 0)} yd carry · ${roll.toFixed(roll < 10 ? 1 : 0)} yd roll\n${CHIP_NAME[surfKey] || surfKey} · ${fmtFtIn(left)} from the pin${tiltTag}`, 4500);
         skShotDone({ holed: shot.holed, leftFt: left / FT, axis: shot.res.axis, surf: surfKey });
         /*<tour>*/crowdReact({ chip: true, holed: shot.holed, left, surf: surfKey });/*</tour>*/
+        shotApplause({ chip: true, holed: shot.holed, left, surf: surfKey });
       }
 
       function shotNumbers(s) {
@@ -16778,6 +16829,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             else if (surfKey === 'water') toast(`${flagsTxt ? flagsTxt + '\n' : ''}IN THE WATER\n+1 penalty · R to take your drop`, 5200);
             else toast(shot.holed ? 'HOLED OUT!' : `${flagsTxt ? flagsTxt + '\n' : ''}${shapeName(shot.res)} · ${n.carry.toFixed(0)} carry · ${n.total.toFixed(0)} total\n${surf.name}${tiltTag} · ${fmtToPin(n.toPin * YD)} to the pin`, 4200);
             /*<tour>*/crowdReact({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total, tee: hp.onTee, par: HOLE.par });/*</tour>*/
+            shotApplause({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total });
           } else {
             tiltFromLie(Math.abs(f.p.x) > 95 ? 'light' : 'fairway');      // the range's rough starts 95 m either side of the centre line
             const flagsTxt = shot.res.flags.length ? shot.res.flags.join(' · ') + '\n' : '';
@@ -18066,14 +18118,15 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           $('roundIntro').querySelector('.card-h span').textContent = `🏆 ${pv.host}'s invitational · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
             + `${pv.n ? strokesText({ player: session.id, n: pv.n }, {}, pv.tier) : 'You get no strokes'}. Everyone plays the same holes, wind and greens on their own PC (the wind's direction on each hole is drawn for this round, the same for everyone); `
-            + `it settles when every card is in. You can leave and resume until ${frDate(pv.deadline)}.`;
+            + `it settles when every card is in. You can leave and resume until ${frDate(pv.deadline)}.`
+            + ((pv.slamField || []).length ? ` 🏆 In the field: ${pv.slamField.map(([nm, k]) => `${nm}, ${slamTitle(k)}`).join('; ')}.` : '');
         } else if (pv && pv.live) {                           // a live 1v1 (user request 2026-12-02)
-          $('roundIntro').querySelector('.card-h span').textContent = `⚡ Live vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
+          $('roundIntro').querySelector('.card-h span').innerHTML = `⚡ Live vs ${escH(pv.vsName)}${slamTag(pv.vsSlams, true)} · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}, live. `
             + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. You take turns: the honour on the tee (${pv.toss === session.id ? 'you have it on the 1st' : `${pv.vsName} has it on the 1st`}), then whoever is farther from the hole. `
             + `${pv.vsName}'s ball is the orange one. The wind's direction on each hole is new for this round. Leaving is a forfeit.`;
         } else if (pv) {
-          $('roundIntro').querySelector('.card-h span').textContent = `vs ${pv.vsName} · ${FR_FMT[pv.format]} · course preview`;
+          $('roundIntro').querySelector('.card-h span').innerHTML = `vs ${escH(pv.vsName)}${slamTag(pv.vsSlams, true)} · ${FR_FMT[pv.format]} · course preview`;
           $('roundIntro').querySelector('.ri-note').textContent = `${FR_FMT[pv.format]} for ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''} against ${pv.vsName} at ${TIERS[pv.tier].course}. `
             + `${strokesText({ player: pv.n ? (pv.mine ? session.id : pv.vs) : null, n: pv.n }, { [pv.vs]: pv.vsName }, pv.tier)}. ${pv.vsName} plays the same holes, wind and greens on their own PC (the wind's direction on each hole is drawn for this round, the same for both of you); `
             + `the match settles when both cards are in. You can leave and resume until ${frDate(pv.deadline)}.`;
@@ -20401,6 +20454,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         // (the others who hold the Championship's title, by name: their gallery comes to the course for you too; the
         //  server notes them as the round starts: ch.champs)
         career.pvpCard.champs = (ch.champs || []).filter((p) => p !== me && ch.names[p]).map((p) => ch.names[p]);
+        // (a Grand Slam Champion's title by the name, user request 2026-12-09: the other player's in a 1v1, the others'
+        //  in an invitational's field; the server notes them as the round starts, ch.slams, else the Friends list's)
+        const slamOf = (p) => (ch.slams ? ch.slams[p] || 0 : ((fr.players || []).find((q) => q.name.toLowerCase() === p) || {}).slams || 0);
+        career.pvpCard.vsSlams = career.pvpCard.vs ? slamOf(career.pvpCard.vs) : 0;
+        career.pvpCard.slamField = isInvCh(ch) ? (ch.field || []).filter((p) => p !== me && ch.names[p] && slamOf(p) > 0).map((p) => [ch.names[p], slamOf(p)]) : [];
         careerSave();
         closeClubhouse();
         setCourse(ch.tier, true);                            // (a career round: the career's conditions)
@@ -20438,6 +20496,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const give = holeStrokes(pc.n)[hp.holeIdx];
         toast(`${pc.inv ? `🏆 ${pc.host}'s invitational, vs ${pc.vsName}` : `vs ${pc.vsName}`} · ${FR_FMT[pc.format]}, ${money(pc.stake)}${pc.format === 'skins' ? ' a skin' : ''}\n${pc.holes.length ? `Resuming on hole ${hp.holeIdx + 1}` : pc.inv && !pc.n ? 'You get no strokes' : strokesText({ player: pc.n ? (pc.mine ? session.id : pc.vs) : null, n: pc.n }, { [pc.vs]: pc.vsName })}`
           + `${give ? `\n${pc.mine ? 'You get' : `${pc.vsName} gets`} a stroke on this hole` : ''} · ${HOLE.name}, par ${HOLE.par}${feeTxt}`
+          + `${pc.vsSlams ? `\n🏆 ${pc.vsName}: ${slamTitle(pc.vsSlams)}` : (pc.slamField || []).length ? `\n🏆 In the field: ${pc.slamField.map(([nm, k]) => `${nm}, ${slamTitle(k)}`).join('; ')}` : ''}`
           + `${pvpChamps().length ? `\n👏 The gallery's out for ${pvpChamps().join(', ')}: Blackwater champion${pvpChamps().length > 1 ? 's' : ''}` : ''}`, feeTxt ? 4600 : 3600);
       }
       // after each hole of a friend round: the card in progress (saved), and the stroke on this hole if there is one
@@ -20702,7 +20761,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const on = liveOn() && hp.on, el = $('liveBar');
         el.classList.toggle('on', on);
         if (!on) return;
-        const nm = escH(rivalName()), their = npc.plan ? npc.plan.length && npc.plan[npc.plan.length - 1].n : 0;
+        const nm = escH(rivalName()) + slamTag(round.pvp && round.pvp.vsSlams, true), their = npc.plan ? npc.plan.length && npc.plan[npc.plan.length - 1].n : 0;     // (the title by the name)
         const txt = lv.wait === 'ready' ? `⚡ Waiting for ${nm} to reach the 1st tee`
           : round.over ? `⚡ Waiting for ${nm}'s card`
           : npcTurn ? `⚡ ${nm} is playing`
@@ -20976,7 +21035,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         let html = `<tr><th>Hole</th>${HOLES.map((_, i) => `<th>${i + 1}</th>`).join('')}<th class="tot">Total</th></tr>`
           + `<tr><td>Par</td>${HS.map((h) => `<td>${h.par}</td>`).join('')}<td class="tot">${sum((i) => HS[i].par)}</td></tr>`;
         for (const p of order) {
-          const c = card(p), g = give(p), lab = `${nm(p)}${p === me ? ' (you)' : ''}`, m = (res.net || {})[p] || 0;
+          const c = card(p), g = give(p), lab = `${nm(p)}${slamTag((ch.slams || {})[p], 'mini')}${p === me ? ' (you)' : ''}`, m = (res.net || {})[p] || 0;     // (a Grand Slam Champion's cup by the name)
           const mon = `<span class="${m > 0 ? 'mw' : m < 0 ? 'ml' : ''}">${m > 0 ? '+' : m < 0 ? '−' : '±'}${money(Math.abs(m))}</span>`;
           if (!c) { html += `<tr${p === me ? '' : ' class="npc"'}><td>${lab}</td><td colspan="${HOLES.length}" class="nocard">${(ch.forfeits || {})[p] === 'expired' ? 'ran out of time' : 'forfeited'}</td><td class="tot">${mon}</td></tr>`; continue; }
           const nt = sum((i) => c[i].strokes - g[i]);
@@ -21018,7 +21077,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         let html = `<tr><th>Hole</th>${HOLES.map((_, i) => `<th>${i + 1}</th>`).join('')}<th class="tot">Total</th></tr>`
           + `<tr><td>Par</td>${HS.map((h) => `<td>${h.par}</td>`).join('')}<td class="tot">${sum((i) => HS[i].par)}</td></tr>`;
         for (const p of [me, o]) {                           // each player's card (• = a stroke received there), then their net
-          const c = card(p), lab = p === me && !framed ? `${ch.names[p]} (you)` : ch.names[p];
+          const c = card(p), lab = `${ch.names[p]}${slamTag((ch.slams || {})[p], 'mini')}${p === me && !framed ? ' (you)' : ''}`;     // (a Grand Slam Champion's cup by the name)
           if (!c) { html += `<tr${p === o ? ' class="npc"' : ''}><td>${lab}</td><td colspan="${n}" class="nocard">no card</td><td class="tot"></td></tr>`; continue; }
           html += `<tr${p === o ? ' class="npc"' : ''}><td>${lab}</td>${c.map((h, i) => `<td><span class="sc ${cls(h.strokes - HS[i].par)}">${h.strokes}</span>${p === rcv && give[i] ? `<i class="rcv">${'•'.repeat(give[i])}</i>` : ''}</td>`).join('')}`
             + `<td class="tot">${sum((i) => c[i].strokes)}</td></tr>`;
@@ -21046,7 +21105,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           }
         }
         $('scTable').innerHTML = html;
-        $('scTitle').textContent = `Final · ${ch.names[me]} vs ${ch.names[o]} · ${FR_FMT[ch.format]}, ${money(ch.stake)}${ch.format === 'skins' ? ' a skin' : ''}`;
+        $('scTitle').innerHTML = `Final · ${escH(ch.names[me])}${slamTag((ch.slams || {})[me], true)} vs ${escH(ch.names[o])}${slamTag((ch.slams || {})[o], true)} · ${FR_FMT[ch.format]}, ${money(ch.stake)}${ch.format === 'skins' ? ' a skin' : ''}`;
         $('scTag').textContent = `${TIERS[ch.tier].course}${rcv && ch.strokes.n ? ` · ${ch.names[rcv]} got ${ch.strokes.n} stroke${ch.strokes.n === 1 ? '' : 's'}` : ' · no strokes'}`;
         const nm = (ch.result.net || {})[me] || 0;
         $('scMsg').textContent = `${headline ? headline + '\n' : ''}${ch.result.line}\n`
@@ -22316,8 +22375,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         return Math.min(99, Math.max(0, Math.floor(n)));
       }
       const slamTitle = (n) => (n > 0 ? `${n > 1 ? `${n}× ` : ''}Grand Slam Champion` : '');
-      // the title by a name: a gold tag (short: "Grand Slam" in the lists)
-      const slamTag = (n, short = false) => (n > 0 ? `<span class="gs-tag" title="${slamTitle(n)}: won all ${TOURS.length} invitationals of a run in a row${n > 1 ? `, ${n} times` : ''}">🏆 ${short ? `${n > 1 ? `${n}× ` : ''}Grand Slam` : slamTitle(n)}</span>` : '');
+      // the title by a name: a gold tag (short: "Grand Slam" in the lists; 'mini': the cup alone, in a scorecard's name
+      // column; the whole title on hover)
+      const slamTag = (n, short = false) => (n > 0 ? `<span class="gs-tag${short === 'mini' ? ' mini' : ''}" title="${slamTitle(n)}: won all ${TOURS.length} invitationals of a run in a row${n > 1 ? `, ${n} times` : ''}">🏆${short === 'mini' ? (n > 1 ? ` ${n}×` : '') : ` ${short ? `${n > 1 ? `${n}× ` : ''}Grand Slam` : slamTitle(n)}`}</span>` : '');
       const EARNED = [
         { id: 'firstwin', name: 'First rival beaten', art: 'cup-bronze', how: 'Win a match against a rival', got: (c) => (c.history || []).some((h) => h.npc && h.net > 0) },
         { id: 'resort', name: 'Club card', art: 'cup-silver', how: 'Open the club circuit', got: (c) => (c.tierMax || 1) >= 2 },
@@ -25359,7 +25419,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         round.over = final;
         const cur = hp.on && !hp.done ? hp.holeIdx : -1;
         // your row carries your name (a career's, else your profile's; the test round's standard player is just "Score")
-        const myName = /*<tour>*/careerOn && career ? career.name : session ? session.name : /*</tour>*/'Score';
+        const myName = /*<tour>*/careerOn && career ? career.name + (round.pvp ? slamTag(slamsOf(career), 'mini') : '') : session ? session.name : /*</tour>*/'Score';
         const { head, parRow, windRow, scRow, ptRow, pnRow, tpRow, totPar } = cardRows(HOLES.map((h) => h.par), HOLES.map((h) => /*<tour>*/windShifts() ? { ...variantDef(h).wind, from: shotWindDir(HOLES.indexOf(h)) } : /*</tour>*/variantDef(h).wind), round.scores, myName, cur, true);
 
         // a career match: the rival's scores and the match, hole by hole
@@ -25421,7 +25481,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           return;
         }
         if (pv) {
-          $('scTitle').textContent = `${final ? 'Final · ' : ''}vs ${pv.vsName} · ${FR_FMT[pv.format]}, ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''}`;
+          $('scTitle').innerHTML = `${final ? 'Final · ' : ''}vs ${escH(pv.vsName)}${slamTag(pv.vsSlams, true)} · ${FR_FMT[pv.format]}, ${money(pv.stake)}${pv.format === 'skins' ? ' a skin' : ''}`;     // (the title by the name)
           $('scTag').textContent = pv.n ? `${pv.mine ? 'you get' : `${pv.vsName} gets`} ${pv.n} stroke${pv.n === 1 ? '' : 's'}` : 'no strokes';
           if (final) $('scMsg').textContent = `${msg ? msg + '\n\n' : ''}Round complete: ${t.strokes} strokes (${fmtToPar(t.toPar)})`;
           $('scNext').textContent = final ? 'Back to the clubhouse (N)' : hp.done ? `Next: Hole ${hp.holeIdx + 2} (N)` : 'Back to the hole (K)';
@@ -26048,7 +26108,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           /*</tour>*/setText('tbRoundL', /*<tour>*/round.match ? (round.match.format === 'skins' ? `Skins · ${money(round.match.stake)} a hole` : `Match · ${money(round.match.stake)}`)
             : pv ? `${FR_FMT[pv.format]} · ${money(pv.stake)}` : round.tour ? `🏆 ${tourById(round.tour.id).short}` : /*</tour>*/`🕹 Arcade · ${arcOf().short}`);
           /*<tour>*/const tps = round.tour && t.played ? tourStandings(round.tour, t.played).find((r) => r.me) : null;
-          const mt = round.match ? `${round.match.settled ? round.match.result.replace(/:.*/, '') : `${matchLine(round.match)} vs ${npcById(round.match.npc).nick}`} · ` : pv ? `vs ${pv.vsName} · ` : tps ? `${posText(tps)} · ` : '';
+          const mt = round.match ? `${round.match.settled ? round.match.result.replace(/:.*/, '') : `${matchLine(round.match)} vs ${npcById(round.match.npc).nick}`} · ` : pv ? `vs ${pv.vsName}${pv.vsSlams ? ' 🏆' : ''} · ` : tps ? `${posText(tps)} · ` : '';
           /*</tour>*//*arcade: const mt = ''; */
           setText('tbRound', mt + (t.played ? `${fmtToPar(t.toPar)} thru ${t.played} · Hole ${hp.holeIdx + 1}/${HOLES.length}` : `Hole ${hp.holeIdx + 1}/${HOLES.length}`));
           $('tbRoundCell').classList.toggle('over', t.toPar > 0);
@@ -27995,7 +28055,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound,     // (the sound of the strike: tools/test/sfx.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause,     // (the sound of the strike: tools/test/sfx.js; applause: tools/test/applause.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/

@@ -68,6 +68,9 @@
   ok(!wrong.length && got.every((x) => !x.kind || x.heard), `the reactions:\n     ${got.map((x) => `${x.t}: ${x.kind ? `${x.kind} ${x.k}` : 'nothing'}${x.kind && !x.heard ? ' (NOT heard)' : ''}`).join('\n     ')}`);
   const tap = got[2], ten = got[1], dead = got[5];
   ok(tap.k < ten.k && dead.k < ten.k, 'a tap-in and a lag get a polite ripple, a 10-footer more');
+  // (the applause for a decent shot, 2026-12-09, tools/test/applause.js: the gallery's own crowd reacts instead)
+  const ap0 = g.APPLAUSE.n;
+  ok(g.galleryOn() && g.shotApplause({ surf: 'green', toPin: 3, total: 150 }) === 0 && g.APPLAUSE.n === ap0, 'with the gallery out, its crowd reacts, not the applause');
   // a real drive and a real putt reach it
   CR.ev = null; const st = g.state, C = g.CLUBS;
   st.club = C.findIndex((x) => /^Driver/.test(x.name)); st.aim = g.holeAim();

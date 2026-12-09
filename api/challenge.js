@@ -35,7 +35,7 @@
 
 const crypto = require('crypto');
 const { redis, mget, readBody, sessionId, updateCareer, rateLimit, getSeason } = require('./_redis');
-const { seasonOf, freshCareer, normCareer } = require('./_career');
+const { seasonOf, freshCareer, normCareer, slamsOf } = require('./_career');
 // SEASONS (user request 2026-12-02, _career.js): a challenge belongs to the season it was made in (ch.season; none =
 // season 1). One still pending or being played when a new season starts is called off (seasonEnd): nothing is paid or
 // given back, since every career has started over (each career's escrow went with it, so giveBack finds nothing).
@@ -135,6 +135,9 @@ async function getCareer(id) {
 // who in a friend round holds the Blackwater Championship's title (user request 2026-12-08: a champion's gallery comes
 // to the course for everyone playing them, on their screens too). Read from the careers the accept / start reads anyway.
 const champsOf = (ids, cs) => ids.filter((p, k) => cs[k] && Array.isArray(cs[k].titles) && cs[k].titles.some((t) => t && t.id === 'blackwater'));
+// the Grand Slam Champions in it, and how many times (user request 2026-12-09: the title by the name in live and
+// friend rounds too), from the same careers: { id: n } for those who hold it
+const slamsIn = (ids, cs) => Object.fromEntries(ids.map((p, k) => [p, cs[k] ? slamsOf(cs[k]) : 0]).filter(([, n]) => n > 0));
 // a challenge from a season that has ended, still pending or being played: called off, nothing paid (see the top)
 const seasonOver = (ch, S) => (ch.status === 'pending' || ch.status === 'open') && (ch.season || 1) < S.no;
 async function seasonEnd(ch) {
@@ -474,6 +477,7 @@ async function invAction(ch, action, me, b) {
       else { const lo = Math.min(...h); field.forEach((p, k) => { ch.strokes[p] = Math.min(18, Math.round(h[k] - lo)); }); ch.hcps = Object.fromEntries(field.map((p, k) => [p, h[k]])); }
     }
     ch.champs = champsOf(field, cs);                           // (the champions' gallery, for everyone in it)
+    ch.slams = slamsIn(field, cs);                             // (the Grand Slam Champions' titles)
     ch.field = field; ch.status = 'open'; ch.started = Date.now();
     ch.deadline = ch.started + DAYS; ch.forfeits = {};
     await putCh(ch);
@@ -718,6 +722,7 @@ module.exports = async (req, res) => {
         if (!cFrom || !cTo) throw fail(404, 'That player has no career');
         ch.strokes = strokesFor(ch, cFrom, cTo);               // the strokes as of now, fixed for the round
         ch.champs = champsOf([ch.from, ch.to], [cFrom, cTo]);    // (the champions' gallery, for both)
+        ch.slams = slamsIn([ch.from, ch.to], [cFrom, cTo]);      // (the Grand Slam Champions' titles)
         const E = escrowOf(ch), short = (p) => (p === me ? `You need $${E} to accept` : `${ch.names[p]} doesn't have $${E} any more`);
         // (audit 1.6: with escrow records a retry after a lost write takes nothing twice; an older challenge as before)
         const take = (p) => (ch.esc ? takeStake(p, ch, E, short(p)) : updateCareer(p, (c) => { if ((c.cash || 0) < E) throw fail(400, short(p)); c.cash -= E; }));
