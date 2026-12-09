@@ -9441,7 +9441,7 @@
         ARC.key = '';
       }
       const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
-      const SCOUT_CAM = { x: 0.8, y: 3.4, z: 6.5 };
+      const SCOUT_CAM = { dx: 0, y: 2.6, z: 3.8 };
       function arcMats(col) {
         const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         return [m(0.14), m(0.75)];
@@ -13648,7 +13648,7 @@
           goalPos.set(-cx / d * 3, rigY() + 1.7 + H, -cz / d * 3); goalLook.set(cx, gy, cz);
           fovGoal = clamp(2 * Math.atan(R / Math.hypot(d, H)) * R2D, 4, 45); kp = 3.5; kq = 8;
         } else {
-          toWorld(goalPos.set(SCOUT_CAM.x, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));
+          toWorld(goalPos.set(-club.stand + SCOUT_CAM.dx, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));
         }
         if (hp.on && !onGreenView() && (hole.terr || (!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);

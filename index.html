@@ -15283,8 +15283,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // ground (SHOT TYPES), which showed only a curving shot's path. The look (colours, thickness, how see-through) is
       // my choice. Built afresh only when what it shows changes, and looked at ARC.every ms at most.
       const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
-      // (the scout view's camera, from the ball: right, up, back; user 2026-12-09: 0.8 right, after trying 1.6)
-      const SCOUT_CAM = { x: 0.8, y: 3.4, z: 6.5 };
+      // (the scout view's camera: up and back from the ball, and across from the golfer's feet (−club.stand, where the
+      //  golfer stands, plus dx). User 2026-12-09: "move the camera to ... just over the golfer's head, since that's
+      //  offset already from where the ball sits. And it's a more ... natural view", after 1.6 m then 0.8 m to the
+      //  right of the ball.)
+      const SCOUT_CAM = { dx: 0, y: 2.6, z: 3.8 };
       function arcMats(col) {
         const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
         return [m(0.14), m(0.75)];                         // (the area, its rim)
@@ -27337,7 +27340,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           // (PREVIEW ARC, 2026-12-09: a little to the right of the line and higher, over the shoulder, so the arc reads as
           //  an arc: from straight behind, a straight shot's flight is all in one plane with the eye and showed as a
           //  vertical stripe. It still looks down the line at the same point. Was 0 right, 3 up, 6 back.)
-          toWorld(goalPos.set(SCOUT_CAM.x, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
+          toWorld(goalPos.set(-club.stand + SCOUT_CAM.dx, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
         }
         // (BUNKER: on a hole's full shots, never inside a bunker's wall or bank: from down in one the cameras ride up)
         // (HILLS: nor inside a hill: groundH is the terrain too, and on a hill this holds for every camera, the flight's too)

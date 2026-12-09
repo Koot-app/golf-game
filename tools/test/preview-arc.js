@@ -7,7 +7,7 @@
 //   - peeking down the line too; not at address, in flight, or with the hole done; on the range as well
 //   - a curving shot's arc curves; a lie read inexactly is amber, an exact one cyan
 //   - looking at the green from above (greenLook): only the way down, from the top
-//   - the scout camera sits to the right of the line, so the arc isn't seen edge-on
+//   - the scout camera sits over the golfer's head, off the line, so the arc isn't seen edge-on
 //   - chipping: holding the right button in the green read rises up above the ball (chipLook)
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/preview-arc.js "window.__x=1" arc
 (async () => {
@@ -56,10 +56,11 @@
   const look = g.greenLook(), down = pts(); st.peekKey = false;
   say(look && down.length < full.length && Math.abs(down[0].y - Math.max(...full.map((p) => p.y))) < 0.5, `looking at the green (Shift): ${look ? 'on' : 'off'}, the arc from its top (${down.length} of ${full.length} points, from ${down[0] ? down[0].y.toFixed(1) : '—'} m up)`);
   await settle();
-  // ---- the scout camera: to the right of the line
+  // ---- the scout camera: just over the golfer's head (user 2026-12-09), where the golfer stands for this club
   await sleep(1500);
   const cam = g.camera.position.clone(), local = cam.clone(); g.tee.worldToLocal(local);
-  say(g.SCOUT_CAM.x > 0.5 && local.x > 0.5, `the scout camera: ${local.x.toFixed(1)} m right of the line, ${local.y.toFixed(1)} up, ${local.z.toFixed(1)} back`);
+  const stand = g.CLUBS[st.club].stand;
+  say(Math.abs(local.x + stand) < 0.15 && local.y > 2.2 && local.z > 3, `the scout camera: over the golfer's head, ${(-local.x).toFixed(2)} m left of the line (the golfer stands ${stand.toFixed(2)} m from the ball), ${local.y.toFixed(1)} up, ${local.z.toFixed(1)} back`);
   // ---- done with the hole: none
   g.hp.done = true; await settle(200);
   const doneShown = A.shown; g.hp.done = false;
