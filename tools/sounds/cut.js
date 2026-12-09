@@ -33,9 +33,9 @@
 //   node tools/sounds/cut.js roar      --file Longputtgood.m4a   --at 150 --len 12000 --fade 2500 --fadein 60 --rate 22050 --dir crowd
 // (GolfCrowdIntro.m4a is a copy of "Golf crowd intro.m4a": the dev server doesn't serve a name with a space in it. The
 // starts skip each recording's silent lead-in; the roar's recording runs 16 s without dying down, so it's cut at 12.)
-// THE APPLAUSE for a decent shot (user's recording, 2026-12-09), into sounds/ (the arcade plays it too), at 22 kHz; the
-// claps from 1.15 s, dying away by 5.85 (after that only the room and a knock or two):
-//   node tools/sounds/cut.js applause  --file Applause.m4a       --at 1150 --len 4700 --fade 1300 --fadein 80 --rate 22050
+// THE APPLAUSE for a decent shot (user's recording, 2026-12-09), the gallery's (only with the crowd watching), at 22 kHz;
+// the claps from 1.15 s, dying away by 5.85 (after that only the room and a knock or two):
+//   node tools/sounds/cut.js applause  --file Applause.m4a       --at 1150 --len 4700 --fade 1300 --fadein 80 --rate 22050 --dir crowd
 // (Applause.m4a is a copy of "Applause .m4a", for the same reason as the intro's.)
 //   --rate Hz      resample to this rate (Chrome's own resampler, through an OfflineAudioContext)
 //   --fadein ms    fade in over this long (default half a millisecond)

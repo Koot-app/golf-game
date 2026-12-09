@@ -67,9 +67,9 @@
   say(isChip && c1.last && c1.last.name === 'chip' && c1.played === 1 && c2.last && c2.last.name === 'chip' && c2.last.gain > c1.last.gain && c1.last.gain >= 0.3 && c2.last.gain <= 0.65,
     `chipping (${g.surfaceAt(chipAt.x, chipAt.z)}, ${C[st.club].name}): the chip's sound, a short one ${c1.last ? c1.last.gain.toFixed(2) : '—'}, a long one ${c2.last ? c2.last.gain.toFixed(2) : '—'}`);
   // (it goes in: the chip's own cup)
-  // (since 2026-12-09 a chip-in or a hole-out earns applause too, after the cup's sound: tools/test/applause.js)
-  let n0 = S.played, a0 = g.APPLAUSE.n; S.last = null; g.shot.flight.phase = 'holed'; g.advanceHole(); await sleep(60);
-  say(S.played === n0 + 2 && g.APPLAUSE.n === a0 + 1 && S.last && S.last.name === 'applause' && g.hp.done, `a chip-in drops with the hole's sound, once, then applause, and the hole is done`);
+  // (no applause here: since 2026-12-09 it's the gallery's, only with the crowd watching: tools/test/crowd-sound.js)
+  let n0 = S.played; S.last = null; g.shot.flight.phase = 'holed'; g.advanceHole(); await sleep(60);
+  say(S.played === n0 + 1 && S.last && S.last.name === 'hole' && g.hp.done, `a chip-in drops with the hole's sound (volume ${S.last ? S.last.gain.toFixed(2) : '—'}), once, and the hole is done`);
   // ---- putting: 1.5 m from the pin
   await tee();
   const pin = g.hole.pin, spot = [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([x, z]) => ({ x: pin.x + x, z: pin.z + z })).find((p) => g.surfaceAt(p.x, p.z) === 'green');
@@ -87,9 +87,9 @@
   g.advanceHole(); await sleep(60);
   say(q.holed && S.played === n0 + 1 && S.last && S.last.name === 'hole' && g.hp.done, 'a holed putt drops with the hole\'s sound, once');
   // ---- a hole-out with a full shot
-  await tee(); await swing(I7, 1, false); n0 = S.played; a0 = g.APPLAUSE.n; S.last = null;
+  await tee(); await swing(I7, 1, false); n0 = S.played; S.last = null;
   g.shot.flight.phase = 'stopped'; g.shot.flight.holed = true; g.shot.holed = true; g.advanceHole(); await sleep(60);
-  say(S.played === n0 + 2 && g.APPLAUSE.n === a0 + 1 && S.last && S.last.name === 'applause', 'a full shot that goes in: the same');
+  say(S.played === n0 + 1 && S.last && S.last.name === 'hole', 'a full shot that goes in: the same');
   // ---- Sound: Off
   await tee();
   const btn = $('btnSound'); btn.click();

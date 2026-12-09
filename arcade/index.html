@@ -10005,7 +10005,6 @@
         const fl = puttRun.res.flags.length ? puttRun.res.flags.join(' · ') + '\n' : '';
         const where = `${Math.abs(long) < 0.03 ? 'pin high' : `${fmtFtIn(long)} ${long > 0 ? 'long' : 'short'}`}, ${Math.abs(side) < 0.03 ? 'on line' : `${fmtFtIn(side)} ${side > 0 ? 'right' : 'left'}`}`;
         toast(q.holed ? `${fl}HOLED IT\nfrom ${green.distFt < 10 ? green.distFt.toFixed(1) : green.distFt.toFixed(0)} ft` : `${fl}${q.lip ? 'LIPPED OUT · ' : ''}${fmtFtIn(left)} left\n${where}`, 4500);
-        shotApplause({ putt: true, holed: q.holed, left, fromFt: green.distFt });
         skShotDone({ holed: q.holed, leftFt: left / FT, longFt: long / FT });
       }
 
@@ -10510,7 +10509,7 @@
       window.addEventListener('blur', () => { held.clear(); markerDragging = false; state.peekKey = state.peekMouse = false; endSwing('silent'); });
 
       const SFX = {
-        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav', applause: 'sounds/applause.wav' },
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav' },
         vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
         puttVol: [0.3, 0.75], puttFull: 4.5,
         ctx: null, buf: {}, on: true, played: 0, last: null,
@@ -10547,32 +10546,6 @@
       }
       const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);
       const sfxPutt = (res) => sfxPlay('putt', lerp(SFX.puttVol[0], SFX.puttVol[1], clamp(res.v0 / SFX.puttFull, 0, 1)), 0.985 + Math.random() * 0.03);
-      const APPLAUSE = { vol: 0.4, fairwayYds: 150, chipFt: 3, puttFt: 8, n: 0, ev: null };
-      function applauseFor(ev) {
-        if (ev.putt) return ev.holed && ev.fromFt >= APPLAUSE.puttFt ? (ev.fromFt >= 20 ? 1 : 0.7) : 0;
-        if (ev.chip) return ev.holed ? 1 : ev.left <= APPLAUSE.chipFt * FT ? 0.6 : 0;
-        if (ev.holed) return 1;
-        if (ev.surf === 'green') return ev.toPin <= 4 ? 1 : ev.toPin <= 12 ? 0.8 : 0.6;
-        if (ev.surf === 'fairway' && ev.total >= APPLAUSE.fairwayYds) return 0.5;
-        return 0;
-      }
-      function shotApplause(ev) {
-        if (!hp.on) return 0;
-        const k = applauseFor(ev);
-        APPLAUSE.ev = { ...ev, k };
-        if (!k) return 0;
-        APPLAUSE.n++;
-        SFX.last = { name: 'applause', gain: APPLAUSE.vol * (0.55 + 0.45 * k), heard: false };
-        if (!SFX.on || !SFX.ctx || !SFX.buf.applause) return k;
-        if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
-        const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + 0.02, rate = 0.96 + Math.random() * 0.08;
-        const end = Math.min(2 + 2.7 * k, SFX.buf.applause.duration / rate), gain = SFX.last.gain;
-        src.buffer = SFX.buf.applause; src.playbackRate.value = rate;
-        g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + Math.max(0, end - 1.2)); g.gain.linearRampToValueAtTime(0, t + end);
-        src.connect(g); g.connect(ac.destination); src.start(t); src.stop(t + end + 0.05);
-        SFX.played++; SFX.last.heard = true;
-        return k;
-      }
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch {  }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
@@ -10637,7 +10610,6 @@
         const carry = n.carry, roll = Math.max(0, n.total - n.carry);
         toast(shot.holed ? `${flagsTxt ? flagsTxt + '\n' : ''}CHIPPED IN!` : `${flagsTxt ? flagsTxt + '\n' : ''}${carry.toFixed(carry < 10 ? 1 : 0)} yd carry · ${roll.toFixed(roll < 10 ? 1 : 0)} yd roll\n${CHIP_NAME[surfKey] || surfKey} · ${fmtFtIn(left)} from the pin${tiltTag}`, 4500);
         skShotDone({ holed: shot.holed, leftFt: left / FT, axis: shot.res.axis, surf: surfKey });
-        shotApplause({ chip: true, holed: shot.holed, left, surf: surfKey });
       }
 
       function shotNumbers(s) {
@@ -10676,7 +10648,6 @@
             if (surfKey === 'ob') toast(`${flagsTxt ? flagsTxt + '\n' : ''}OUT OF BOUNDS\nStroke and distance: +1 penalty · R to play again from where you hit it`, 5200);
             else if (surfKey === 'water') toast(`${flagsTxt ? flagsTxt + '\n' : ''}IN THE WATER\n+1 penalty · R to take your drop`, 5200);
             else toast(shot.holed ? 'HOLED OUT!' : `${flagsTxt ? flagsTxt + '\n' : ''}${shapeName(shot.res)} · ${n.carry.toFixed(0)} carry · ${n.total.toFixed(0)} total\n${surf.name}${tiltTag} · ${fmtToPin(n.toPin * YD)} to the pin`, 4200);
-            shotApplause({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total });
           } else {
             tiltFromLie(Math.abs(f.p.x) > 95 ? 'light' : 'fairway');
             const flagsTxt = shot.res.flags.length ? shot.res.flags.join(' · ') + '\n' : '';
@@ -14370,7 +14341,7 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

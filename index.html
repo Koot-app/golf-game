@@ -15282,7 +15282,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         return [m(0.14), m(0.75)];                         // (the area, its rim)
       }
       function updateShapeLine() {
-        const on = !onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active && !(hp.on && hp.done);
+        const on = !onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active && !(hp.on && hp.done)/*<tour>*/ && !npcTurn/*</tour>*/;     // (not while a rival plays: NPC_SWING)
         if (!ARC.tr) {                                     // (made the first time: the tracer's own class comes later in the page)
           ARC.tr = new Tracer(ARC.exact, 0.55, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
           ARC.tr.core.material.opacity = 0.8; ARC.tr.line.material.opacity = 0.5; ARC.tr.grow = ARC.grow;
@@ -15986,7 +15986,6 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const where = `${Math.abs(long) < 0.03 ? 'pin high' : `${fmtFtIn(long)} ${long > 0 ? 'long' : 'short'}`}, ${Math.abs(side) < 0.03 ? 'on line' : `${fmtFtIn(side)} ${side > 0 ? 'right' : 'left'}`}`;
         toast(q.holed ? `${fl}HOLED IT\nfrom ${green.distFt < 10 ? green.distFt.toFixed(1) : green.distFt.toFixed(0)} ft` : `${fl}${q.lip ? 'LIPPED OUT · ' : ''}${fmtFtIn(left)} left\n${where}`, 4500);
         /*<tour>*/crowdReact({ putt: true, holed: q.holed, lip: q.lip, left, fromFt: green.distFt, early: !!puttRun.crowdEarly });/*</tour>*/      // (CROWD SOUNDS: the Championship's gallery)
-        shotApplause({ putt: true, holed: q.holed, left, fromFt: green.distFt });     // (APPLAUSE, elsewhere)
         skShotDone({ holed: q.holed, leftFt: left / FT, longFt: long / FT });
       }
 
@@ -16574,7 +16573,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       //  A browser starts no sound before a key or a click, so the first one of either sets it up (sfxInit).
       // =====================================================================================================
       const SFX = {
-        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav', applause: 'sounds/applause.wav' },
+        files: { driver: 'sounds/driver.wav', 'long-iron': 'sounds/long-iron.wav', 'short-iron': 'sounds/short-iron.wav', chip: 'sounds/chip.wav', putt: 'sounds/putt.wav', hole: 'sounds/hole.wav' },
         // how loud each plays at a full swing (every file is cut to the same level: a wedge is not as loud as a driver)
         vol: { driver: 1, 'long-iron': 0.85, 'short-iron': 0.75, hole: 0.9 }, chipVol: [0.3, 0.65],
         puttVol: [0.3, 0.75], puttFull: 4.5,       // a putt: from a tap-in to one struck at puttFull m/s (about 60 ft on a medium green)
@@ -16619,45 +16618,6 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const sfxHoled = () => sfxPlay('hole', SFX.vol.hole);      // the ball drops into the cup: a putt, a chip-in or a hole-out
       // the putter's strike: louder the harder the ball is struck (its speed off the face)
       const sfxPutt = (res) => sfxPlay('putt', lerp(SFX.puttVol[0], SFX.puttVol[1], clamp(res.v0 / SFX.puttFull, 0, 1)), 0.985 + Math.random() * 0.03);
-      // APPLAUSE (user request 2026-12-09: "another sound ... applause ... played when you make a decent shot. So it's
-      // just a nice subdued clapping sound. So I picture landing on the fairway or something, or landing on the green").
-      // The user's recording (sounds/raw/Applause.m4a → tools/sounds/cut.js → sounds/applause.wav, 4.7 s), played as the
-      // ball comes to rest on a hole (a round's or the arcade's; not the range) after a decent shot (applauseFor): a full
-      // shot on the green (more, and longer, the closer to the pin), or one of APPLAUSE.fairwayYds or more that stays
-      // in the fairway (a good drive, a good lay-up); a chip to within APPLAUSE.chipFt; a putt holed from
-      // APPLAUSE.puttFt or more; anything holed from off the green. With the Championship's gallery out its own crowd
-      // reacts instead (crowdReact). What counts, how loud and how long: my choices, told to the user.
-      const APPLAUSE = { vol: 0.4, fairwayYds: 150, chipFt: 3, puttFt: 8, n: 0, ev: null };
-      // how warm (0 none, up to 1) a shot's applause is. ev: as crowdReact's (a putt { putt, holed, fromFt }, a chip
-      // { chip, holed, left (m) }, a full shot { holed, surf, toPin (yds), total (yds) })
-      function applauseFor(ev) {
-        if (ev.putt) return ev.holed && ev.fromFt >= APPLAUSE.puttFt ? (ev.fromFt >= 20 ? 1 : 0.7) : 0;
-        if (ev.chip) return ev.holed ? 1 : ev.left <= APPLAUSE.chipFt * FT ? 0.6 : 0;
-        if (ev.holed) return 1;
-        if (ev.surf === 'green') return ev.toPin <= 4 ? 1 : ev.toPin <= 12 ? 0.8 : 0.6;
-        if (ev.surf === 'fairway' && ev.total >= APPLAUSE.fairwayYds) return 0.5;
-        return 0;
-      }
-      // the ball has stopped (or dropped): applause if it earned some. Longer (2 to 4.7 s) and a little louder the
-      // better the shot, faded out at its end, a touch higher or lower each time.
-      function shotApplause(ev) {
-        if (!hp.on) return 0;
-        /*<tour>*/if (galleryOn()) return 0;/*</tour>*/                // (the gallery's crowd has its own say)
-        const k = applauseFor(ev);
-        APPLAUSE.ev = { ...ev, k };                              // (for tools/test/applause.js)
-        if (!k) return 0;
-        APPLAUSE.n++;
-        SFX.last = { name: 'applause', gain: APPLAUSE.vol * (0.55 + 0.45 * k), heard: false };
-        if (!SFX.on || !SFX.ctx || !SFX.buf.applause) return k;
-        if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
-        const ac = SFX.ctx, src = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + 0.02, rate = 0.96 + Math.random() * 0.08;
-        const end = Math.min(2 + 2.7 * k, SFX.buf.applause.duration / rate), gain = SFX.last.gain;
-        src.buffer = SFX.buf.applause; src.playbackRate.value = rate;
-        g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + Math.max(0, end - 1.2)); g.gain.linearRampToValueAtTime(0, t + end);
-        src.connect(g); g.connect(ac.destination); src.start(t); src.stop(t + end + 0.05);
-        SFX.played++; SFX.last.heard = true;
-        return k;
-      }
       function setSound(on, quiet = false) {
         SFX.on = !!on; try { localStorage.setItem('golfSound', SFX.on ? '1' : '0'); } catch { /* ignore */ }
         const b = $('btnSound'); if (b) b.textContent = SFX.on ? '🔊 Sound: On' : '🔇 Sound: Off';
@@ -16678,7 +16638,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // and how long (CROWD.vol, crowdPlay; set from each clip's measured loudness: the loop about -35 dB, the
       // reactions -22 to -27), and the intro on the 1st tee only.
       const CROWD = {
-        files: { amb1: 'sounds/crowd/ambient-1.wav', amb2: 'sounds/crowd/ambient-2.wav', intro: 'sounds/crowd/intro.wav', roar: 'sounds/crowd/roar.wav', groan: 'sounds/crowd/groan.wav' },
+        files: { amb1: 'sounds/crowd/ambient-1.wav', amb2: 'sounds/crowd/ambient-2.wav', intro: 'sounds/crowd/intro.wav', roar: 'sounds/crowd/roar.wav', groan: 'sounds/crowd/groan.wav', applause: 'sounds/crowd/applause.wav' },
         // (user 2026-12-07, after playing: "the crowd cheer is too loud, turn it down a little": the intro cheer and the
         //  applause cut from it, about 3 dB down from intro 1, clap 0.9)
         // (user 2026-12-09: the crowd between shots "should be quieter" as you look down the hole: half, about 6 dB
@@ -16717,13 +16677,27 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + Math.max(0, end - fade)); g.gain.linearRampToValueAtTime(0, t + end);
         src.connect(g); g.connect(CROWD.out); src.start(t); src.stop(t + end + 0.05);
       }
-      // kind: 'clap' (k: how big, 0.3 polite to 1.2: the intro cheer, 2 to 6 s of it), 'roar', 'groan' or 'intro'
+      // THE APPLAUSE (user request 2026-12-09: "another sound ... applause ... played when you make a decent shot. So
+      // it's just a nice subdued clapping sound. So I picture landing on the fairway or something, or landing on the
+      // green"; then, the same day: "That should only apply when your audience is there, when you have the crowd
+      // watching"). The user's recording (sounds/raw/Applause.m4a → tools/sounds/cut.js → sounds/crowd/applause.wav,
+      // 4.7 s), the crowd's own: its polite reactions (a clap up to APPLAUSE.politeK: a tap-in, a lag laid dead, a chip
+      // left close, a shot on the green well away from the pin, a big drive) are this clapping now, not a short cut of
+      // the intro cheer, and a decent shot it let pass before gets it too (applauseFor: one of APPLAUSE.fairwayYds or
+      // more that stays in the fairway). The bigger reactions keep the cheer and the roar. Without a crowd, no applause.
+      // What counts, how loud and how long: my choices, told to the user.
+      const APPLAUSE = { vol: 0.4, politeK: 0.5, fairwayYds: 150 };
+      // a decent shot the crowd's own rules let pass (k: how warm, up to 1); ev: as crowdReact's
+      const applauseFor = (ev) => (!ev.putt && !ev.chip && !ev.holed && ev.surf === 'fairway' && ev.total >= APPLAUSE.fairwayYds ? 0.5 : 0);
+      // kind: 'clap' (k: how big, 0.3 polite to 1.2: the intro cheer, 2 to 6 s of it), 'applause' (k: up to 1, the
+      // clapping, 2 to 4.7 s and a little louder the warmer), 'roar', 'groan' or 'intro'
       function crowdPlay(kind, k = 1) {
         CROWD.last = { kind, k, heard: false }; CROWD.n++;
         if (!SFX.on || !SFX.ctx || !galleryOn() || !crowdBufs()) return false;
         if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => { });
         const B = CROWD.bufs, V = CROWD.vol, t = SFX.ctx.currentTime + 0.02;
         if (kind === 'clap') crowdClip(B.intro, t, V.clap * Math.min(1.2, k), 2 + 4 * clamp(k, 0, 1), 1.2, 0.97 + Math.random() * 0.06);
+        else if (kind === 'applause') crowdClip(B.applause, t, APPLAUSE.vol * (0.55 + 0.45 * clamp(k, 0, 1)), 2 + 2.7 * clamp(k, 0, 1), 1.2, 0.96 + Math.random() * 0.08);
         else if (kind === 'roar') crowdClip(B.roar, t, V.roar * k, 9, 2.5);
         else if (kind === 'groan') crowdClip(B.groan, t, V.groan * k, 5, 1.5);
         else if (kind === 'intro') crowdClip(B.intro, t, V.intro, 9.1, 1.5);
@@ -16751,6 +16725,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           else if (ev.surf === 'green') r = ev.toPin <= 4 ? ['clap', 1.1] : ev.toPin <= 12 ? ['clap', 0.8] : ['clap', 0.45];
           else if (ev.tee && ev.par >= 4 && ev.surf === 'fairway' && ev.total >= 270) r = ['clap', 0.45];
         }
+        // (THE APPLAUSE: the polite ones are the clapping; and a decent shot it let pass gets some)
+        if (r && r[0] === 'clap' && r[1] <= APPLAUSE.politeK) r = ['applause', r[1]];
+        else if (!r && applauseFor(ev)) r = ['applause', applauseFor(ev)];
         if (r && !(ev.early && r[0] === 'roar')) crowdPlay(r[0], r[1]);     // (a long putt's roar went up before it dropped: crowdPuttAt)
         CROWD.ev = { ...ev, r };                                  // (for tools/test/crowd-sound.js)
         return r;
@@ -16852,7 +16829,6 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         toast(shot.holed ? `${flagsTxt ? flagsTxt + '\n' : ''}CHIPPED IN!` : `${flagsTxt ? flagsTxt + '\n' : ''}${carry.toFixed(carry < 10 ? 1 : 0)} yd carry · ${roll.toFixed(roll < 10 ? 1 : 0)} yd roll\n${CHIP_NAME[surfKey] || surfKey} · ${fmtFtIn(left)} from the pin${tiltTag}`, 4500);
         skShotDone({ holed: shot.holed, leftFt: left / FT, axis: shot.res.axis, surf: surfKey });
         /*<tour>*/crowdReact({ chip: true, holed: shot.holed, left, surf: surfKey });/*</tour>*/
-        shotApplause({ chip: true, holed: shot.holed, left, surf: surfKey });
       }
 
       function shotNumbers(s) {
@@ -16894,7 +16870,6 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             else if (surfKey === 'water') toast(`${flagsTxt ? flagsTxt + '\n' : ''}IN THE WATER\n+1 penalty · R to take your drop`, 5200);
             else toast(shot.holed ? 'HOLED OUT!' : `${flagsTxt ? flagsTxt + '\n' : ''}${shapeName(shot.res)} · ${n.carry.toFixed(0)} carry · ${n.total.toFixed(0)} total\n${surf.name}${tiltTag} · ${fmtToPin(n.toPin * YD)} to the pin`, 4200);
             /*<tour>*/crowdReact({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total, tee: hp.onTee, par: HOLE.par });/*</tour>*/
-            shotApplause({ holed: shot.holed, surf: surfKey, toPin: n.toPin, total: n.total });
           } else {
             tiltFromLie(Math.abs(f.p.x) > 95 ? 'light' : 'fairway');      // the range's rough starts 95 m either side of the centre line
             const flagsTxt = shot.res.flags.length ? shot.res.flags.join(' · ') + '\n' : '';
@@ -20949,7 +20924,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // their outfit as you see it: as sent, or from their id with none (an older game); a shirt like yours is changed
       const idSeed = (s) => { let h = 2166136261; for (const ch of String(s || '')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
       function oppLook() {
-        const L = lv.look || outfitOf(idSeed(round.pvp && round.pvp.vs)), mine = career ? outfitOf(career.seed) : null;
+        // (a career rival: his own, from his id, the same every match: NPC_SWING)
+        const L = liveOn() ? lv.look || outfitOf(idSeed(round.pvp && round.pvp.vs)) : outfitOf(idSeed('npc:' + (round.match ? round.match.npc : ''))), mine = career ? outfitOf(career.seed) : null;
         if (!mine || L.shirt !== mine.shirt) return L;
         const S = OUTFIT.shirt, shirt = S[(S.indexOf(L.shirt) + 3) % S.length];
         return { ...L, shirt, key: L.key + '~' };
@@ -25177,6 +25153,58 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         npcTurn = true;
         npcPlayStroke(() => npcTakeTurns(finish, cb));
       }
+      // A RIVAL'S SWING (user request 2026-12-09: "have the NPC's player show up hitting the ball in a similar fashion to
+      // the way my player does ... show the actual player swinging the club and all that", "with a camera cut to the
+      // rival"). A career rival has no recording, so each of his strokes gets a stock one, in a live 1v1 recording's own
+      // form (liveRecEncode), and plays the way theirs does (liveReplayStart): on the second figure (oppFigure) in his own
+      // outfit (oppLook), the camera on him from behind at address, then after the ball (npcCameraPose). The swing is
+      // yours, driven as your hand drives it (the same clubPhi, rig.down and rig.amp rules as the frame loop's), at a
+      // steady tempo, bigger the farther a chip or putt goes; his ball flies the arc it always has. All in the browser:
+      // nothing goes to the server. My choices: the tempo, his clubs' setup (NPC_RIG: [stand, head, head size], as the
+      // stock bag's), the chip's and putt's sizes.
+      const NPC_SWING = { hold: 0.35, back: { full: 0.95, chip: 0.75, putt: 0.65 }, top: 0.08, down: { full: 0.27, chip: 0.4, putt: 0.45 }, chipScale: 0.55 };
+      const NPC_RIG = { driver: [0.95, 'wood', 1], '3 wood': [0.9, 'wood', 0.8], hybrid: [0.84, 'wood', 0.6], '4 iron': [0.8], '5 iron': [0.78], '6 iron': [0.76],
+        '7 iron': [0.74], '8 iron': [0.72], '9 iron': [0.7], 'pitching wedge': [0.68], 'gap wedge': [0.67], 'sand wedge': [0.66] };
+      // st: his stroke (npcPlan's), club: npcClubFor's name; dur, land, apex: his ball's flight, as the plain way's
+      function npcSwingRec(st, club, dur, land, apex) {
+        const hz = LREC.hz, sub = 8, dt = 1 / (hz * sub), putt = st.type === 'putt', chip = st.type === 'chip', kind = putt ? 'putt' : chip ? 'chip' : 'full';
+        const dx = st.to.x - st.from.x, dz = st.to.z - st.from.z, d = Math.hypot(dx, dz);
+        const [stand, ck = 'iron', hs = 1] = putt ? [PUTTER_RIG.stand, 'putter', 1] : NPC_RIG[chip ? 'sand wedge' : club] || NPC_RIG['7 iron'];
+        // the hand's reach (the backswing's x over swingPx): a full swing ≈ 1, a chip or a putt by its distance
+        const raw = Math.min(1.15, putt ? clamp(0.25 + d / FT / 40 * 0.75, 0.25, 1.1) : chip ? clamp(0.35 + d / YD / 30 * 0.6, 0.35, 1.1) : club === 'driver' ? 1.05 : 1);
+        const scale = chip ? NPC_SWING.chipScale : 1, size = raw * scale, K = putt ? 0.5 : 3.5, backK = scale / 3.5, topPhi = -raw * K;
+        const amp = putt ? clamp(size * 1.4, 0.2, 1) : chip ? clamp(size * 1.3, 0.14, 1) : clamp(0.3 + 0.75 * size, 0.3, 1);
+        const dn = Math.min(1, size * 1.4 + 0.1), tgt = putt ? 0.45 : 3.3;
+        const tB = NPC_SWING.hold + NPC_SWING.back[kind], tT = tB + NPC_SWING.top, tD = tT + NPC_SWING.down[kind], tEnd = tD + LREC.settle;
+        const p = [];
+        let phi = 0, down = 0, hit = -1;
+        for (let k = 0; k * dt <= tEnd; k++) {
+          const t = k * dt;
+          if (t < NPC_SWING.hold) phi = 0;
+          else if (t < tB) phi = topPhi * (1 - (1 - (t - NPC_SWING.hold) / (tB - NPC_SWING.hold)) ** 2);     // the takeaway, slowing to the top
+          else if (t < tT) phi = topPhi;
+          else if (t < tD) phi = topPhi * (1 - ((t - tT) / (tD - tT)) ** 2);                                   // the downswing, quickening
+          else phi = lerp(phi, tgt, 1 - Math.exp(-(tgt > 1 ? 16 : 9) * dt));                                     // the follow-through
+          const g = (t >= tT && t < tD + 0.14) || (t >= tD && tgt > 1) ? dn : 0;
+          down = phi === 0 && !g ? 0 : lerp(down, g, 1 - Math.exp(-(g ? 14 : 5) * dt));
+          if (k % sub) continue;
+          if (hit < 0 && t >= tD) hit = p.length / 3;
+          p.push(Math.round((phi < 0 ? phi * backK : phi / 3.3 * amp) * 1000), Math.round((phi < 0 ? phi : phi * amp) * 1000), Math.round(down * 1000));
+        }
+        // his ball, from the strike: the plain way's arc, a point a step
+        const b = [], nb = Math.max(2, Math.ceil(dur * hz) + 1), ease = (x) => 1 - (1 - x) ** 2;
+        for (let j = 0; j < nb; j++) {
+          const u = j / (nb - 1);
+          let along, y = 0;
+          if (land === 0) along = ease(u);
+          else if (u < 0.8) { const q = u / 0.8; along = land * q; y = 4 * apex * q * (1 - q); }
+          else along = land + (1 - land) * ease((u - 0.8) / 0.2);
+          b.push(Math.round((st.from.x + dx * along) * 100), Math.round((st.from.z + dz * along) * 100), Math.round(y * 100));
+        }
+        const lift = st.tee && ck === 'wood' ? 0.04 : 0, al = d || 1;
+        return { v: 1, hz, putt: putt ? 1 : 0, st: Math.round(stand * 1000), hd: [stand, 0.032 + lift, putt ? 0.042 : 0.05].map((v) => Math.round(v * 1000)), ck, hs: Math.round(hs * 100),
+          f: [Math.round(st.from.x * 100), Math.round(st.from.z * 100)], a: d ? [Math.round(dx / al * 1000), Math.round(dz / al * 1000)] : [0, -1000], hit: Math.max(0, hit), p, b };
+      }
       function npcPlayStroke(next) {
         const st = npc.plan[npc.k], nick = rivalName(), live = liveOn(), d = Math.hypot(st.to.x - st.from.x, st.to.z - st.from.z);
         const yd = Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / YD);
@@ -25194,11 +25222,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           return;
         }
         if (!onGreenView()) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.to.x - st.from.x, -(st.to.z - st.from.z)) * R2D);   // keep the trees out of the camera's way
+        const club = npcClubFor(Math.round(d / YD), st.tee, HOLE.par);
         if (st.type === 'putt') toast(`${nick} putts from ${Math.max(1, Math.round(d / FT))} ft`, 1600);
         else if (live) toast(`${nick} · ${st.type === 'chip' ? 'chips' : 'plays'} from ${yd} yds to the pin`, 1600);
-        else toast(`${nick} · ${st.type === 'chip' ? 'chips with a wedge' : npcClubFor(Math.round(d / YD), st.tee, HOLE.par)} · ${yd} yds to the pin`, 1600);
-        const dur = npc.fast ? 0.25 : st.type === 'putt' ? 1.2 + d * 0.12 : st.type === 'chip' ? 1.6 + d * 0.02 : 1.8 + d / 85;
+        else toast(`${nick} · ${st.type === 'chip' ? 'chips with a wedge' : club} · ${yd} yds to the pin`, 1600);
+        const real = st.type === 'putt' ? 1.2 + d * 0.12 : st.type === 'chip' ? 1.6 + d * 0.02 : 1.8 + d / 85, dur = npc.fast ? 0.25 : real;
         const land = st.type === 'putt' ? 0 : st.type === 'chip' ? 0.5 : 0.88, apex = st.type === 'putt' ? 0 : st.type === 'chip' ? clamp(d * 0.18, 1.5, 7) : clamp(d * 0.11, 8, 34);
+        if (!live) return liveReplayStart({ ...st, tr: npcSwingRec(st, club, real, land, apex) }, next);     // (a career rival: his swing, NPC_SWING)
         npc.anim = { st, t: 0, dur, land, apex, delay: npc.fast ? 0 : 0.7, next };
         npcTrailN = 0; npcTrailGeo.setDrawRange(0, 0);
       }
@@ -25208,6 +25238,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         // (the rival of a career match, or the friend in a live 1v1: rivalOn)
         const show = rivalOn() && hp.on && !!npc.plan && !npc.holed;
         npcBall.visible = show; npcTrail.visible = rivalOn() && hp.on && npcTurn;
+        if (oppFig && oppFig.T.visible && !(rivalOn() && hp.on && npc.anim && npc.anim.tr)) oppHide();     // (his figure: only while a stroke of his plays)
         if (!rivalOn() || !npc.plan) return;
         const a = npc.anim;
         let hx = npc.pos.x, hz = npc.pos.z, y = 0, flying = !!a;
@@ -26846,7 +26877,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // bigger (CSS), once a hole's title card has gone; and in a career the caddie reads a sloped lie (updateCaddieTalk)
       let scoutingOn = false;
       function updateScoutUI() {
-        const on = !isPutt() && !isChip() && state.view === 'scout' && !swing.active && !document.body.classList.contains('home-on') && !$('holeTitle').classList.contains('on');
+        const on = !isPutt() && !isChip() && state.view === 'scout' && !swing.active && !document.body.classList.contains('home-on') && !$('holeTitle').classList.contains('on')/*<tour>*/ && !npcTurn/*</tour>*/;     // (not while a rival plays: NPC_SWING)
         if (on !== scoutingOn) { scoutingOn = on; document.body.classList.toggle('scouting', on); }
         /*<tour>*/updateCaddieTalk(on);/*</tour>*/
       }
@@ -28134,7 +28165,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; applause: tools/test/applause.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; the aim arc: tools/test/preview-arc.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
@@ -28143,12 +28174,12 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, get oppShown() { return !!(oppFig && oppFig.T.visible); },
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, get oppShown() { return !!(oppFig && oppFig.T.visible); },
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, slamsOf, slamTitle, slamTag, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, slamsOf, slamTitle, slamTag, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, APPLAUSE, applauseFor, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         TRACE, luxInHand, ringOf, pureOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)

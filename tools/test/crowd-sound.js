@@ -17,7 +17,7 @@
   // a rival match at Blackwater: silence
   g.openClubhouse(); await sleep(300); g.openMatchPicker(); await sleep(400); g.teeOffMatch(); await sleep(800); $('riStart').click(); await sleep(2000);
   g.crowdTick();
-  ok(g.round.match && !CR.mur && g.crowdReact({ holed: true, surf: 'green', toPin: 0, total: 150 }) === null, 'a rival match at Blackwater: no crowd to hear');
+  ok(g.round.match && !CR.mur && g.crowdReact({ holed: true, surf: 'green', toPin: 0, total: 150 }) === null && g.crowdReact({ holed: false, surf: 'fairway', toPin: 120, total: 200 }) === null, 'a rival match at Blackwater: no crowd to hear, and no applause for a good shot (2026-12-09: only with the crowd watching)');
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', bubbles: true })); await sleep(800);
   if (g.career.match) { g.career.match = null; g.careerSave(); }
   // the Championship
@@ -42,35 +42,35 @@
   const jump = Math.max(...[...Array(Math.round(sr * 0.02))].map((_, i) => Math.abs((i ? m[i] : m[E]) - (i ? m[i - 1] : m[E - 1]))));
   const steady = Math.max(...[...Array(Math.floor(B.loopEnd))].map((_, s) => Math.abs(db(m, s, s + 1) - db(m, 0, B.loopEnd))));
   ok(B.loopEnd > 18 && seam < 1e-6 && jump < 0.2 && steady < 12, `the crowd between shots: both ambient cheers in one ${B.loopEnd.toFixed(1)} s loop, no seam (${seam.toExponential(1)}), every second within ${steady.toFixed(1)} dB of the whole`);
-  ok(['intro', 'roar', 'groan'].every((k) => B[k] && B[k].duration > 5), `the recordings: intro ${B.intro.duration.toFixed(1)} s, roar ${B.roar.duration.toFixed(1)} s, groan ${B.groan.duration.toFixed(1)} s`);
+  ok(['intro', 'roar', 'groan'].every((k) => B[k] && B[k].duration > 5) && B.applause && B.applause.duration > 4, `the recordings: intro ${B.intro.duration.toFixed(1)} s, roar ${B.roar.duration.toFixed(1)} s, groan ${B.groan.duration.toFixed(1)} s, applause ${B.applause.duration.toFixed(1)} s`);
   ok(CR.intros === 1 && CR.introFor === g.round.tour, `the cheer on the 1st tee, once (${CR.intros})`);
   g.crowdTick(); ok(CR.intros === 1, 'and not again on the next tick');
   // what the crowd makes of each result
   const cases = [
     ['a 30 ft putt holed', { putt: true, holed: true, left: 0, fromFt: 30 }, 'roar'],
     ['a 10 ft putt holed', { putt: true, holed: true, left: 0, fromFt: 10 }, 'clap'],
-    ['a tap-in', { putt: true, holed: true, left: 0, fromFt: 2 }, 'clap'],
+    ['a tap-in', { putt: true, holed: true, left: 0, fromFt: 2 }, 'applause'],
     ['a 12 ft putt lipping out', { putt: true, holed: false, lip: true, left: 0.2, fromFt: 12 }, 'groan'],
     ['a 4 ft putt missed', { putt: true, holed: false, left: 0.3, fromFt: 4 }, null],
-    ['a 50 ft putt laid dead', { putt: true, holed: false, left: 0.5, fromFt: 50 }, 'clap'],
+    ['a 50 ft putt laid dead', { putt: true, holed: false, left: 0.5, fromFt: 50 }, 'applause'],
     ['a chip-in', { chip: true, holed: true, left: 0, surf: 'green' }, 'roar'],
     ['a chip that just misses', { chip: true, holed: false, left: 0.25, surf: 'green' }, 'groan'],
     ['a chip to 15 ft', { chip: true, holed: false, left: 4.5, surf: 'green' }, null],
     ['an approach holed', { holed: true, surf: 'green', toPin: 0, total: 150 }, 'roar'],
     ['an approach to 3 yds', { holed: false, surf: 'green', toPin: 3, total: 150 }, 'clap'],
+    ['an approach to 20 yds', { holed: false, surf: 'green', toPin: 20, total: 150 }, 'applause'],
     ['in the water', { holed: false, surf: 'water', toPin: 40, total: 200 }, 'groan'],
     ['out of bounds', { holed: false, surf: 'ob', toPin: 200, total: 250 }, 'groan'],
-    ['a 285-yd drive in the fairway', { holed: false, surf: 'fairway', toPin: 150, total: 285, tee: true, par: 4 }, 'clap'],
+    ['a 285-yd drive in the fairway', { holed: false, surf: 'fairway', toPin: 150, total: 285, tee: true, par: 4 }, 'applause'],
+    ['a 160-yd shot in the fairway', { holed: false, surf: 'fairway', toPin: 90, total: 160, tee: false, par: 4 }, 'applause'],
+    ['a 120-yd shot in the fairway', { holed: false, surf: 'fairway', toPin: 60, total: 120, tee: false, par: 4 }, null],
     ['a drive in the rough', { holed: false, surf: 'heavy', toPin: 150, total: 280, tee: true, par: 4 }, null],
   ];
   const got = cases.map(([t, ev, want]) => { CR.last = null; const r = g.crowdReact(ev); return { t, want, kind: r && r[0], k: r && r[1], heard: !!(CR.last && CR.last.heard) }; });
   const wrong = got.filter((x) => x.kind !== (x.want || null) && !(x.want === null && x.kind === null));
   ok(!wrong.length && got.every((x) => !x.kind || x.heard), `the reactions:\n     ${got.map((x) => `${x.t}: ${x.kind ? `${x.kind} ${x.k}` : 'nothing'}${x.kind && !x.heard ? ' (NOT heard)' : ''}`).join('\n     ')}`);
   const tap = got[2], ten = got[1], dead = got[5];
-  ok(tap.k < ten.k && dead.k < ten.k, 'a tap-in and a lag get a polite ripple, a 10-footer more');
-  // (the applause for a decent shot, 2026-12-09, tools/test/applause.js: the gallery's own crowd reacts instead)
-  const ap0 = g.APPLAUSE.n;
-  ok(g.galleryOn() && g.shotApplause({ surf: 'green', toPin: 3, total: 150 }) === 0 && g.APPLAUSE.n === ap0, 'with the gallery out, its crowd reacts, not the applause');
+  ok(tap.k < ten.k && dead.k < ten.k, 'a tap-in and a lag get a polite ripple (the applause), a 10-footer more (the cheer)');
   // a real drive and a real putt reach it
   CR.ev = null; const st = g.state, C = g.CLUBS;
   st.club = C.findIndex((x) => /^Driver/.test(x.name)); st.aim = g.holeAim();
