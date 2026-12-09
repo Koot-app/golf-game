@@ -10648,8 +10648,11 @@
         // off the fairway") Dexterity and Perception together took the sand's random spread down to a fifth of a stat-5
         // player's, so the sand added about a foot on a 10 yd shot. How much sand comes out with the ball is never quite
         // the same, however good the player: a greenside bunker's spread and twist never go below this (stat 5 is about
-        // 0.7, so nobody at 5 or less is changed; the best players' sand shots now scatter about as a stat-6 player's)
-        sandVarMin: 0.55,
+        // 0.7, so nobody at 5 or less is changed; the best players' sand shots now scatter about as a stat-6 player's).
+        // (user, 2026-12-09: "Do the same for fairway bunkers") a fairway bunker's too: its stat-5 spread is about 1.0
+        // (no sand wedge bounce to soften it), so 0.72 is about a stat-6.5 player's (0.72 keeps Perception 10 with
+        // Dexterity 5, 0.73, just above it: Perception still tightens every step there)
+        sandVarMin: { bunker: 0.55, fbunker: 0.72 },
         // SLOPED LIES (user request 2026-12-04; SLOPES, computeImpact). Per degree of the ground along the line (+ uphill):
         // the swing follows the slope, so the launch changes by slopeLaunch of the angle (as it did); the spin by
         // slopeSpinUp / slopeSpinDown (more loft into the ball uphill; downhill de-lofted, so it comes out low and hot and
@@ -11273,8 +11276,8 @@
         // Perception narrows it further (TUNE.perLie); only the Power stat reduces the average speed loss.
         // Perception reads the lie and plays it: it narrows the spread and the twist too (TUNE.perLie)
         const perLie = Math.max(TUNE.perLieMin, lerp(TUNE.perLie[0], TUNE.perLie[1], statF(env.perception ?? state.perception)));
-        // (a greenside bunker's spread has its own floor, TUNE.sandVarMin: no one reads or plays sand perfectly)
-        const sandMin = env.lie === 'bunker' ? TUNE.sandVarMin : 0;
+        // (a bunker's spread has its own floor, TUNE.sandVarMin: no one reads or plays sand perfectly)
+        const sandMin = TUNE.sandVarMin[env.lie] || 0;
         const varK = env.stock ? 0 : Math.max(sandMin, clamp(dexRisk, TUNE.lieVarMin, 1.3) * perLie * (1 - 0.6 * bounceK));
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;

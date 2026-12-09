@@ -6152,7 +6152,7 @@
         cxGrain: 0.18, cxGrainDeg: 4,
         lieVarMin: 0.5,
         perLie: [1.2, 0.7], perLieMin: 0.55,
-        sandVarMin: 0.55,
+        sandVarMin: { bunker: 0.55, fbunker: 0.72 },
         slopeLaunch: 0.8, slopeLaunchMin: -20, slopeLaunchMax: 30, slopeSpinUp: 0.025, slopeSpinDown: 0.05, slopeSpeedUp: 0.005,
         cxSlopeDown: 0.04, slopeMax: 8, slopeSideK: 0.8, slopeBelowMm: 0.4,
         slopeDownLoft: [12, 28.5], slopeDownMin: 0.3,
@@ -6498,7 +6498,7 @@
         const mm = Math.abs(strike);
 
         const perLie = Math.max(TUNE.perLieMin, lerp(TUNE.perLie[0], TUNE.perLie[1], statF(env.perception ?? state.perception)));
-        const sandMin = env.lie === 'bunker' ? TUNE.sandVarMin : 0;
+        const sandMin = TUNE.sandVarMin[env.lie] || 0;
         const varK = env.stock ? 0 : Math.max(sandMin, clamp(dexRisk, TUNE.lieVarMin, 1.3) * perLie * (1 - 0.6 * bounceK));
         let liePower = lie.power + (lie.pVar || 0) * varK * bell() * 1.6, lieSpin = lie.spin + (lie.sVar || 0) * varK * bell() * 1.6;
         let lieLaunch = lie.launch + (lie.lVar || 0) * varK * bell() * 1.6, vlaMult = 1;
