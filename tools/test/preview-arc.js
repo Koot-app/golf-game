@@ -1,0 +1,77 @@
+// PREVIEW ARC (user request, 2026-12-09: "rework the trajectory line when aiming ... a tracer style ... a 3D look that
+// shows you the trajectory that the ball would be on. And maybe we can show the landing area as well on the player
+// screen, not just on the mini map ... the holding the right click button where you can kind of see downrange from a
+// higher perspective. I want to have that in chipping as well").
+//   - in the scout view: the arc (the stock flight up to where it lands, as the minimap's path) and the landing area
+//     on the ground (the minimap's); a driver's goes up high and comes down at its carry, on the ground
+//   - peeking down the line too; not at address, in flight, or with the hole done; on the range as well
+//   - a curving shot's arc curves; a lie read inexactly is amber, an exact one cyan
+//   - looking at the green from above (greenLook): only the way down, from the top
+//   - the scout camera sits to the right of the line, so the arc isn't seen edge-on
+//   - chipping: holding the right button in the green read rises up above the ball (chipLook)
+//   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/preview-arc.js "window.__x=1" arc
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 50 && !window.__golf; i++) await sleep(200);
+  const g = window.__golf, A = g.ARC, st = g.state, YD = 0.9144, out = [], say = (ok, t) => out.push(`${(ok ? 'ok' : 'FAIL').padEnd(5)} ${t}`);
+  const ci = (re) => g.CLUBS.findIndex((c) => re.test(c.name));
+  const settle = async (ms = 400) => { A.at = -1e9; await sleep(ms); };
+  const pts = () => { const P = A.tr.pts, o = []; for (let i = 0; i < A.tr.n; i++) o.push({ x: P[i * 3], y: P[i * 3 + 1], z: P[i * 3 + 2] }); return o; };
+  const landC = () => { const p = A.land.children[0].geometry.attributes.position; if (!p) return null; let x = 0, z = 0; const n = 48; for (let i = 0; i < n; i++) { x += p.getX(i); z += p.getZ(i); } return { x: x / n, z: z / n, count: p.count }; };
+  // ---- the 1st tee, scout view, driver
+  g.setCourse(1); g.selectHole(0); g.enterHole(); await sleep(500);
+  st.club = ci(/^Driver/); st.view = 'scout'; await settle(600);
+  let P = pts(), top = Math.max(...P.map((p) => p.y)), e = P[P.length - 1], car = g.stockShot(st.club).carry, dist = Math.hypot(e.x, e.z) / YD;
+  // (its end in the scene against the ground there: the hole is laid out round the ball, hills and all)
+  const ew = g.tee.localToWorld(g.camera.position.clone().set(e.x, e.y, e.z)), gy = g.hole.terr ? g.hole.terr(ew.x + g.hp.ball.x, ew.z + g.hp.ball.z) : 0;
+  say(A.shown && A.tr.group.visible && P.length > 30 && top > 20 && Math.abs(dist - car) < 3 && Math.abs(ew.y - gy) < 0.5, `the scout view: a driver's arc, ${P.length} points, up to ${top.toFixed(0)} m, down at ${dist.toFixed(0)} yds (carry ${car.toFixed(0)}), ${(ew.y - gy).toFixed(2)} m off the ground there (${gy.toFixed(1)} m)`);
+  const lc = landC(), la = g.landArea();
+  say(A.land.visible && lc && lc.count > 100 && Math.hypot(lc.x - (la.c.x - g.hp.ball.x), lc.z - (la.c.z - g.hp.ball.z)) < 1, `the landing area on the ground: the minimap's, ${lc ? lc.count : 0} points round (${(Math.hypot(la.c.x - g.hp.ball.x, la.c.z - g.hp.ball.z) / YD).toFixed(0)} yds out)`);
+  say(A.tr.core.material.color.getHex() === A.exact, 'a clean lie, read exactly: cyan');
+  // ---- address, peeking, in flight
+  st.view = 'address'; await settle(200);
+  const atAddr = A.shown;
+  st.peekMouse = true; await settle(200);
+  const peeking = A.shown; st.peekMouse = false;
+  say(!atAddr && peeking, `at address: ${atAddr ? 'shown' : 'hidden'}; peeking down the line (right button): ${peeking ? 'shown' : 'hidden'}`);
+  // ---- a draw curves left from the right; a fade the other way
+  st.view = 'scout'; st.club = ci(/^5 Iron/);
+  st.shotShape = 'draw'; g.applyShot(); await settle();
+  const dP = pts(), dEnd = dP[dP.length - 1], dMax = Math.max(...dP.map((p) => p.x));
+  st.shotShape = 'fade'; g.applyShot(); await settle();
+  const fP = pts(), fEnd = fP[fP.length - 1], fMin = Math.min(...fP.map((p) => p.x));
+  st.shotShape = 'straight'; g.applyShot(); await settle();
+  say(dMax > dEnd.x + 1 && fMin < fEnd.x - 1, `a draw starts right and comes back (${dMax.toFixed(1)} m right at most, ends ${dEnd.x.toFixed(1)}); a fade the other way (${fMin.toFixed(1)}, ends ${fEnd.x.toFixed(1)})`);
+  // ---- a rough lie: amber
+  const lie0 = st.lie; st.lie = 'heavy'; await settle();
+  const rough = A.tr.core.material.color.getHex(), roughRead = g.lieRead(st.club).exact;
+  st.lie = lie0; await settle();
+  say(roughRead ? rough === A.exact : rough === A.rough, `from the rough (read ${roughRead ? 'exactly' : 'roughly'}): ${rough === A.rough ? 'amber' : 'cyan'}`);
+  // ---- looking at the green from up above: only the way down
+  const h = g.hole, L = g.pathNear(h.green.x, h.green.z).s, cp = g.pathPoint(L - 150 * YD);
+  g.hp.ball = { x: cp.x, z: cp.z }; g.hp.strokes = 1; g.hp.onTee = false; g.setupNextShot(); await sleep(300);
+  st.view = 'scout'; st.aim = g.holeAim(); st.club = ci(/^Pitching/); await settle();
+  const full = pts();
+  st.peekKey = true; await settle();
+  const look = g.greenLook(), down = pts(); st.peekKey = false;
+  say(look && down.length < full.length && Math.abs(down[0].y - Math.max(...full.map((p) => p.y))) < 0.5, `looking at the green (Shift): ${look ? 'on' : 'off'}, the arc from its top (${down.length} of ${full.length} points, from ${down[0] ? down[0].y.toFixed(1) : '—'} m up)`);
+  await settle();
+  // ---- the scout camera: to the right of the line
+  await sleep(1500);
+  const cam = g.camera.position.clone(), local = cam.clone(); g.tee.worldToLocal(local);
+  say(g.SCOUT_CAM.x > 1 && local.x > 1, `the scout camera: ${local.x.toFixed(1)} m right of the line, ${local.y.toFixed(1)} up, ${local.z.toFixed(1)} back`);
+  // ---- done with the hole: none
+  g.hp.done = true; await settle(200);
+  const doneShown = A.shown; g.hp.done = false;
+  say(!doneShown, 'the hole done: no arc');
+  // ---- chipping: the higher look
+  const cq = g.pathPoint(L - 18 * YD);
+  g.hp.ball = { x: cq.x, z: cq.z }; g.setupNextShot(); await sleep(400);
+  st.view = 'scout'; await sleep(1800);
+  const lowY = g.camera.position.y;
+  st.peekMouse = true; await sleep(2200);
+  const highY = g.camera.position.y, cl = g.chipLook(); st.peekMouse = false;
+  say(g.isChip() && cl && highY > lowY + 3 && !A.shown, `chipping's green read (${g.isChip() ? 'a chip' : 'not a chip'}): holding the right button rises from ${lowY.toFixed(1)} m to ${highY.toFixed(1)} m; no full-shot arc`);
+  out.push(`${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.filter((x) => /^(ok|FAIL)/.test(x)).length}`);
+  return out.join('\n');
+})();

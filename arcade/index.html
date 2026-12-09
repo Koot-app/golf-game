@@ -9437,23 +9437,71 @@
         const pts = on ? Array.from({ length: 111 }, (_, i) => { const z = 0.6 - i * 3; return new THREE.Vector3(0, 0.06 + teeGroundY(0, z), z); })
           : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
         targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
-        for (const l of [targetLine, shapeLine]) { l.material.fog = on; l.material.needsUpdate = true; }
-        shapeTrack = null;
+        targetLine.material.fog = on; targetLine.material.needsUpdate = true;
+        ARC.key = '';
       }
-      const shapeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0x35e0ff, dashSize: 1.6, gapSize: 1.0, transparent: true, opacity: 0.9, fog: false }));
-      shapeLine.frustumCulled = false; tee.add(shapeLine);
-      let shapeTrack = null;
+      const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
+      const SCOUT_CAM = { x: 1.6, y: 3.4, z: 6.5 };
+      function arcMats(col) {
+        const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+        return [m(0.14), m(0.75)];
+      }
       function updateShapeLine() {
-        let tr = null;
-        if (!onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active) {
-          const ptr = previewTrack(state.club);
-          if (ptr && ptr.some((p) => Math.abs(p.x) > 0.8 * YD)) tr = ptr;
+        const on = !onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active && !(hp.on && hp.done);
+        if (!ARC.tr) {
+          ARC.tr = new Tracer(ARC.exact, 0.55, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
+          ARC.tr.core.material.opacity = 0.8; ARC.tr.line.material.opacity = 0.5; ARC.tr.grow = ARC.grow;
+          tee.add(ARC.tr.group);
+          const [fill, rim] = arcMats(ARC.exact);
+          ARC.land = new THREE.Group();
+          for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; ARC.land.add(me); }
+          scene.add(ARC.land);
         }
-        shapeLine.visible = !!tr;
-        if (tr && tr !== shapeTrack) {
-          shapeTrack = tr; shapeLine.geometry.dispose();
-          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07 + teeGroundY(p.x, p.z), p.z)));
-          shapeLine.computeLineDistances();
+        ARC.shown = on; ARC.tr.group.visible = on; ARC.land.visible = on;
+        if (!on) return;
+        const now = performance.now();
+        if (now - ARC.at < ARC.every) return;
+        ARC.at = now;
+        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tr = previewTrack(state.club);
+        const col = r.exact ? ARC.exact : ARC.rough, look = greenLook();
+        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}`;
+        if (key !== ARC.key) {
+          ARC.key = key; ARC.tr.clear();
+          for (const m of [ARC.tr.core, ARC.tr.glow, ARC.tr.line]) m.material.color.setHex(m === ARC.tr.line ? 0xffffff : col);
+          if (tr && tr.length > 1) {
+            const e = tr[tr.length - 1], L = Math.hypot(e.x, e.z) || 1, gEnd = teeGroundY(e.x * k2, e.z * k2);
+            let top = 0; if (look) tr.forEach((p, i) => { if ((p.y || 0) > (tr[top].y || 0)) top = i; });
+            for (const p of tr.slice(top)) ARC.tr.add(p.x * k2, Math.max(0.03, (p.y || 0) * k2) + gEnd * (Math.hypot(p.x, p.z) / L), p.z * k2);
+          }
+        }
+        const b = hp.on ? hp.ball : RANGE_TEE, la = landArea(b), H = (x, z) => (hp.on ? groundH(x, z) : 0);
+        const lk = `${la.c.x.toFixed(2)},${la.c.z.toFixed(2)},${la.u.x.toFixed(2)},${la.u.z.toFixed(2)},${la.v.x.toFixed(2)},${la.v.z.toFixed(2)}|${b.x.toFixed(2)},${b.z.toFixed(2)}|${col}|${hp.on && hole.terrT && hole.terrT.green}`;
+        if (lk !== ARC.landKey) {
+          ARC.landKey = lk;
+          const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < ARC.minR ? (l > 1e-3 ? { x: w.x / l * ARC.minR, z: w.z / l * ARC.minR } : { x: ARC.minR, z: 0 }) : w; };
+          const U = grow(la.u), V = grow(la.v), N = 48;
+          const at = (t, s) => { const x = la.c.x + s * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = la.c.z + s * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x - b.x, H(x, z) + ARC.lift, z - b.z]; };
+          const band = (rs) => {
+            const pos = [], idx = [];
+            for (const s of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, s));
+            for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < N; i++) {
+              const a = j * N + i, c = j * N + (i + 1) % N, d = a + N, e2 = c + N;
+              idx.push(a, d, c, c, d, e2);
+            }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+          };
+          const [fillM, rimM] = ARC.land.children;
+          fillM.geometry.dispose(); fillM.geometry = band([0.001, 0.25, 0.5, 0.75, 1]);
+          const pos = [], idx = [];
+          for (let i = 0; i < N; i++) {
+            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t), l = Math.hypot(ox, oz) || 1;
+            const w = Math.min(ARC.rim, l * 0.4), x1 = la.c.x + ox, z1 = la.c.z + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
+            pos.push(x0 - b.x, H(x0, z0) + ARC.lift, z0 - b.z, x1 - b.x, H(x1, z1) + ARC.lift, z1 - b.z);
+            const a = i * 2, c = ((i + 1) % N) * 2;
+            idx.push(a, a + 1, c, c, a + 1, c + 1);
+          }
+          rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rimM.geometry.setIndex(idx);
+          for (const m of [fillM, rimM]) m.material.color.setHex(col);
         }
       }
       const faceLine = lineOf([new THREE.Vector3(0, 0.05, -0.06), new THREE.Vector3(0, 0.05, -0.75)], new THREE.LineBasicMaterial({ color: 0xff5d6c, fog: false }));
@@ -9693,8 +9741,8 @@
       const blob = flat(new THREE.CircleGeometry(1, 20), overlayMat(0x000000, 0.33, 5), 0, 0, 6); scene.add(blob);
 
       class Tracer {
-        constructor(color, thin = 1, two = null) {
-          this.max = 1500; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
+        constructor(color, thin = 1, two = null, max = 1500) {
+          this.max = max; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
           const idx = new Uint32Array((this.max - 1) * this.R * 6);
           for (let i = 0, o = 0; i < this.max - 1; i++) for (let k = 0; k < this.R; k++) {
             const a = i * this.R + k, b = i * this.R + (k + 1) % this.R, c = a + this.R, d = b + this.R;
@@ -9722,8 +9770,9 @@
           ax /= l; az /= l;
           let bx = ty * az, by = tz * ax - tx * az, bz = -ty * ax;
           l = Math.hypot(bx, by, bz) || 1; bx /= l; by /= l; bz /= l;
+          const P = this.pts, gk = this.grow ? 1 + this.grow * Math.hypot(px - P[0], py - P[1], pz - P[2]) : 1;
           for (const m of [this.core, this.glow]) {
-            const pos = m.geometry.attributes.position.array, r = m.userData.radius;
+            const pos = m.geometry.attributes.position.array, r = m.userData.radius * gk;
             for (let k = 0; k < this.R; k++) {
               const an = k / this.R * Math.PI * 2, c = Math.cos(an) * r, s = Math.sin(an) * r, o = (i * this.R + k) * 3;
               pos[o] = px + c * ax + s * bx; pos[o + 1] = py + s * by; pos[o + 2] = pz + c * az + s * bz;
@@ -9750,6 +9799,11 @@
           this.group.add(ring);
         }
         dim() { this.core.material.opacity = 0.3; this.line.material.opacity = 0.55; this.glow.visible = false; }
+        clear() {
+          this.n = 0; this.pts = [];
+          for (const m of [this.core, this.glow]) m.geometry.setDrawRange(0, 0);
+          this.line.geometry.setDrawRange(0, 0);
+        }
         dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
       }
       const trails = [];
@@ -12843,9 +12897,9 @@
         const r = computeImpact({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 },
           su, club, { lie: state.lie, slope: flat ? 'flat' : state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
         const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, wind || { x: 0, z: 0 }, teed ? 0.04 : 0);
-        const pts = track ? [{ x: 0, z: 0 }] : null;
-        for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % 10 === 0) pts.push({ x: f.p.x, z: f.p.z }); }
-        if (track) pts.push({ x: f.p.x, z: f.p.z });
+        const pts = track ? [{ x: 0, z: 0, y: f.p.y }] : null;
+        for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % (f.land ? 10 : 5) === 0) pts.push({ x: f.p.x, z: f.p.z, y: f.p.y }); }
+        if (track) pts.push({ x: f.p.x, z: f.p.z, y: f.p.y });
         return { r, f, pts };
       }
       const SPREAD = { n: 60, nDriver: 100, fine: 200, fineDriver: 300,mouseDeg: 1.2, wobbleLo: 1, wobble: 2, missSd: 0.02, backswing: 0.05, sigmas: 2, own: 8, keep: 30 };
@@ -12923,13 +12977,13 @@
           const p0 = T[i - 1], p1 = T[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
           if (d1 < want && i < T.length - 1) { to.push(p1); continue; }
           const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
-          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u) });
+          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u), y: lerp(p0.y || 0, p1.y || 0, u) });
           break;
         }
         const sp = landSpread(ci, ci === state.club).carry, e = to[to.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
         const c = previewCache.get(T);
         if (c && Math.abs(c.dx - dx) < 1e-6) return c.tr;
-        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
+        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z, y: p.y }));
         previewCache.set(T, { dx, tr });
         return tr;
       }
@@ -13495,6 +13549,7 @@
       let fxAlpha = 0;
       const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
       const greenLook = () => hp.on && !onGreenView() && state.view === 'scout' && !swing.active && !!apBeads && apBeads.visible && (state.peekKey || state.peekMouse);
+      const chipLook = () => isChip() && state.view === 'scout' && !swing.active && !(hp.on && hp.done) && (state.peekKey || state.peekMouse);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -13558,6 +13613,10 @@
             if (isPeeking()) { toWorld(goalPos.set(-club.stand + 0.26, 1.64, state.ballPos * 0.16)); onGround(toWorld(goalLook.set(0, 0, -L))); fovGoal = 48; }
             else addressPose();
           } else if (state.view === 'overhead') overheadPose(dist, 240, 0.4);
+          else if (chipLook()) {
+            const far = Math.max(dist, L), H = clamp(far * 0.55, 6, 16);
+            toWorld(goalPos.set(0, H, 3 + far * 0.1)); onGround(toWorld(goalLook.set(0, 0, -far * 0.55))); fovGoal = 55; kp = 3.5; kq = 8;
+          }
           else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
           if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
@@ -13589,7 +13648,7 @@
           goalPos.set(-cx / d * 3, rigY() + 1.7 + H, -cz / d * 3); goalLook.set(cx, gy, cz);
           fovGoal = clamp(2 * Math.atan(R / Math.hypot(d, H)) * R2D, 4, 45); kp = 3.5; kq = 8;
         } else {
-          toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));
+          toWorld(goalPos.set(SCOUT_CAM.x, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));
         }
         if (hp.on && !onGreenView() && (hole.terr || (!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
@@ -13715,7 +13774,7 @@
         let hint;
         if (hp.on && hp.done) hint = doneHint();
         else if (chip && state.view === 'overhead') hint = `<kbd>Click</kbd> / drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> place the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>Wheel</kbd> zoom (${state.puttZoom === 'green' ? 'full green' : 'chip'}) · <kbd>V</kbd> green read · <kbd>Space</kbd> step in`;
-        else if (chip && state.view === 'scout') hint = `<kbd>V</kbd> overhead · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>Space</kbd> step in${hp.on ? '' : ' · <kbd>N</kbd> new chip · <kbd>Shift+N</kbd> new green · <kbd>C</kbd> range'}`;
+        else if (chip && state.view === 'scout') hint = `<kbd>V</kbd> overhead · hold <kbd>Right-Click</kbd> or <kbd>Shift</kbd> look from above · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>Space</kbd> step in${hp.on ? '' : ' · <kbd>N</kbd> new chip · <kbd>Shift+N</kbd> new green · <kbd>C</kbd> range'}`;
         else if (chip && state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> chip it again · <kbd>N</kbd> new chip · <kbd>T</kbd> clear trails';
         else if (chip && !swing.active && peek) hint = 'Looking at your landing spot — swing is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move it';
         else if (chip && !swing.active) hint = 'Hold <kbd>Left-Click</kbd>: pull the ring back into the <b>LANDING</b> band, swing it back through the ball · <kbd>1</kbd>–<kbd>4</kbd> shot type · tweak: <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>W</kbd><kbd>S</kbd> height · <kbd>B</kbd> spin · <kbd>X</kbd> preset · <kbd>Shift</kbd> peek · <kbd>Space</kbd> back';
@@ -14326,7 +14385,7 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause,
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

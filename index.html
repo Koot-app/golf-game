@@ -15270,24 +15270,86 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
         targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
         // (on a hill the lines fade into the haze with the ground: unfogged, the far end ran up a distant bank, bright in the sky)
-        for (const l of [targetLine, shapeLine]) { l.material.fog = on; l.material.needsUpdate = true; }
-        shapeTrack = null;                                           // (the shape's track laid again, on this ground)
+        targetLine.material.fog = on; targetLine.material.needsUpdate = true;
+        ARC.key = '';                                                // (the preview arc laid again, on this ground)
       }
-      // SHOT TYPES: the ground path of the set-up shot (centred, swung straight, no wind) when it curves
-      const shapeLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0x35e0ff, dashSize: 1.6, gapSize: 1.0, transparent: true, opacity: 0.9, fog: false }));
-      shapeLine.frustumCulled = false; tee.add(shapeLine);
-      let shapeTrack = null;
+      // PREVIEW ARC (user request 2026-12-09: "rework the trajectory line when aiming ... a tracer style. So it's more of
+      // a 3D look that shows you the trajectory that the ball would be on. And maybe we can show the landing area as well
+      // on the player screen, not just on the mini map"). The shot that's set up, as a tracer in the air: the stock
+      // flight (as the minimap's path: to where it lands, bent to where the shots land on average sideways, scaled to the
+      // read of the lie like the map's, no wind), brought down onto the ground where it lands on a hill; and under it the
+      // minimap's landing area, laid on the ground. Cyan when the lie is read exactly, amber when it isn't (as on the
+      // map). In the scout view and peeking down the line, as the old line was. It replaced the cyan dashed line on the
+      // ground (SHOT TYPES), which showed only a curving shot's path. The look (colours, thickness, how see-through) is
+      // my choice. Built afresh only when what it shows changes, and looked at ARC.every ms at most.
+      const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
+      const SCOUT_CAM = { x: 1.6, y: 3.4, z: 6.5 };          // (the scout view's camera, from the ball: right, up, back)
+      function arcMats(col) {
+        const m = (op) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+        return [m(0.14), m(0.75)];                         // (the area, its rim)
+      }
       function updateShapeLine() {
-        let tr = null;
-        if (!onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active) {
-          const ptr = previewTrack(state.club);      // (to where the shots land on average: no roll-out, user request 2026-12-01)
-          if (ptr && ptr.some((p) => Math.abs(p.x) > 0.8 * YD)) tr = ptr;
+        const on = !onGreenView() && (state.view === 'scout' || isPeeking()) && !swing.active && !(hp.on && hp.done);
+        if (!ARC.tr) {                                     // (made the first time: the tracer's own class comes later in the page)
+          ARC.tr = new Tracer(ARC.exact, 0.55, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
+          ARC.tr.core.material.opacity = 0.8; ARC.tr.line.material.opacity = 0.5; ARC.tr.grow = ARC.grow;
+          tee.add(ARC.tr.group);
+          const [fill, rim] = arcMats(ARC.exact);
+          ARC.land = new THREE.Group();
+          for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; ARC.land.add(me); }
+          scene.add(ARC.land);
         }
-        shapeLine.visible = !!tr;
-        if (tr && tr !== shapeTrack) {
-          shapeTrack = tr; shapeLine.geometry.dispose();
-          shapeLine.geometry = new THREE.BufferGeometry().setFromPoints(tr.map((p) => new THREE.Vector3(p.x, 0.07 + teeGroundY(p.x, p.z), p.z)));
-          shapeLine.computeLineDistances();
+        ARC.shown = on; ARC.tr.group.visible = on; ARC.land.visible = on;
+        if (!on) return;
+        const now = performance.now();
+        if (now - ARC.at < ARC.every) return;
+        ARC.at = now;
+        // ---- the arc (in the tee's frame: x right, -z down the aim line, from the ball)
+        const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tr = previewTrack(state.club);
+        const col = r.exact ? ARC.exact : ARC.rough, look = greenLook();
+        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}`;
+        if (key !== ARC.key) {
+          ARC.key = key; ARC.tr.clear();
+          for (const m of [ARC.tr.core, ARC.tr.glow, ARC.tr.line]) m.material.color.setHex(m === ARC.tr.line ? 0xffffff : col);
+          if (tr && tr.length > 1) {
+            const e = tr[tr.length - 1], L = Math.hypot(e.x, e.z) || 1, gEnd = teeGroundY(e.x * k2, e.z * k2);
+            // (on a hill the flight is the flat ground's, eased down onto the ground where it lands; looking at the green
+            //  from up above the ball, greenLook, only its way down from the top: its rise passed right by the camera)
+            let top = 0; if (look) tr.forEach((p, i) => { if ((p.y || 0) > (tr[top].y || 0)) top = i; });
+            for (const p of tr.slice(top)) ARC.tr.add(p.x * k2, Math.max(0.03, (p.y || 0) * k2) + gEnd * (Math.hypot(p.x, p.z) / L), p.z * k2);
+          }
+        }
+        // ---- the landing area (in the scene: the hole's ground, the hole laid out round the ball; the range's flat field)
+        const b = hp.on ? hp.ball : RANGE_TEE, la = landArea(b), H = (x, z) => (hp.on ? groundH(x, z) : 0);
+        const lk = `${la.c.x.toFixed(2)},${la.c.z.toFixed(2)},${la.u.x.toFixed(2)},${la.u.z.toFixed(2)},${la.v.x.toFixed(2)},${la.v.z.toFixed(2)}|${b.x.toFixed(2)},${b.z.toFixed(2)}|${col}|${hp.on && hole.terrT && hole.terrT.green}`;
+        if (lk !== ARC.landKey) {
+          ARC.landKey = lk;
+          const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < ARC.minR ? (l > 1e-3 ? { x: w.x / l * ARC.minR, z: w.z / l * ARC.minR } : { x: ARC.minR, z: 0 }) : w; };     // (never smaller than a spot)
+          const U = grow(la.u), V = grow(la.v), N = 48;
+          const at = (t, s) => { const x = la.c.x + s * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = la.c.z + s * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x - b.x, H(x, z) + ARC.lift, z - b.z]; };
+          // the area: rings out from its centre, so it lies on rolling ground; its rim: a band round the edge
+          const band = (rs) => {
+            const pos = [], idx = [];
+            for (const s of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, s));
+            for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < N; i++) {
+              const a = j * N + i, c = j * N + (i + 1) % N, d = a + N, e2 = c + N;
+              idx.push(a, d, c, c, d, e2);
+            }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+          };
+          const [fillM, rimM] = ARC.land.children;
+          fillM.geometry.dispose(); fillM.geometry = band([0.001, 0.25, 0.5, 0.75, 1]);
+          // (the rim: ARC.rim m wide whatever the area's size, so it still shows from far off, foreshortened)
+          const pos = [], idx = [];
+          for (let i = 0; i < N; i++) {
+            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t), l = Math.hypot(ox, oz) || 1;
+            const w = Math.min(ARC.rim, l * 0.4), x1 = la.c.x + ox, z1 = la.c.z + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
+            pos.push(x0 - b.x, H(x0, z0) + ARC.lift, z0 - b.z, x1 - b.x, H(x1, z1) + ARC.lift, z1 - b.z);
+            const a = i * 2, c = ((i + 1) % N) * 2;
+            idx.push(a, a + 1, c, c, a + 1, c + 1);
+          }
+          rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rimM.geometry.setIndex(idx);
+          for (const m of [fillM, rimM]) m.material.color.setHex(col);
         }
       }
       const faceLine = lineOf([new THREE.Vector3(0, 0.05, -0.06), new THREE.Vector3(0, 0.05, -0.75)], new THREE.LineBasicMaterial({ color: 0xff5d6c, fog: false }));
@@ -15597,9 +15659,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
 
       // ---- shot tracer: a neon tube with an additive glow, plus a 1-px line so it stays visible from the tee
       class Tracer {
-        constructor(color, thin = 1, two = null) {      // thin < 1: a slimmer tube for short shots seen through a zoomed lens (chips)
+        constructor(color, thin = 1, two = null, max = 1500) {      // thin < 1: a slimmer tube for short shots seen through a zoomed lens (chips)
           // (two: a second tone for the glow and the hairline, { glow, line, glowOp }: the cabinet's gold, a metal's highlight)
-          this.max = 1500; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
+          // (max: how many points it can hold; the preview arc's is small, PREVIEW ARC)
+          this.max = max; this.R = 6; this.n = 0; this.pts = []; this.thin = thin; this.color = color;
           const idx = new Uint32Array((this.max - 1) * this.R * 6);
           for (let i = 0, o = 0; i < this.max - 1; i++) for (let k = 0; k < this.R; k++) {
             const a = i * this.R + k, b = i * this.R + (k + 1) % this.R, c = a + this.R, d = b + this.R;
@@ -15627,8 +15690,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           ax /= l; az /= l;
           let bx = ty * az, by = tz * ax - tx * az, bz = -ty * ax;      // b = t x a
           l = Math.hypot(bx, by, bz) || 1; bx /= l; by /= l; bz /= l;
+          // (grow: thicker by this much per metre from its start, so a long one stays as wide on screen far off: the
+          //  preview arc's; 0 for a shot's own)
+          const P = this.pts, gk = this.grow ? 1 + this.grow * Math.hypot(px - P[0], py - P[1], pz - P[2]) : 1;
           for (const m of [this.core, this.glow]) {
-            const pos = m.geometry.attributes.position.array, r = m.userData.radius;
+            const pos = m.geometry.attributes.position.array, r = m.userData.radius * gk;
             for (let k = 0; k < this.R; k++) {
               const an = k / this.R * Math.PI * 2, c = Math.cos(an) * r, s = Math.sin(an) * r, o = (i * this.R + k) * 3;
               pos[o] = px + c * ax + s * bx; pos[o + 1] = py + s * by; pos[o + 2] = pz + c * az + s * bz;
@@ -15657,6 +15723,12 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           this.group.add(ring);
         }
         dim() { this.core.material.opacity = 0.3; this.line.material.opacity = 0.55; this.glow.visible = false; }
+        // empty again, to be drawn afresh (the preview arc, each time the shot that's set up changes)
+        clear() {
+          this.n = 0; this.pts = [];
+          for (const m of [this.core, this.glow]) m.geometry.setDrawRange(0, 0);
+          this.line.geometry.setDrawRange(0, 0);
+        }
         dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
       }
       const trails = [];
@@ -26161,9 +26233,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const r = computeImpact({ bs, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 },
           su, club, { lie: state.lie, slope: flat ? 'flat' : state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: 5, badStreak: 0, teed, stock: true }, () => 0.5);
         const f = createFlight({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release }, wind || { x: 0, z: 0 }, teed ? 0.04 : 0);
-        const pts = track ? [{ x: 0, z: 0 }] : null;
-        for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % 10 === 0) pts.push({ x: f.p.x, z: f.p.z }); }
-        if (track) pts.push({ x: f.p.x, z: f.p.z });
+        // (y: the ball's height, for the course's 3D preview arc, PREVIEW ARC; every 5 steps while it's in the air, so the
+        //  arc is smooth near the ground, every 10 after)
+        const pts = track ? [{ x: 0, z: 0, y: f.p.y }] : null;
+        for (let n = 1; f.phase !== 'stopped'; n++) { stepFlight(f, 1 / 120); if (track && n % (f.land ? 10 : 5) === 0) pts.push({ x: f.p.x, z: f.p.z, y: f.p.y }); }
+        if (track) pts.push({ x: f.p.x, z: f.p.z, y: f.p.y });
         return { r, f, pts };
       }
       // Where the selected club's shot is likely to finish, for the minimap: the same full swing hit SPREAD.n times with
@@ -26294,13 +26368,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           const p0 = T[i - 1], p1 = T[i], d0 = Math.hypot(p0.x, p0.z), d1 = Math.hypot(p1.x, p1.z);
           if (d1 < want && i < T.length - 1) { to.push(p1); continue; }
           const u = d1 > d0 ? clamp((want - d0) / (d1 - d0), 0, 1) : 1;
-          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u) });
+          to.push({ x: lerp(p0.x, p1.x, u), z: lerp(p0.z, p1.z, u), y: lerp(p0.y || 0, p1.y || 0, u) });
           break;
         }
         const sp = landSpread(ci, ci === state.club).carry, e = to[to.length - 1], dx = sp.mx - e.x, L = Math.hypot(e.x, e.z);
         const c = previewCache.get(T);
         if (c && Math.abs(c.dx - dx) < 1e-6) return c.tr;
-        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z }));
+        const tr = Math.abs(dx) < 0.3 * YD || L < 1 ? to : to.map((p) => ({ x: p.x + dx * (Math.hypot(p.x, p.z) / L) ** 2, z: p.z, y: p.y }));
         previewCache.set(T, { dx, tr });
         return tr;
       }
@@ -27132,6 +27206,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
       // holding Shift (or the right button) in a hole's scout view while the approach's marbles show: look at the green
       const greenLook = () => hp.on && !onGreenView() && state.view === 'scout' && !swing.active && !!apBeads && apBeads.visible && (state.peekKey || state.peekMouse);
+      // and chipping's (user request 2026-12-09: "the holding the right click button where you can kind of see downrange
+      // from a higher perspective. I want to have that in chipping as well"): in the chip's green read, on a hole or the
+      // range's chipping green
+      const chipLook = () => isChip() && state.view === 'scout' && !swing.active && !(hp.on && hp.done) && (state.peekKey || state.peekMouse);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -27207,6 +27285,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             if (isPeeking()) { toWorld(goalPos.set(-club.stand + 0.26, 1.64, state.ballPos * 0.16)); onGround(toWorld(goalLook.set(0, 0, -L))); fovGoal = 48; }
             else addressPose();
           } else if (state.view === 'overhead') overheadPose(dist, 240, 0.4);
+          else if (chipLook()) {
+            // CHIPPING'S HIGHER LOOK (chipLook, held): up above and behind the ball, looking down on the ground out to the
+            // hole, so the landing spot, the run to the hole and the green's lie of the land are all in view; higher the
+            // longer the chip (6 to 16 m up)
+            const far = Math.max(dist, L), H = clamp(far * 0.55, 6, 16);
+            toWorld(goalPos.set(0, H, 3 + far * 0.1)); onGround(toWorld(goalLook.set(0, 0, -far * 0.55))); fovGoal = 55; kp = 3.5; kq = 8;
+          }
           // (user requests, 2026-11-20: higher, looking down on the green more steeply for a better read (was 1.9 m up, 4.6
           // back); then 4.2 m was a little too high and steep, so between the two)
           else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
@@ -27248,7 +27333,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           goalPos.set(-cx / d * 3, rigY() + 1.7 + H, -cz / d * 3); goalLook.set(cx, gy, cz);
           fovGoal = clamp(2 * Math.atan(R / Math.hypot(d, H)) * R2D, 4, 45); kp = 3.5; kq = 8;
         } else {
-          toWorld(goalPos.set(0, 3 + hillY(), 6)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
+          // (PREVIEW ARC, 2026-12-09: a little to the right of the line and higher, over the shoulder, so the arc reads as
+          //  an arc: from straight behind, a straight shot's flight is all in one plane with the eye and showed as a
+          //  vertical stripe. It still looks down the line at the same point. Was 0 right, 3 up, 6 back.)
+          toWorld(goalPos.set(SCOUT_CAM.x, SCOUT_CAM.y + hillY(), SCOUT_CAM.z)); toWorld(goalLook.set(0, 1 + hillY(), -200));     // (HILLS: from the ball's level)
         }
         // (BUNKER: on a hole's full shots, never inside a bunker's wall or bank: from down in one the cameras ride up)
         // (HILLS: nor inside a hill: groundH is the terrain too, and on a hill this holds for every camera, the flight's too)
@@ -27384,7 +27472,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         else if (liveOn() && npc.starting) hint = `Waiting for <b>${escH(rivalName())}</b> · <kbd>K</kbd> scorecard · <kbd>H</kbd> leave (a forfeit)`;
         else /*</tour>*/if (hp.on && hp.done) hint = doneHint();
         else if (chip && state.view === 'overhead') hint = `<kbd>Click</kbd> / drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> place the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>Wheel</kbd> zoom (${state.puttZoom === 'green' ? 'full green' : 'chip'}) · <kbd>V</kbd> green read · <kbd>Space</kbd> step in`;
-        else if (chip && state.view === 'scout') hint = `<kbd>V</kbd> overhead · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>Space</kbd> step in${hp.on ? '' : ' · <kbd>N</kbd> new chip · <kbd>Shift+N</kbd> new green · <kbd>C</kbd> range'}`;
+        else if (chip && state.view === 'scout') hint = `<kbd>V</kbd> overhead · hold <kbd>Right-Click</kbd> or <kbd>Shift</kbd> look from above · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move the landing spot · <kbd>F</kbd> reset it · <kbd>1</kbd>–<kbd>4</kbd> shot type · <kbd>[</kbd><kbd>]</kbd> or wheel: club · <kbd>Space</kbd> step in${hp.on ? '' : ' · <kbd>N</kbd> new chip · <kbd>Shift+N</kbd> new green · <kbd>C</kbd> range'}`;
         else if (chip && state.view === 'flight') hint = hp.on ? '<kbd>R</kbd> walk to the ball' : '<kbd>R</kbd> chip it again · <kbd>N</kbd> new chip · <kbd>T</kbd> clear trails';
         else if (chip && !swing.active && peek) hint = 'Looking at your landing spot — swing is locked · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move it';
         else if (chip && !swing.active) hint = 'Hold <kbd>Left-Click</kbd>: pull the ring back into the <b>LANDING</b> band, swing it back through the ball · <kbd>1</kbd>–<kbd>4</kbd> shot type · tweak: <kbd>Q</kbd><kbd>E</kbd> face · <kbd>A</kbd><kbd>D</kbd> ball · <kbd>Z</kbd><kbd>C</kbd> stance · <kbd>W</kbd><kbd>S</kbd> height · <kbd>B</kbd> spin · <kbd>X</kbd> preset · <kbd>Shift</kbd> peek · <kbd>Space</kbd> back';
@@ -28055,7 +28143,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause,     // (the sound of the strike: tools/test/sfx.js; applause: tools/test/applause.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, APPLAUSE, applauseFor, shotApplause, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; applause: tools/test/applause.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
