@@ -31,6 +31,20 @@
     `a drive: a wood, teed up, the club to ${dLo.toFixed(2)} at the top and ${dHi.toFixed(2)} at the finish, the strike at ${hitAt.toFixed(2)} s, ${dr.b.length / 3} ball points`);
   ok(pu.ck === 'putter' && pu.putt === 1 && pLo > -0.6 && pLo < 0 && pHi < 0.5 && p2Lo < pLo, `a putt: a putter, a short stroke (${pLo.toFixed(2)} back, ${pHi.toFixed(2)} through), longer for a longer putt (${p2Lo.toFixed(2)})`);
   ok(ch.ck === 'iron' && cLo < 0 && cLo > dLo && cHi < dHi, `a chip: a wedge, smaller than a full swing (${cLo.toFixed(2)} … ${cHi.toFixed(2)})`);
+  // his ball's flight (2026-12-09, "the same as mine"): the game's own physics, finishing on his planned spot
+  const fly = (type, to, club, tee) => {
+    const P = g.npcFlight({ type, from: fr, to, tee }, club, type === 'chip'), D = (p) => Math.hypot(p.x, p.z);
+    let ai = 0; P.forEach((p, i) => { if (p.y > P[ai].y) ai = i; });
+    let li = P.findIndex((p, i) => i > ai && p.y < 0.05); if (li < 0) li = P.length - 1;
+    const e = P[P.length - 1], hz = 25, dIn = D(P[Math.min(3, ai)]), up = Math.atan2(P[Math.min(3, ai)].y, dIn) * 180 / Math.PI;
+    const dn = Math.atan2(P[li - 3].y - P[li].y, D(P[li]) - D(P[li - 3])) * 180 / Math.PI;
+    return { P, apex: P[ai].y, apexAt: D(P[ai]) / D(P[li]), carry: D(P[li]), total: D(e), miss: Math.hypot(e.x - to.x, e.z - to.z), air: li / hz, up, dn };
+  };
+  const fD = fly('full', { x: 30, z: -225 }, 'driver', true), f7 = fly('full', { x: 0, z: -140 }, '7 iron'), fC = fly('chip', { x: 0, z: -15 });
+  const line = (f) => `apex ${f.apex.toFixed(1)} m at ${(f.apexAt * 100).toFixed(0)}% of the carry, ${f.air.toFixed(1)} s in the air, up ${f.up.toFixed(0)}° down ${f.dn.toFixed(0)}°, carry ${f.carry.toFixed(0)} of ${f.total.toFixed(0)} m, ${f.miss.toFixed(2)} m off his spot`;
+  ok(fD.miss < 0.05 && fD.apex > 15 && fD.apex < 45 && fD.apexAt > 0.5 && fD.dn > fD.up && fD.air > 4 && fD.carry < fD.total, `a drive flies as yours does: ${line(fD)}`);
+  ok(f7.miss < 0.05 && f7.apex > 15 && f7.apexAt > 0.5 && f7.dn > fD.dn && f7.carry < f7.total, `a 7 iron: higher and steeper down than the drive: ${line(f7)}`);
+  ok(fC.miss < 0.05 && fC.apex > 0.5 && fC.apex < 8 && fC.carry < fC.total, `a chip: ${line(fC)}`);
   const lk = g.oppLook(), mine = g.outfitOf(g.career.seed);
   ok(lk && lk.shirt !== mine.shirt && g.oppLook().key === lk.key, `his own outfit (${lk.shirt}), not yours (${mine.shirt}), the same each time`);
   // his tee shot, played out
@@ -49,6 +63,8 @@
   let poses = new Set();
   for (let i = 0; i < 30 && n.anim; i++) { poses.add(F.T.children.map((c) => c.position.toArray().map((x) => x.toFixed(2)).join()).join('|')); await sleep(100); }
   for (let i = 0; i < 200 && n.busy; i++) await sleep(100);
+  const TR = g.npcTracer;
+  ok(TR.n > 20 && TR.group.children.length === 4 && TR.core.userData.radius === 0.03, `his tee shot drew a tracer as yours do: ${TR.n} points, a landing ring, your tube's width`);
   const perA = (performance.now() - tA) / 1000 / endA;      // (real seconds per second of his recording: a headless browser runs slow)
   const T0 = { ...st.to };
   ok(poses.size > 5, `he moves through the swing (${poses.size} different poses seen)`);

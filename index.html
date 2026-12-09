@@ -20705,7 +20705,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const t0 = pathPoint(0), t1 = pathPoint(4), tl = Math.hypot(t1.x - t0.x, t1.z - t0.z) || 1;
         const tee = { x: -(t1.z - t0.z) / tl * 2.4, z: (t1.x - t0.x) / tl * 2.4 };
         Object.assign(npc, { plan: [], k: 0, pos: { ...tee }, cur: { ...tee }, teeSpot: tee, done: false, holed: false, anim: null, busy: false, fast: false, trail: [], wait: null, starting: false });
-        npcTrailGeo.setDrawRange(0, 0); npcTurn = false;
+        npcTrailClear(); npcTurn = false;
         const sent = (round.pvp.shots || []).filter((s) => s.i === hp.holeIdx), last = sent[sent.length - 1];
         lv.my = { i: hp.holeIdx, n: last ? last.n : 0, pos: last ? { x: last.t[0], z: last.t[1] } : { x: 0, z: 0 }, holed: !!(last && last.h) };
         liveFeed();
@@ -20961,7 +20961,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function liveReplayStart(st, next) {
         const T = st.tr, n = Math.max(T.p.length / 3, T.hit + T.b.length / 3);
         npc.anim = { st, tr: T, t: 0, delay: npc.fast ? 0 : 0.6, end: n / T.hz, next };
-        npcTrailN = 0; npcTrailGeo.setDrawRange(0, 0);
+        npcTrailClear(T.putt ? 'putt' : st.type);
         oppPose(npc.anim, 0);
       }
 
@@ -25030,6 +25030,23 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const npcTrail = new THREE.Line(npcTrailGeo, new THREE.LineBasicMaterial({ color: 0xffa53d, transparent: true, opacity: 0.9 }));
       npcTrail.frustumCulled = false; scene.add(npcTrail);
       let npcTrailN = 0;
+      // HIS TRACER (HIS BALL'S FLIGHT, user request 2026-12-09: "the same as mine"): a full shot or a chip draws a tube as
+      // your shots do (Tracer: as thick as yours, a chip's as slim), in his orange, from a little way out, with a ring
+      // where it first comes down; a putt keeps the thin line. A live 1v1's strokes draw theirs the same way.
+      const NPC_TRACE = { color: 0xffa53d, glow: 0xffb866, line: 0xffd29a, glowOp: 0.22, start: { full: 5, chip: 0.6 }, step: { full: 0.5, chip: 0.2 } };
+      const npcTracer = new Tracer(NPC_TRACE.color, 1, { glow: NPC_TRACE.glow, line: NPC_TRACE.line, glowOp: NPC_TRACE.glowOp });
+      npcTracer.group.visible = false; scene.add(npcTracer.group);
+      let npcTrace = { kind: 'full', peak: 0, marked: false };
+      const npcLandV = new THREE.Vector3();
+      // a new stroke of his (kind: its type), or none: his line and his tracer empty again
+      function npcTrailClear(kind = 'full') {
+        npcTrailN = 0; npcTrailGeo.setDrawRange(0, 0);
+        npcTracer.clear();
+        while (npcTracer.group.children.length > 3) { const r = npcTracer.group.children[3]; npcTracer.group.remove(r); r.geometry.dispose(); }     // (the landing ring)
+        const k = kind === 'chip' ? 0.35 : 1;
+        npcTracer.core.userData.radius = 0.03 * k; npcTracer.glow.userData.radius = 0.09 * k;
+        npcTrace = { kind: kind === 'chip' ? 'chip' : kind === 'putt' ? 'putt' : 'full', peak: 0, marked: false };
+      }
       // a point on the hole -> the world (the ball is the origin; on the green views the green's own frame)
       function npcWorld(hx, hz, out) {
         if (onGreenView() && green && hp.frame) {
@@ -25130,7 +25147,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (!m) return;
         const plan = npcPlan(m, hp.holeIdx, npcHoleScore(m, hp.holeIdx));
         Object.assign(npc, { plan, k: 0, pos: { ...plan[0].from }, cur: { ...plan[0].from }, done: false, holed: false, anim: null, busy: false, fast: false, trail: [], wait: null, starting: false });
-        npcTrailGeo.setDrawRange(0, 0);
+        npcTrailClear();
         if (!m.toss) return openToss();                       // the first tee: toss for the honour
         const nn = npcById(m.npc);
         // (npc.starting: your swing waits for his tee shot, audit 4.6; before, you could swing in those 0.9 s)
@@ -25161,14 +25178,48 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // form (liveRecEncode), and plays the way theirs does (liveReplayStart): on the second figure (oppFigure) in his own
       // outfit (oppLook), the camera on him from behind at address, then after the ball (npcCameraPose). The swing is
       // yours, driven as your hand drives it (the same clubPhi, rig.down and rig.amp rules as the frame loop's), at a
-      // steady tempo, bigger the farther a chip or putt goes; his ball flies the arc it always has. All in the browser:
+      // steady tempo, bigger the farther a chip or putt goes; his ball flies as yours does (npcFlight). All in the browser:
       // nothing goes to the server. My choices: the tempo, his clubs' setup (NPC_RIG: [stand, head, head size], as the
       // stock bag's), the chip's and putt's sizes.
       const NPC_SWING = { hold: 0.35, back: { full: 0.95, chip: 0.75, putt: 0.65 }, top: 0.08, down: { full: 0.27, chip: 0.4, putt: 0.45 }, chipScale: 0.55 };
       const NPC_RIG = { driver: [0.95, 'wood', 1], '3 wood': [0.9, 'wood', 0.8], hybrid: [0.84, 'wood', 0.6], '4 iron': [0.8], '5 iron': [0.78], '6 iron': [0.76],
         '7 iron': [0.74], '8 iron': [0.72], '9 iron': [0.7], 'pitching wedge': [0.68], 'gap wedge': [0.67], 'sand wedge': [0.66] };
-      // st: his stroke (npcPlan's), club: npcClubFor's name; dur, land, apex: his ball's flight, as the plain way's
-      function npcSwingRec(st, club, dur, land, apex) {
+      // HIS BALL'S FLIGHT (user request 2026-12-09: "The ball trajectory animation for the NPC, I want it to be the same as
+      // mine"; it was a plain arc). The game's own ball flight (createFlight / stepFlight, as on the range: flat ground,
+      // no wind), launched as the stock bag's club is by a stock swing (a chip: a wedge's pitch, NPC_FLY.chip), its ball
+      // speed found so it finishes as far out as his plan says, then turned (and stretched by the little that's left)
+      // so it finishes on his planned spot: the plan still decides where it goes, the flight only how it gets there.
+      // The hole's height under it comes from npcWorld, as a live 1v1's does. A few thousand steps once a stroke, when it
+      // starts: nothing a frame. Returns his ball on the hole every 1/LREC.hz s, { x, z, y over the ground }.
+      const NPC_FLY = { sub: 5, tries: 6, tol: 0.015, chip: { mph: 30, vla: 30, spin: 5200 } };
+      const NPC_BASE = { driver: 'Driver', '3 wood': '3 Wood', hybrid: '3 Hybrid', '4 iron': '4 Iron', '5 iron': '5 Iron', '6 iron': '6 Iron', '7 iron': '7 Iron',
+        '8 iron': '8 Iron', '9 iron': '9 Iron', 'pitching wedge': 'Pitching Wedge', 'gap wedge': 'Gap Wedge', 'sand wedge': 'Sand Wedge' };
+      function npcFlight(st, club, chip) {
+        const dx = st.to.x - st.from.x, dz = st.to.z - st.from.z, d = Math.hypot(dx, dz);
+        let L;
+        if (chip) L = { ballSpeed: NPC_FLY.chip.mph, vla: NPC_FLY.chip.vla, dir: 0, spin: NPC_FLY.chip.spin, axis: 0, release: 0 };
+        else {
+          const c = BASE_CLUBS.find((x) => x.name === NPC_BASE[club]) || BASE_CLUBS.find((x) => x.name === '7 Iron');
+          const r = computeImpact({ bs: 1, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, STOCK_SU, c,
+            { lie: 'fairway', slope: 'flat', slopeDeg: 0, power: 5, dex: 5, composure: 5, badStreak: 0, teed: !!st.tee && isTeed(c), stock: true }, () => 0.5);
+          L = { ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: r.release };
+        }
+        const y0 = st.tee && !chip ? 0.04 : 0, H = 1 / (LREC.hz * NPC_FLY.sub);
+        const run = (mph) => {
+          const f = createFlight({ ...L, ballSpeed: mph }, { x: 0, z: 0 }, y0), P = [{ x: 0, z: 0, y: y0 }];
+          for (let n = 1; f.phase !== 'stopped' && n < 60000; n++) { stepFlight(f, H); if (n % NPC_FLY.sub === 0) P.push({ x: f.p.x, z: f.p.z, y: Math.max(0, f.p.y) }); }
+          P.push({ x: f.p.x, z: f.p.z, y: 0 });
+          return { P, total: Math.hypot(f.p.x, f.p.z) };
+        };
+        let mph = L.ballSpeed, R = run(mph);
+        for (let i = 0; i < NPC_FLY.tries && R.total > 0.3 && Math.abs(R.total - d) > NPC_FLY.tol * d; i++) { mph *= (d / R.total) ** 0.8; R = run(mph); }
+        if (d < 0.3 || R.total < 0.3) return null;
+        // turned and stretched so its finish is his planned spot
+        const F = R.P[R.P.length - 1], th = Math.atan2(dz, dx) - Math.atan2(F.z, F.x), k = d / R.total, c = Math.cos(th) * k, s = Math.sin(th) * k;
+        return R.P.map((p) => ({ x: st.from.x + p.x * c - p.z * s, z: st.from.z + p.x * s + p.z * c, y: p.y }));
+      }
+      // st: his stroke (npcPlan's), club: npcClubFor's name; dur: a putt's roll (the plain way's time for it)
+      function npcSwingRec(st, club, dur) {
         const hz = LREC.hz, sub = 8, dt = 1 / (hz * sub), putt = st.type === 'putt', chip = st.type === 'chip', kind = putt ? 'putt' : chip ? 'chip' : 'full';
         const dx = st.to.x - st.from.x, dz = st.to.z - st.from.z, d = Math.hypot(dx, dz);
         const [stand, ck = 'iron', hs = 1] = putt ? [PUTTER_RIG.stand, 'putter', 1] : NPC_RIG[chip ? 'sand wedge' : club] || NPC_RIG['7 iron'];
@@ -25193,15 +25244,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           if (hit < 0 && t >= tD) hit = p.length / 3;
           p.push(Math.round((phi < 0 ? phi * backK : phi / 3.3 * amp) * 1000), Math.round((phi < 0 ? phi : phi * amp) * 1000), Math.round(down * 1000));
         }
-        // his ball, from the strike: the plain way's arc, a point a step
-        const b = [], nb = Math.max(2, Math.ceil(dur * hz) + 1), ease = (x) => 1 - (1 - x) ** 2;
-        for (let j = 0; j < nb; j++) {
-          const u = j / (nb - 1);
-          let along, y = 0;
-          if (land === 0) along = ease(u);
-          else if (u < 0.8) { const q = u / 0.8; along = land * q; y = 4 * apex * q * (1 - q); }
-          else along = land + (1 - land) * ease((u - 0.8) / 0.2);
-          b.push(Math.round((st.from.x + dx * along) * 100), Math.round((st.from.z + dz * along) * 100), Math.round(y * 100));
+        // his ball, from the strike, a point a step: a full shot or a chip flies as yours does (npcFlight); a putt rolls
+        // straight to where it stops, slowing as the grass slows it
+        const b = [], fl = putt ? null : npcFlight(st, club, chip), ease = (x) => 1 - (1 - x) ** 2;
+        if (fl) for (const q of fl) b.push(Math.round(q.x * 100), Math.round(q.z * 100), Math.round(q.y * 100));
+        else for (let j = 0, nb = Math.max(2, Math.ceil(dur * hz) + 1); j < nb; j++) {
+          const along = ease(j / (nb - 1));
+          b.push(Math.round((st.from.x + dx * along) * 100), Math.round((st.from.z + dz * along) * 100), 0);
         }
         const lift = st.tee && ck === 'wood' ? 0.04 : 0, al = d || 1;
         return { v: 1, hz, putt: putt ? 1 : 0, st: Math.round(stand * 1000), hd: [stand, 0.032 + lift, putt ? 0.042 : 0.05].map((v) => Math.round(v * 1000)), ck, hs: Math.round(hs * 100),
@@ -25230,16 +25279,16 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         else toast(`${nick} · ${st.type === 'chip' ? 'chips with a wedge' : club} · ${yd} yds to the pin`, 1600);
         const real = st.type === 'putt' ? 1.2 + d * 0.12 : st.type === 'chip' ? 1.6 + d * 0.02 : 1.8 + d / 85, dur = npc.fast ? 0.25 : real;
         const land = st.type === 'putt' ? 0 : st.type === 'chip' ? 0.5 : 0.88, apex = st.type === 'putt' ? 0 : st.type === 'chip' ? clamp(d * 0.18, 1.5, 7) : clamp(d * 0.11, 8, 34);
-        if (!live) return liveReplayStart({ ...st, tr: npcSwingRec(st, club, real, land, apex) }, next);     // (a career rival: his swing, NPC_SWING)
+        if (!live) return liveReplayStart({ ...st, tr: npcSwingRec(st, club, real) }, next);     // (a career rival: his swing, NPC_SWING)
         npc.anim = { st, t: 0, dur, land, apex, delay: npc.fast ? 0 : 0.7, next };
-        npcTrailN = 0; npcTrailGeo.setDrawRange(0, 0);
+        npcTrailClear(st.type);
       }
       const npcV = new THREE.Vector3(), npcV2 = new THREE.Vector3(), npcDir = new THREE.Vector3();
       // each frame: move his ball, draw the trail, end the stroke
       function updateNpc(dt) {
         // (the rival of a career match, or the friend in a live 1v1: rivalOn)
         const show = rivalOn() && hp.on && !!npc.plan && !npc.holed;
-        npcBall.visible = show; npcTrail.visible = rivalOn() && hp.on && npcTurn;
+        npcBall.visible = show; npcTrail.visible = npcTracer.group.visible = rivalOn() && hp.on && npcTurn;
         if (oppFig && oppFig.T.visible && !(rivalOn() && hp.on && npc.anim && npc.anim.tr)) oppHide();     // (his figure: only while a stroke of his plays)
         if (!rivalOn() || !npc.plan) return;
         const a = npc.anim;
@@ -25268,7 +25317,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         npcBall.position.copy(npcV);
         const dd = camera.position.distanceTo(npcV), zoom = Math.tan(camera.fov * D2R / 2) / Math.tan(27.5 * D2R);
         npcBall.scale.setScalar(Math.max(1, dd * 0.0055 * zoom / BALL_R));
-        if (a && flying && a.delay <= 0 && npcTrailN < 600) { npcTrailPos.set([npcV.x, npcV.y, npcV.z], npcTrailN * 3); npcTrailN++; npcTrailGeo.attributes.position.needsUpdate = true; npcTrailGeo.setDrawRange(0, npcTrailN); }
+        if (a && flying && a.delay <= 0 && npcTrace.kind === 'putt' && npcTrailN < 600) { npcTrailPos.set([npcV.x, npcV.y, npcV.z], npcTrailN * 3); npcTrailN++; npcTrailGeo.attributes.position.needsUpdate = true; npcTrailGeo.setDrawRange(0, npcTrailN); }
+        else if (a && flying && a.delay <= 0) {                // (HIS TRACER: a full shot's or a chip's tube, and the ring where it comes down)
+          const T = npcTrace, far = Math.hypot(hx - a.st.from.x, hz - a.st.from.z);
+          if (far > NPC_TRACE.start[T.kind] && npcTracer.lastDist(npcV.x, npcV.y, npcV.z) > NPC_TRACE.step[T.kind]) npcTracer.add(npcV.x, npcV.y, npcV.z);
+          T.peak = Math.max(T.peak, y);
+          if (!T.marked && T.peak > 0.3 && y < 0.05) { T.marked = true; npcWorld(hx, hz, npcLandV); npcTracer.mark(npcLandV.x, npcLandV.z, npcLandV.y, T.kind === 'full', 0.1); }
+        }
         if (a) { npcWorld(a.st.from.x, a.st.from.z, npcV2); npcWorld(a.st.to.x, a.st.to.z, npcDir); npcDir.sub(npcV2).setY(0); if (npcDir.lengthSq() < 1e-6 && a.tr) npcDir.set(a.tr.a[0], 0, a.tr.a[1]); npcDir.normalize(); }
       }
       // a stroke of his (or theirs) has ended: the ball where it finished, and what became of it
@@ -25296,6 +25351,18 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           oppFig.T.updateMatrixWorld();
           oppFig.T.localToWorld(goalPos.set(pu ? -0.3 : -0.6, pu ? 1.25 : 1.75, pu ? 2.6 : 4.2)); oppFig.T.localToWorld(goalLook.set(-0.35, pu ? 0.35 : 0.85, pu ? -2 : -4));
           return;
+        }
+        // (HIS BALL'S FLIGHT, 2026-12-09: then, a full shot or a chip, your own flight camera's: it stays behind where he
+        // stood and turns, zooming, to keep his ball in view, as yours does from where you stand (a full shot's 'player'
+        // view, a chip's from out to the side); chasing right behind the ball, his tracer was seen end-on as a bar)
+        if (a && a.tr && oppFig && !a.tr.putt && a.st.type !== 'putt') {
+          oppFig.T.updateMatrixWorld();
+          if (a.st.type === 'chip') {
+            oppFig.T.localToWorld(goalPos.set(1.3, 2.5, 4.6)); goalLook.copy(npcV);
+            return clamp(50 * 7 / Math.max(7, goalPos.distanceTo(npcV)), 12, 50);
+          }
+          oppFig.T.localToWorld(goalPos.set(0.15, 2.0, 5.0)); goalLook.set(npcV.x, npcV.y * 0.55 + oppA.y * 0.45, npcV.z);
+          return clamp(50 * 80 / Math.max(80, Math.hypot(npcV.x - oppA.x, npcV.z - oppA.z)), 30, 50);
         }
         const putt = a && a.st.type === 'putt', D = putt ? 3.5 : a && a.st.type === 'chip' ? 6 : 10 + (a ? Math.min(30, npcV.distanceTo(npcV2) * 0.06) : 0);
         goalPos.copy(npcV).addScaledVector(npcDir, -D); goalPos.y = npcV.y + (putt ? 1.2 : 2.6) + (a && !putt ? D * 0.08 : 0);
@@ -27271,7 +27338,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           fovGoal = PIN_CAM.fov; kp = 6; kq = 3.5;
         };
         /*<tour>*/if (npcTurn) {                                          // a career match: watching the rival play
-          npcCameraPose(goalPos, goalLook); fovGoal = 50; kp = 2.6; kq = 6;
+          fovGoal = npcCameraPose(goalPos, goalLook) || 50; kp = 2.6; kq = 6;
         } else /*</tour>*/if (isPutt()) {
           // The same three states, lower and closer: crouched behind the ball to read it, face-on over the putter to
           // stroke it, a turn of the head down the start line, then watch it roll from behind.
@@ -28178,7 +28245,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, get oppShown() { return !!(oppFig && oppFig.T.visible); },
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, npcFlight, npcTracer, get oppShown() { return !!(oppFig && oppFig.T.visible); },
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
