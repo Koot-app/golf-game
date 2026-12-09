@@ -87,9 +87,37 @@
   for (let i = 0; i < 60 && (g.npc.busy || !g.npc.plan); i++) await sleep(100);
   if (!n.done && n.plan[n.k] && n.plan[n.k].type !== 'pen') {
     const kB = n.k, t0 = performance.now(); g.npcTakeTurns(true); await sleep(100); const endB = n.anim && n.anim.tr ? n.anim.end : 1; g.npcHurry();
-    for (let i = 0; i < 400 && n.k === kB; i++) await sleep(50);      // (finishing, his next one starts straight after: this one only)
+    // (2026-12-09, the fast-forward's glitches: hurried, the camera cuts to him at address, not still gliding there)
+    let farAddr = 0, seenAddr = 0;
+    for (let i = 0; i < 400 && n.k === kB; i++) {
+      const a = n.anim;
+      if (i > 1 && a && a.tr && g.oppShown && a.t * a.tr.hz < a.tr.hit) { seenAddr++; farAddr = Math.max(farAddr, g.camera.position.distanceTo(F.T.position)); }
+      await sleep(50);
+    }
     const perB = (performance.now() - t0) / 1000 / endB;
     ok(perB < perA * 0.5, `hurried, his next stroke runs ${(perA / perB).toFixed(1)}× as fast (${perB.toFixed(2)} against ${perA.toFixed(2)} s a recorded second)`);
+    ok(seenAddr > 0 && farAddr < 8, `hurried, the camera is on him through the swing (at most ${farAddr.toFixed(1)} m from him, ${seenAddr} looks), not gliding in from his last ball`);
+  }
+  // his putt, hurried: one camera off to the side, never in his body, his ball in view all the way
+  for (let i = 0; i < 100 && n.busy; i++) await sleep(50);
+  if (!n.done && n.plan[n.k]) {
+    const pin = g.hole.pin, gv = g.hole.surface, dir = { x: 0.6, z: 0.8 };
+    let from = null; for (const k of [6, 5, 4, 3]) { const c = { x: pin.x + dir.x * k, z: pin.z + dir.z * k }; if (!gv || gv.inside(c.x, c.z)) { from = c; break; } }
+    if (from) {
+      n.plan[n.k] = { ...n.plan[n.k], type: 'putt', tee: false, ob: false, holed: false, from, to: { x: pin.x + dir.x * 0.6, z: pin.z + dir.z * 0.6 } }; n.pos = { ...from };
+      const kP = n.k; g.npcTakeTurns(true); await sleep(60); g.npcHurry();
+      let near = 99, off = 0, looks = 0;
+      for (let i = 0; i < 300 && n.k === kP; i++) {
+        const a = n.anim;
+        if (i > 1 && a && a.tr && g.oppShown) {
+          const body = F.T.localToWorld(new g.THREE.Vector3(-a.tr.st / 1000, 1.0, 0)), c = g.camera.position;
+          near = Math.min(near, Math.hypot(c.x - body.x, c.z - body.z));
+          if (a.t * a.tr.hz >= a.tr.hit) { const p = g.npcBall.position.clone().project(g.camera); looks++; if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1) off++; }
+        }
+        await sleep(30);
+      }
+      ok(near > 1.2 && looks > 3 && off === 0, `his putt: the camera keeps ${near.toFixed(1)} m from his body, his ball on screen ${looks - off} of ${looks} looks`);
+    }
   }
   window.fetch = f0;
   return out.join('\n');

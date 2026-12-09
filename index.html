@@ -25261,6 +25261,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const his = !npc.done && (finish || npc.k === 0 || npcDist() > myDist() + 0.01);
         if (!his) {
           if (npcTurn && hp.on && !onGreenView()) updateTreeClearance(hp.ball.x, hp.ball.z, state.aim);     // back to your trees
+          if (npcTurn && npc.fast) camReady = false;         // (hurried: a cut back to you, not a glide the length of the hole)
           npcTurn = false; npc.fast = false;
           const w = npc.wait; npc.wait = null;
           if (cb) cb();
@@ -25478,12 +25479,26 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // the camera while he plays: behind his ball, following it. (A live 1v1's recorded stroke: on them from behind,
       // down their line, until a moment after the strike; face-on, as your own address view is, it stood by your ball
       // on the tee, 2.4 m off theirs)
+      let npcCamAddr = false;           // (the camera's on him at address: the frame loop cuts to it when he's hurried)
+      // (his putt's camera, in his figure's frame: x toward the ball's far side, up, back; zoomAt: the ball's distance
+      //  past which it zooms in. My picks)
+      const NPC_PUTT_CAM = { x: 0.7, y: 1.6, z: 3.2, zoomAt: 6 };
       function npcCameraPose(goalPos, goalLook) {
         const a = npc.anim;
-        if (a && a.tr && oppFig && oppFig.T.visible && a.t * a.tr.hz < a.tr.hit + a.tr.hz * 0.35) {
-          const pu = !!a.tr.putt;
+        npcCamAddr = !!(a && a.tr && oppFig && oppFig.T.visible && a.t * a.tr.hz < a.tr.hit + a.tr.hz * 0.35);
+        // HIS PUTT (user report 2026-12-09, the fast-forward's "visual glitches"): one camera from address to the finish,
+        // behind the ball and out on the side away from him, turning and zooming to keep his ball in view. Straight behind
+        // his back his body filled the picture, and then chasing the ball from 3.5 m back it went through him.
+        if (a && a.tr && oppFig && a.tr.putt) {
           oppFig.T.updateMatrixWorld();
-          oppFig.T.localToWorld(goalPos.set(pu ? -0.3 : -0.6, pu ? 1.25 : 1.75, pu ? 2.6 : 4.2)); oppFig.T.localToWorld(goalLook.set(-0.35, pu ? 0.35 : 0.85, pu ? -2 : -4));
+          oppFig.T.localToWorld(goalPos.set(NPC_PUTT_CAM.x, NPC_PUTT_CAM.y, NPC_PUTT_CAM.z));
+          if (npcCamAddr) { oppFig.T.localToWorld(goalLook.set(-0.2, 0.3, -2)); return; }
+          goalLook.copy(npcV);
+          return clamp(50 * NPC_PUTT_CAM.zoomAt / Math.max(NPC_PUTT_CAM.zoomAt, goalPos.distanceTo(npcV)), 20, 50);
+        }
+        if (npcCamAddr) {
+          oppFig.T.updateMatrixWorld();
+          oppFig.T.localToWorld(goalPos.set(-0.6, 1.75, 4.2)); oppFig.T.localToWorld(goalLook.set(-0.35, 0.85, -4));
           return;
         }
         // (HIS BALL'S FLIGHT, 2026-12-09: then, a full shot or a chip, your own flight camera's: it stays behind where he
@@ -27473,6 +27488,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         };
         /*<tour>*/if (npcTurn) {                                          // a career match: watching the rival play
           fovGoal = npcCameraPose(goalPos, goalLook) || 50; kp = 2.6; kq = 6;
+          // (hurried, user report 2026-12-09, "a few visual glitches" in the fast-forward: his swing at 4x is over in
+          //  0.4 s, and the camera, gliding from where his last ball came down, was still 60 m off when he struck it, a
+          //  speck down the fairway. Hurried, it cuts to him at address instead, as TV cuts between shots)
+          if (npc.fast && npcCamAddr && camPos.distanceTo(goalPos) > 3) camReady = false;
         } else /*</tour>*/if (isPutt()) {
           // The same three states, lower and closer: crouched behind the ball to read it, face-on over the putter to
           // stroke it, a turn of the head down the start line, then watch it roll from behind.
@@ -27572,7 +27591,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (hp.on && !onGreenView() && (hole.terr || (/*<tour>*/!npcTurn && /*</tour>*/!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
-        if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; }
+        // (a cut: the zoom too, at once, or a cut from a long flight's zoomed-in look would open on a close-up)
+        if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; camera.fov = fovGoal; camera.updateProjectionMatrix(); }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
         fxAlpha = atAddress ? clamp(1.25 - camPos.distanceTo(goalPos) / 0.4, 0, 1) : 0;
         const isOvh = onGreenView() && state.view === 'overhead';
@@ -28393,7 +28413,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, npcFlight, npcPuttPath, npcTracer, get oppShown() { return !!(oppFig && oppFig.T.visible); },
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, npcFlight, npcPuttPath, npcTracer, npcBall, get oppShown() { return !!(oppFig && oppFig.T.visible); },
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)

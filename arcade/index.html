@@ -13687,7 +13687,7 @@
         if (hp.on && !onGreenView() && (hole.terr || (!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
-        if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; }
+        if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; camera.fov = fovGoal; camera.updateProjectionMatrix(); }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
         fxAlpha = atAddress ? clamp(1.25 - camPos.distanceTo(goalPos) / 0.4, 0, 1) : 0;
         const isOvh = onGreenView() && state.view === 'overhead';
