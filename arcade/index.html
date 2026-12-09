@@ -7754,7 +7754,7 @@
         const mx = Math.sin(aim) * L, mz = -Math.cos(aim) * L;
         markerG.position.set(mx, green.h(mx, mz) + 0.012, mz);
         markerG.scale.setScalar(isChip() ? 3.5 : 1);
-        for (const [n, v] of [['post', !isChip()], ['pHalo', !isChip()], ['pRing', !isChip()], ['cHalo', isChip()], ['cRing', isChip()]]) markerG.getObjectByName(n).visible = v;
+        for (const [n, v] of [['post', !isChip()], ['pHalo', !isChip()], ['pRing', !isChip()], ['cHalo', false], ['cRing', false]]) markerG.getObjectByName(n).visible = v;
         markerG.visible = state.view !== 'flight';
         aimLine.visible = false;
         for (let i = 0; i < AIM_PTS; i++) {
@@ -9515,7 +9515,8 @@
       }
       function updateChipArc() {
         const cr = chipRead;
-        const on = isChip() && !!green && !!cr && cr.reach && (['scout', 'overhead'].includes(state.view) || isPeeking()) && !swing.active && !(hp.on && hp.done);
+        const landOn = isChip() && !!green && !!cr && state.view !== 'flight' && !(hp.on && hp.done);
+        const on = landOn && cr.reach && (['scout', 'overhead'].includes(state.view) || isPeeking()) && !swing.active;
         if (!CHIP_ARC.tr) {
           CHIP_ARC.tr = new Tracer(ARC.exact, CHIP_ARC.thin, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
           CHIP_ARC.tr.core.material.opacity = 0.85; CHIP_ARC.tr.line.material.opacity = 0.5;
@@ -9525,15 +9526,15 @@
           for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; CHIP_ARC.land.add(me); }
           puttG.add(CHIP_ARC.land);
         }
-        CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = on;
-        if (!on) return;
+        CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = landOn;
+        if (!landOn) return;
         const now = performance.now();
         if (now - CHIP_ARC.at < CHIP_ARC.every) return;
         CHIP_ARC.at = now;
         const exact = fmtYd(cr.lo) === fmtYd(cr.hi), col = exact ? ARC.exact : ARC.rough, aim = state.aim * D2R, L = state.markDist;
         const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
         const key = `${chipSig}|${col}`;
-        if (key !== CHIP_ARC.key) {
+        if (on && key !== CHIP_ARC.key) {
           CHIP_ARC.key = key; const T = CHIP_ARC.tr; T.clear();
           for (const m of [T.core, T.glow, T.line]) m.material.color.setHex(m === T.line ? 0xffffff : col);
           const f = createChip(green, { ...chipLaunch(cr.bsTrue), dir: state.aim }, { x: 0, z: 0 }), pts = [{ x: 0, y: 0, z: 0 }];
@@ -9548,6 +9549,7 @@
           CHIP_ARC.landKey = lk;
           const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < CHIP_ARC.minR ? (l > 1e-3 ? { x: w.x / l * CHIP_ARC.minR, z: w.z / l * CHIP_ARC.minR } : { x: CHIP_ARC.minR, z: 0 }) : w; };
           const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = 40;
+          CHIP_ARC.ell = { cx, cz, U, V };
           const at = (t, k) => { const x = cx + k * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = cz + k * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x, green.h(x, z) + CHIP_ARC.lift, z]; };
           const pos = [], idx = [], rs = [0.001, 0.25, 0.5, 0.75, 1];
           for (const k of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, k));
@@ -9564,6 +9566,7 @@
           rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rimM.geometry.setIndex(ri);
         }
         for (const m of CHIP_ARC.land.children) m.material.color.setHex(col);
+        if (CHIP_ARC.ell) CHIP_ARC.ell.col = col;
       }
       const faceLine = lineOf([new THREE.Vector3(0, 0.05, -0.06), new THREE.Vector3(0, 0.05, -0.75)], new THREE.LineBasicMaterial({ color: 0xff5d6c, fog: false }));
       tee.add(faceLine);
@@ -14097,8 +14100,19 @@
           g.strokeStyle = '#ffffff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(pc.x, pc.y - 13); g.lineTo(pc.x, pc.y - 44); g.stroke();
           g.fillStyle = '#ff3b3b'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5;
           g.beginPath(); g.moveTo(pc.x, pc.y - 44); g.lineTo(pc.x + 22, pc.y - 37); g.lineTo(pc.x, pc.y - 30); g.closePath(); g.fill(); g.stroke();
-          ring(pm, 10, '#35e0ff', 3);
-          g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          const E = chip && CHIP_ARC.land && CHIP_ARC.land.visible && CHIP_ARC.ell;
+          if (E) {
+            const css = '#' + E.col.toString(16).padStart(6, '0'), pts = [];
+            for (let i = 0; i < 48; i++) { const t = i / 48 * Math.PI * 2; pts.push(P(E.cx + E.U.x * Math.cos(t) + E.V.x * Math.sin(t), E.cz + E.U.z * Math.cos(t) + E.V.z * Math.sin(t))); }
+            const path = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); };
+            path(); g.fillStyle = css + '38'; g.fill();
+            g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5; g.stroke();
+            g.strokeStyle = css; g.lineWidth = 2; g.stroke();
+            g.fillStyle = css; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          } else {
+            ring(pm, 10, '#35e0ff', 3);
+            g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          }
           g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 2; g.beginPath(); g.arc(pb.x, pb.y, 5, 0, 7); g.fill(); g.stroke();
         }
         g.textAlign = 'center';

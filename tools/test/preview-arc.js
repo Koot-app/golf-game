@@ -9,6 +9,7 @@
 //   - looking at the green from above (greenLook): only the way down, from the top
 //   - the scout camera sits over the golfer's head, off the line, so the arc isn't seen edge-on
 //   - chipping: holding the right button in the green read rises up above the ball (chipLook)
+//   - a chip: its arc and landing area; the area replaces the marker's ring (also at address) and grows with a bad lie
 //   node tools/test/probe.js "http://127.0.0.1:8090/?nohome" - @tools/test/preview-arc.js "window.__x=1" arc
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -100,8 +101,25 @@
   const cst = g.CLUBS[st.club].stand;
   say(Math.abs(ccam.x + cst) < 0.2 && ccam.y > 2.5, `the chip's green read: the camera over the golfer's head (${(-ccam.x).toFixed(2)} m left, the golfer at ${cst.toFixed(2)}), ${ccam.y.toFixed(1)} m up`);
   st.view = 'address'; await sleep(400);
-  const chipAddr = C.shown; st.view = 'scout'; await sleep(300);
-  say(!chipAddr, 'at address: no chip arc');
+  const chipAddr = C.shown, landAddr = C.land.visible, ringOf = (n) => g.scene.getObjectByName(n).visible;
+  const ringAddr = ringOf('cRing') || ringOf('cHalo'); st.view = 'scout'; await sleep(300);
+  say(!chipAddr && landAddr && !ringAddr, `at address: no chip arc, the landing area shows${ringAddr ? ', BUT the old ring too' : ''}`);
+  // (user request 2026-12-09: "Let's just use the new elliptical landing zone ... if you're in the sand, it should widen,
+  //  or in the rough. And we can get rid of the circle")
+  say(!ringOf('cRing') && !ringOf('cHalo'), 'the green read: no landing ring, only the area');
+  const chipLie0 = st.lie, size = {};
+  for (const lie of ['fairway', 'heavy', 'bunker']) {
+    st.lie = lie; await sleep(600);
+    const cr = g.chipRead, [a, b] = g.chipLandSpread(cr.bsTrue, cr.hi - cr.lo).ax;
+    size[lie] = [Math.hypot(a.x, a.z), Math.hypot(b.x, b.z)];
+  }
+  st.lie = chipLie0; await sleep(300);
+  st.view = 'overhead'; await sleep(500);
+  const ovLand = C.land.visible && !!C.ell; st.view = 'scout'; await sleep(300);
+  say(ovLand, 'the overhead (V): the landing area there too (its map draws it in place of the ring)');
+  const fmt = (s) => `${(2 * s[0]).toFixed(1)} × ${(2 * s[1]).toFixed(1)} m`;
+  say(size.bunker[0] > size.fairway[0] * 1.15 && size.heavy[0] > size.fairway[0] * 1.15 && size.heavy[1] > size.fairway[1] * 1.3,
+    `a bad lie widens it: fairway ${fmt(size.fairway)}, heavy rough ${fmt(size.heavy)}, bunker ${fmt(size.bunker)}`);
   out.push(`${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.filter((x) => /^(ok|FAIL)/.test(x)).length}`);
   return out.join('\n');
 })();

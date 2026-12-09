@@ -45,6 +45,19 @@
   ok(fD.miss < 0.05 && fD.apex > 15 && fD.apex < 45 && fD.apexAt > 0.5 && fD.dn > fD.up && fD.air > 4 && fD.carry < fD.total, `a drive flies as yours does: ${line(fD)}`);
   ok(f7.miss < 0.05 && f7.apex > 15 && f7.apexAt > 0.5 && f7.dn > fD.dn && f7.carry < f7.total, `a 7 iron: higher and steeper down than the drive: ${line(f7)}`);
   ok(fC.miss < 0.05 && fC.apex > 0.5 && fC.apex < 8 && fC.carry < fC.total, `a chip: ${line(fC)}`);
+  // his putts (2026-12-09, "break like mine"): rolled on the hole's real green, across its slope
+  {
+    const S = g.hole.surface, pin = g.hole.pin, gr = S.grad(pin.x, pin.z), gm = Math.hypot(gr.x, gr.z) || 1, px = -gr.z / gm, pz = gr.x / gm;
+    let from = null; for (const k of [6, -6, 4, -4, 3, -3]) { const c = { x: pin.x + px * k, z: pin.z + pz * k }; if (S.inside(c.x, c.z)) { from = c; break; } }
+    if (from) {
+      const shortTo = { x: pin.x + (from.x - pin.x) * 0.1, z: pin.z + (from.z - pin.z) * 0.1 };
+      const bend = (P, a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return Math.max(...P.map((p) => Math.abs(((p.x - a.x) * (b.z - a.z) - (p.z - a.z) * (b.x - a.x)) / L))); };
+      const Ph = g.npcPuttPath({ type: 'putt', from, to: { ...pin }, holed: true }), Pm = g.npcPuttPath({ type: 'putt', from, to: shortTo, holed: false });
+      const eh = Ph && Ph[Ph.length - 1], em = Pm && Pm[Pm.length - 1];
+      const offH = eh ? Math.hypot(eh.x - pin.x, eh.z - pin.z) : 9, offM = em ? Math.hypot(em.x - shortTo.x, em.z - shortTo.z) : 9, bH = Ph ? bend(Ph, from, pin) : 0;
+      ok(offH < 0.06 && offM < 0.05 && bH > 0.03, `his putts break like yours: a ${(Math.hypot(from.x - pin.x, from.z - pin.z) / 0.3048).toFixed(0)}-footer across a ${(gm * 100).toFixed(1)}% slope curves ${(bH * 100).toFixed(0)} cm off the straight line and drops (${(offH * 100).toFixed(1)} cm); one he leaves short stops ${(offM * 100).toFixed(1)} cm from his spot`);
+    } else ok(false, 'his putts: no spot across the slope on this green');
+  }
   const lk = g.oppLook(), mine = g.outfitOf(g.career.seed);
   ok(lk && lk.shirt !== mine.shirt && g.oppLook().key === lk.key, `his own outfit (${lk.shirt}), not yours (${mine.shirt}), the same each time`);
   // his tee shot, played out

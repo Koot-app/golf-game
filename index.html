@@ -12903,7 +12903,9 @@
         const mx = Math.sin(aim) * L, mz = -Math.cos(aim) * L;
         markerG.position.set(mx, green.h(mx, mz) + 0.012, mz);
         markerG.scale.setScalar(isChip() ? 3.5 : 1);
-        for (const [n, v] of [['post', !isChip()], ['pHalo', !isChip()], ['pRing', !isChip()], ['cHalo', isChip()], ['cRing', isChip()]]) markerG.getObjectByName(n).visible = v;         // (user request, 2026-11-20: the landing ring readable from the chipping camera)
+        // (user request, 2026-11-20: the landing ring readable from the chipping camera; then 2026-12-09: "Let's just use the
+        //  new elliptical landing zone ... And we can get rid of the circle": chipping shows CHIP_ARC's landing area instead)
+        for (const [n, v] of [['post', !isChip()], ['pHalo', !isChip()], ['pRing', !isChip()], ['cHalo', false], ['cRing', false]]) markerG.getObjectByName(n).visible = v;
         markerG.visible = state.view !== 'flight';
         aimLine.visible = false;          // removed at the player's request: the marker itself shows where you are aiming
         for (let i = 0; i < AIM_PTS; i++) {
@@ -15354,8 +15356,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // first comes down, as a tracer (slimmer, as a chip's own tracer is), and under the marker the area its chips land
       // in: an ordinary hand's chips (spreadSwing: your own recent swings' errors once there are enough) at that
       // backswing, with the read's blur down the line on top, as the full shot's area has it. Cyan for an exact landing
-      // read (one number, "~13 yd"), amber for a band. The marker ring and the dashed roll-out stay. In the green read,
-      // its higher look, peeking at the landing spot and the overhead; not at address, in flight or while a rival plays.
+      // read (one number, "~13 yd"), amber for a band. The dashed roll-out stays; the marker's ring is gone, the area is
+      // the landing spot now (user request 2026-12-09: "Let's just use the new elliptical landing zone, and that will show
+      // kind of the spread. So if you're in the sand, it should widen, or in the rough"; the lie's scatter widens it, the
+      // rough and sand ~35% longer, heavy rough ~1.7x wider). The arc: in the green read, its higher look, peeking at the
+      // landing spot and the overhead; not at address. The area: every view but the flight. Neither while a rival plays.
       // Built afresh only when the chip changes, CHIP_ARC.every ms at most. The look and the scatter's size: my choices.
       const CHIP_ARC = { every: 120, n: 24, minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false, spread: new Map() };
       // the landing spread of chips at backswing bs (in the shot's own frame: x right, −z down the line, from the ball),
@@ -15383,7 +15388,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       }
       function updateChipArc() {
         const cr = chipRead;
-        const on = isChip() && !!green && !!cr && cr.reach && (['scout', 'overhead'].includes(state.view) || isPeeking()) && !swing.active && !(hp.on && hp.done)/*<tour>*/ && !npcTurn/*</tour>*/;
+        // (the landing area: wherever the marker's ring was, every view but the flight, as the ring is gone, user request
+        //  2026-12-09; the arc: as the full shot's, not at address or in the swing, and only for a chip that can get there)
+        const landOn = isChip() && !!green && !!cr && state.view !== 'flight' && !(hp.on && hp.done)/*<tour>*/ && !npcTurn/*</tour>*/;
+        const on = landOn && cr.reach && (['scout', 'overhead'].includes(state.view) || isPeeking()) && !swing.active;
         if (!CHIP_ARC.tr) {
           CHIP_ARC.tr = new Tracer(ARC.exact, CHIP_ARC.thin, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
           CHIP_ARC.tr.core.material.opacity = 0.85; CHIP_ARC.tr.line.material.opacity = 0.5;
@@ -15393,8 +15401,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; CHIP_ARC.land.add(me); }
           puttG.add(CHIP_ARC.land);
         }
-        CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = on;
-        if (!on) return;
+        CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = landOn;
+        if (!landOn) return;
         const now = performance.now();
         if (now - CHIP_ARC.at < CHIP_ARC.every) return;
         CHIP_ARC.at = now;
@@ -15402,7 +15410,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
         // ---- the arc: the chip at the marker's backswing over the real ground, to where it first comes down, eased onto the marker
         const key = `${chipSig}|${col}`;
-        if (key !== CHIP_ARC.key) {
+        if (on && key !== CHIP_ARC.key) {
           CHIP_ARC.key = key; const T = CHIP_ARC.tr; T.clear();
           for (const m of [T.core, T.glow, T.line]) m.material.color.setHex(m === T.line ? 0xffffff : col);
           const f = createChip(green, { ...chipLaunch(cr.bsTrue), dir: state.aim }, { x: 0, z: 0 }), pts = [{ x: 0, y: 0, z: 0 }];
@@ -15418,6 +15426,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           CHIP_ARC.landKey = lk;
           const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < CHIP_ARC.minR ? (l > 1e-3 ? { x: w.x / l * CHIP_ARC.minR, z: w.z / l * CHIP_ARC.minR } : { x: CHIP_ARC.minR, z: 0 }) : w; };
           const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = 40;
+          CHIP_ARC.ell = { cx, cz, U, V };          // (the overhead map draws it too)
           const at = (t, k) => { const x = cx + k * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = cz + k * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x, green.h(x, z) + CHIP_ARC.lift, z]; };
           const pos = [], idx = [], rs = [0.001, 0.25, 0.5, 0.75, 1];
           for (const k of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, k));
@@ -15434,6 +15443,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rimM.geometry.setIndex(ri);
         }
         for (const m of CHIP_ARC.land.children) m.material.color.setHex(col);
+        if (CHIP_ARC.ell) CHIP_ARC.ell.col = col;
       }
       const faceLine = lineOf([new THREE.Vector3(0, 0.05, -0.06), new THREE.Vector3(0, 0.05, -0.75)], new THREE.LineBasicMaterial({ color: 0xff5d6c, fog: false }));
       tee.add(faceLine);
@@ -25306,6 +25316,39 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const F = R.P[R.P.length - 1], th = Math.atan2(dz, dx) - Math.atan2(F.z, F.x), k = d / R.total, c = Math.cos(th) * k, s = Math.sin(th) * k;
         return R.P.map((p) => ({ x: st.from.x + p.x * c - p.z * s, z: st.from.z + p.x * s + p.z * c, y: p.y }));
       }
+      // HIS PUTT (user request 2026-12-09: "make the rival's putts break like mine"; they rolled straight). Your putt's own
+      // roll (createPutt / stepPutt) on the hole's real green (hole.surface: its slopes, its Stimp, the fringe), his line
+      // and pace found as the caddie finds yours (puttSolve): roll it, then aim off by the miss sideways and hit it
+      // harder or softer by the miss in length, until it stops on his planned spot (or drops, a holed one). One he
+      // misses is rolled with the cup out of the way, so it can't fall in against his plan. A few thousand steps when he
+      // strikes it; nothing a frame. Returns his ball on the hole every 1/LREC.hz s, or null (no green: the plain roll).
+      const NPC_PUTT = { tries: 18, tol: 0.03, sub: 5 };
+      function npcPuttPath(st) {
+        const S = hole && hole.surface;
+        if (!S || !S.grad) return null;
+        const gv = greenView(S, st.from), T = gv.fromSurface(st.to.x, st.to.z), D = Math.hypot(T.x, T.z);
+        if (D < 0.05) return null;
+        const g = st.holed ? gv : { ...gv, hole: { x: 0, z: -1e5 } }, ux = T.x / D, uz = T.z / D, want = st.holed ? D + PUTT.diePastFt * FT : D;
+        const H = 1 / (LREC.hz * NPC_PUTT.sub);
+        let aim = Math.atan2(T.x, -T.z) * R2D, flat = want, best = null;
+        for (let i = 0; i < NPC_PUTT.tries; i++) {
+          const q = createPutt(g, Math.sqrt(2 * g.decel * flat), aim, PUTT.skidPureFt * clamp(flat / FT / 20, 0.3, 2)), P = [{ x: 0, z: 0 }];
+          let atT = null;
+          for (let n = 1; q.phase === 'roll' && n < 20000; n++) {
+            stepPutt(q, H);
+            if (n % NPC_PUTT.sub === 0) P.push({ x: q.p.x, z: q.p.z });
+            if (atT === null && q.p.x * ux + q.p.z * uz >= D) atT = q.p.x * -uz + q.p.z * ux;
+          }
+          P.push({ x: q.p.x, z: q.p.z });
+          const along = q.p.x * ux + q.p.z * uz, side = st.holed ? atT ?? q.p.x * -uz + q.p.z * ux : q.p.x * -uz + q.p.z * ux;
+          const miss = st.holed ? (q.holed ? 0 : Math.abs(side) + 0.3 * Math.abs(along - want)) : Math.hypot(q.p.x - T.x, q.p.z - T.z);
+          if (!best || miss < best.miss) best = { miss, P };
+          if (st.holed ? q.holed : miss < NPC_PUTT.tol) break;
+          aim -= Math.atan2(side, D) * R2D;
+          flat = clamp(flat + (want - along), 0.1, 60);
+        }
+        return best.P.map((p) => gv.toSurface(p.x, p.z)).map((p) => ({ x: p.x, z: p.z, y: 0 }));
+      }
       // st: his stroke (npcPlan's), club: npcClubFor's name; dur: a putt's roll (the plain way's time for it)
       function npcSwingRec(st, club, dur) {
         const hz = LREC.hz, sub = 8, dt = 1 / (hz * sub), putt = st.type === 'putt', chip = st.type === 'chip', kind = putt ? 'putt' : chip ? 'chip' : 'full';
@@ -25332,17 +25375,20 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           if (hit < 0 && t >= tD) hit = p.length / 3;
           p.push(Math.round((phi < 0 ? phi * backK : phi / 3.3 * amp) * 1000), Math.round((phi < 0 ? phi : phi * amp) * 1000), Math.round(down * 1000));
         }
-        // his ball, from the strike, a point a step: a full shot or a chip flies as yours does (npcFlight); a putt rolls
-        // straight to where it stops, slowing as the grass slows it
-        const b = [], fl = putt ? null : npcFlight(st, club, chip), ease = (x) => 1 - (1 - x) ** 2;
+        // his ball, from the strike, a point a step: a full shot or a chip flies as yours does (npcFlight), a putt rolls
+        // and breaks as yours does (npcPuttPath); with no green to roll on, straight to where it stops
+        const b = [], fl = putt ? npcPuttPath(st) : npcFlight(st, club, chip), ease = (x) => 1 - (1 - x) ** 2;
         if (fl) for (const q of fl) b.push(Math.round(q.x * 100), Math.round(q.z * 100), Math.round(q.y * 100));
         else for (let j = 0, nb = Math.max(2, Math.ceil(dur * hz) + 1); j < nb; j++) {
           const along = ease(j / (nb - 1));
           b.push(Math.round((st.from.x + dx * along) * 100), Math.round((st.from.z + dz * along) * 100), 0);
         }
-        const lift = st.tee && ck === 'wood' ? 0.04 : 0, al = d || 1;
+        const lift = st.tee && ck === 'wood' ? 0.04 : 0;
+        // (he faces his start line: a breaking putt's first half metre, not straight at where it finishes)
+        const s0 = putt && fl ? fl.find((q) => Math.hypot(q.x - st.from.x, q.z - st.from.z) > Math.min(0.5, d * 0.3)) : null;
+        const ax = s0 ? s0.x - st.from.x : dx, az = s0 ? s0.z - st.from.z : dz, al = Math.hypot(ax, az);
         return { v: 1, hz, putt: putt ? 1 : 0, st: Math.round(stand * 1000), hd: [stand, 0.032 + lift, putt ? 0.042 : 0.05].map((v) => Math.round(v * 1000)), ck, hs: Math.round(hs * 100),
-          f: [Math.round(st.from.x * 100), Math.round(st.from.z * 100)], a: d ? [Math.round(dx / al * 1000), Math.round(dz / al * 1000)] : [0, -1000], hit: Math.max(0, hit), p, b };
+          f: [Math.round(st.from.x * 100), Math.round(st.from.z * 100)], a: al > 1e-3 ? [Math.round(ax / al * 1000), Math.round(az / al * 1000)] : [0, -1000], hit: Math.max(0, hit), p, b };
       }
       function npcPlayStroke(next) {
         const st = npc.plan[npc.k], nick = rivalName(), live = liveOn(), d = Math.hypot(st.to.x - st.from.x, st.to.z - st.from.z);
@@ -27967,9 +28013,21 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           g.strokeStyle = '#ffffff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(pc.x, pc.y - 13); g.lineTo(pc.x, pc.y - 44); g.stroke();
           g.fillStyle = '#ff3b3b'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5;
           g.beginPath(); g.moveTo(pc.x, pc.y - 44); g.lineTo(pc.x + 22, pc.y - 37); g.lineTo(pc.x, pc.y - 30); g.closePath(); g.fill(); g.stroke();
-          // the target / landing marker
-          ring(pm, 10, '#35e0ff', 3);
-          g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          // the target / landing marker; a chip's: its landing area, as in the green read (user request 2026-12-09: "Let's
+          // just use the new elliptical landing zone ... And we can get rid of the circle")
+          const E = chip && CHIP_ARC.land && CHIP_ARC.land.visible && CHIP_ARC.ell;
+          if (E) {
+            const css = '#' + E.col.toString(16).padStart(6, '0'), pts = [];
+            for (let i = 0; i < 48; i++) { const t = i / 48 * Math.PI * 2; pts.push(P(E.cx + E.U.x * Math.cos(t) + E.V.x * Math.sin(t), E.cz + E.U.z * Math.cos(t) + E.V.z * Math.sin(t))); }
+            const path = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); };
+            path(); g.fillStyle = css + '38'; g.fill();
+            g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5; g.stroke();
+            g.strokeStyle = css; g.lineWidth = 2; g.stroke();
+            g.fillStyle = css; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          } else {
+            ring(pm, 10, '#35e0ff', 3);
+            g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(pm.x, pm.y, 2.5, 0, 7); g.fill();
+          }
           // the ball
           g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 2; g.beginPath(); g.arc(pb.x, pb.y, 5, 0, 7); g.fill(); g.stroke();
         }
@@ -28335,7 +28393,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         BUNKER, bunkerH, bunkerGrad, inBowl, bunkerSlopeLie, groundSlopeDeg, landSpread, stepChip, createChip, chipBounce, env, fullFaceRead, rigY, playTarget, suggestClub, wetOnLine, setCourse, TIERS, holeGeom, pathNear, pathPoint, drawHoleCourse, makeMapTransform, inEllipse, waterDropOptions, waterEntry, get dropOpen() { return dropOpen; },
         state, swing, TUNE, CLUBS, PUTT, PUTTERS, CHIP, CHIP_TYPES, applyChipType, applyChipGreen, newChip, startChip, clampChipMarker, resetChipMarker, readChipMarker, chipTable, enterHoleChip, setupNextShot, setHeight, setSpinCtl, applyShot, round, startRound, finishHole, showScorecard, scorecardNext, quitRound, advanceHole, showLeaderboard, lbEntry, lbLoad, openRoundIntro, openDrop, takeDrop, dropOptions, treeAt, isOB, holeTrees, landBall, updateTreeClearance, setTips, tipsHTML,
         get chipRead() { return chipRead; }, get chipBase() { return chipBase; }, HOLES, get HOLE() { return HOLE; }, SURF, hp, hole, scene, debugSwing, resetShot, setMode, newPutt, newGreen, applyGreen, startPutt, readMarker, clampMarkerToGreen, makeSurface, fitSurface, greenView, randomSurface, enterHole, leaveHole, selectHole, surfaceAt, holeAim, stockShot, lieRead, setComposure, setBadStreak, tiltFromLie, autoSelectPuttScale, putterBars,/*<tour>*/createCareer, openShop, openBagRoom,/*</tour>*/compOffset, tiltPenalty, landSpread, spreadAxes, SPREAD,
-        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, npcFlight, npcTracer, get oppShown() { return !!(oppFig && oppFig.T.visible); },
+        CLUB_MODELS, BASE_CLUBS, modelMods, applyCareerClubs, canUseClub, setClub, stockFlightOf, createFlight, stepFlight,/*<tour>*/get career() { return career; }, get careerOn() { return careerOn; }, tierReqs, renderTiers, tourField, tourStandings, earnedList, MATCH, tierNpcs, CH_LOBBY, CH_SHOP, lv, LIVE, liveOn, liveAccept, liveWho, liveClaim, liveTakeTurns, liveInvited, LREC, outfitOf, OUTFIT, liveRecNow: () => lrec, oppFigure, oppLook, NPC_SWING, NPC_RIG, npcSwingRec, npcFlight, npcPuttPath, npcTracer, get oppShown() { return !!(oppFig && oppFig.T.visible); },
         get recs() { return recs; }, set recs(v) { recs = v; redrawPlaque(); }, loadRecords, recPlaque, payRecordFee, submitRecord, noticeFees, recHolder, renderMatchPicker, openMatchPicker, teeOffMatch, startMatch, recordCareerRound,
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
