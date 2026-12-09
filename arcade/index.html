@@ -7717,7 +7717,7 @@
         const ovh = state.view === 'overhead';
         beads.visible = reading;
         gridLines.visible = gridMajor.visible = reading && !ovh;
-        beads.material.size = ovh ? BEAD_OVH[isChip() ? 'chip' : 'putt'] : 0.05;
+        beads.material.size = ovh ? BEAD_OVH[isChip() ? 'chip' : 'putt'] : chipLook() ? 0.05 * chipLookH() / 3 : 0.05;
         contourUp.visible = contourDown.visible = (ovh || state.view === 'scout');
         tintMesh.visible = ovh;
         gridLines.material.opacity = lerp(0.14, 0.40, perF); gridMajor.material.opacity = lerp(0.30, 0.75, perF);
@@ -13506,6 +13506,7 @@
       const hillY = () => (hp.on && hole.terr && !onGreenView() ? hole.terr(hp.ball.x, hp.ball.z) : 0);
       const greenLook = () => hp.on && !onGreenView() && state.view === 'scout' && !swing.active && !!apBeads && apBeads.visible && (state.peekKey || state.peekMouse);
       const chipLook = () => isChip() && state.view === 'scout' && !swing.active && !(hp.on && hp.done) && (state.peekKey || state.peekMouse);
+      const chipLookH = () => clamp(Math.max(green.distFt * FT, Math.max(2, state.markDist)) * 0.55, 6, 16);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -13570,7 +13571,7 @@
             else addressPose();
           } else if (state.view === 'overhead') overheadPose(dist, 240, 0.4);
           else if (chipLook()) {
-            const far = Math.max(dist, L), H = clamp(far * 0.55, 6, 16);
+            const far = Math.max(dist, L), H = chipLookH();
             toWorld(goalPos.set(0, H, 3 + far * 0.1)); onGround(toWorld(goalLook.set(0, 0, -far * 0.55))); fovGoal = 55; kp = 3.5; kq = 8;
           }
           else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
@@ -14341,7 +14342,7 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },

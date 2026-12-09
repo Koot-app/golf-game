@@ -70,9 +70,13 @@
   g.hp.ball = { x: cq.x, z: cq.z }; g.setupNextShot(); await sleep(400);
   st.view = 'scout'; await sleep(1800);
   const lowY = g.camera.position.y;
+  const lowSize = g.beads.material.size;
   st.peekMouse = true; await sleep(2200);
-  const highY = g.camera.position.y, cl = g.chipLook(); st.peekMouse = false;
+  const highY = g.camera.position.y, cl = g.chipLook(), hiSize = g.beads.material.size, bVis = g.beads.visible, bN = g.beads.geometry.drawRange.count; st.peekMouse = false;
   say(g.isChip() && cl && highY > lowY + 3 && !A.shown, `chipping's green read (${g.isChip() ? 'a chip' : 'not a chip'}): holding the right button rises from ${lowY.toFixed(1)} m to ${highY.toFixed(1)} m; no full-shot arc`);
+  // (user report 2026-12-09: up there the marbles were lost, at Perception 13)
+  const ratio = hiSize / lowSize, hRatio = g.chipLookH() / 3;
+  say(bVis && bN > 0 && Math.abs(ratio - hRatio) < 0.01 && ratio > 1.9, `and the marbles stay in view up there: ${bN} of them, drawn ${ratio.toFixed(1)}× as big (${(hiSize * 100).toFixed(0)} cm), as much as the camera is higher`);
   out.push(`${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.filter((x) => /^(ok|FAIL)/.test(x)).length}`);
   return out.join('\n');
 })();

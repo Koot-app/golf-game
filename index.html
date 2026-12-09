@@ -12863,7 +12863,9 @@
         // nothing), and Perception shows in them, how many and how bright (perF above), and in the contour interval.
         beads.visible = reading;
         gridLines.visible = gridMajor.visible = reading && !ovh;
-        beads.material.size = ovh ? BEAD_OVH[isChip() ? 'chip' : 'putt'] : 0.05;
+        // (chipping's higher look, user report 2026-12-09: at 6 to 16 m up the 5 cm marbles were gone, Perception 13 or
+        // not; drawn bigger by how much higher than the green-read view's 3 m it is, so they look the same size there)
+        beads.material.size = ovh ? BEAD_OVH[isChip() ? 'chip' : 'putt'] : chipLook() ? 0.05 * chipLookH() / 3 : 0.05;
         contourUp.visible = contourDown.visible = (ovh || state.view === 'scout');
         tintMesh.visible = ovh;
         gridLines.material.opacity = lerp(0.14, 0.40, perF); gridMajor.material.opacity = lerp(0.30, 0.75, perF);
@@ -27232,6 +27234,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // from a higher perspective. I want to have that in chipping as well"): in the chip's green read, on a hole or the
       // range's chipping green
       const chipLook = () => isChip() && state.view === 'scout' && !swing.active && !(hp.on && hp.done) && (state.peekKey || state.peekMouse);
+      // its camera's height: 6 to 16 m, higher the longer the chip (the marbles are drawn bigger by it: animateGreen)
+      const chipLookH = () => clamp(Math.max(green.distFt * FT, Math.max(2, state.markDist)) * 0.55, 6, 16);
 
       function updateCamera(dt, now) {
         let kp = 5.5, kq = 6.5, fovGoal = 55;
@@ -27311,7 +27315,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             // CHIPPING'S HIGHER LOOK (chipLook, held): up above and behind the ball, looking down on the ground out to the
             // hole, so the landing spot, the run to the hole and the green's lie of the land are all in view; higher the
             // longer the chip (6 to 16 m up)
-            const far = Math.max(dist, L), H = clamp(far * 0.55, 6, 16);
+            const far = Math.max(dist, L), H = chipLookH();
             toWorld(goalPos.set(0, H, 3 + far * 0.1)); onGround(toWorld(goalLook.set(0, 0, -far * 0.55))); fovGoal = 55; kp = 3.5; kq = 8;
           }
           // (user requests, 2026-11-20: higher, looking down on the green more steeply for a better read (was 1.9 m up, 4.6
@@ -28165,7 +28169,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; the aim arc: tools/test/preview-arc.js)
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; the aim arc: tools/test/preview-arc.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,/*<tour>*/CADDIES,/*</tour>*/
