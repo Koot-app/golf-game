@@ -17002,7 +17002,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
 
       // Which world is showing, and where it sits. The ball never moves from the origin: the hole slides under it.
       function layoutWorld() {
-        const putt = isPutt(), chip = isChip(), green3d = putt || chip, onHole = hp.on;
+        const putt = isPutt(), chip = isChip(), onHole = hp.on;
+        // (HIS STROKE FROM OFF THE GREEN, npcStage: the course as it is, not your green view's stage set; see npcStageSync)
+        const stage = /*<tour>*/npcStage && onHole && (putt || chip) && !!hp.frame/*</tour>*//*arcade: false*/;
+        const green3d = (putt || chip) && !stage;
         puttG.visible = green3d;
         // the range / course sits below the contoured ground: 3 m down for putting, at the chip ground's faded edge for chipping
         const drop = putt ? -3 : chip ? chipBase - 0.05 : 0;
@@ -17023,6 +17026,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             const rise = putt ? hillRiseNear(b) : 0;
             holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 - rise : drop) - ty, -(-b.x * s + b.z * c));
             /*<tour>*/galleryLift(putt ? 3.02 + rise : 0); galleryChipLift(chip ? drop - ty : null);/*</tour>*/          // (THE GALLERY: back up to the green's level, in sight round it)
+          } else if (stage) {                     // (still turned to the cup, as your golfer stands; the ground under your ball at 0, where your ball is)
+            const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), -groundH(b.x, b.z), -(-b.x * s + b.z * c));
+            /*<tour>*/galleryLift(0); galleryChipLift(null);/*</tour>*/
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z);/*<tour>*/ galleryLift(0); galleryChipLift(null);/*</tour>*/ }
           holeGreenG.visible = !green3d;
           if (holeTufts) holeTufts.visible = !green3d;                    // (PROPS: they'd stand up through the green views' ground)
@@ -25149,10 +25156,36 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         npcTrace = { kind: kind === 'chip' ? 'chip' : kind === 'putt' ? 'putt' : 'full', peak: 0, marked: false };
       }
       // a point on the hole -> the world (the ball is the origin; on the green views the green's own frame)
+      // HIS STROKES WHILE YOU'RE IN A GREEN VIEW (user report 2026-12-09: "Sometimes it depicts him hovering in the air.
+      // Sometimes it depicts another green above the existing green that he's hitting on"). Putting or chipping, the
+      // world is a stage set for your eye: your own contoured green (puttG) with the course sunk below it (3 m and more,
+      // putting) and the course's green hidden. The cut to a rival out on the fairway showed the set from outside: your
+      // green floating over the course's, and him stood at your green's height carried out to where he was (9 m up in the
+      // air, 130 yds out on the muni's 1st; chipping, 6 m under the hill). So while he plays anything but a putt from the
+      // green (npcStage), the course is laid out as it is (layoutWorld: no green view, the course's own green, the ground
+      // under your ball at your ball) and the camera cuts there and back. His putts stay on your green view: its
+      // contours are what his putt breaks over. And wherever his ball lies in your green view, it's on the ground you see:
+      // the green, the chip ground, or the course below.
+      let npcStage = false;
+      const npcOnGreen = (hx, hz) => inEllipse(hole.green, hx, hz, 1.35) < 1;
+      const npcStaged = (st) => hp.on && onGreenView() && !!hp.frame && !((st.type === 'putt' || (st.tr && st.tr.putt)) && npcOnGreen(st.from.x, st.from.z));
+      // each frame, before his ball and the camera: the layout his stroke needs. True when it changed (a cut)
+      function npcStageSync() {
+        const a = npc.anim, want = npcTurn && !!a && npcStaged(a.st);
+        if (want === npcStage) return false;
+        npcStage = want; layoutWorld(); camReady = false;
+        if (want) { const st = a.st, tx = st.tr ? st.tr.a[0] : st.to.x - st.from.x, tz = st.tr ? st.tr.a[1] : st.to.z - st.from.z; updateTreeClearance(st.from.x, st.from.z, Math.atan2(tx, -tz) * R2D); }
+        return true;
+      }
       function npcWorld(hx, hz, out) {
         if (onGreenView() && green && hp.frame) {
-          const p = green.fromSurface(hx, hz), onG = isPutt() || inEllipse(hole.green, hx, hz, 1.35) < 1 || (isChip() && inBowl(hx, hz));
-          return out.set(p.x, onG ? green.h(p.x, p.z) : holeG.position.y, p.z);
+          const p = green.fromSurface(hx, hz);
+          if (!npcStage) {
+            if (npcOnGreen(hx, hz) || (isChip() && inBowl(hx, hz))) return out.set(p.x, green.h(p.x, p.z), p.z);
+            const cg = isChip() ? chipGroundH(p.x, p.z) : null;
+            if (cg !== null) return out.set(p.x, cg, p.z);
+          }
+          return out.set(p.x, holeG.position.y + groundH(hx, hz), p.z);       // (the course, where the layout has put it)
         }
         return out.set(hx - hp.ball.x, groundH(hx, hz), hz - hp.ball.z);          // (in a bunker: down in its bowl; HILLS: on the hill)
       }
@@ -25399,7 +25432,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const yd = Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / YD);
         npc.busy = true;
         if (live && st.tr) {                                   // a live 1v1: their stroke as they played it
-          if (!onGreenView()) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.tr.a[0], -st.tr.a[1]) * R2D);
+          if (!onGreenView() || npcStaged(st)) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.tr.a[0], -st.tr.a[1]) * R2D);
           if (st.tr.putt) toast(`${nick} putts from ${Math.max(1, Math.round(Math.hypot(hole.pin.x - st.from.x, hole.pin.z - st.from.z) / FT))} ft`, 1600);
           else toast(`${nick} · ${st.type === 'chip' ? 'chips' : 'plays'} from ${yd} yds to the pin`, 1600);
           return liveReplayStart(st, next);
@@ -25410,7 +25443,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           npc.anim = { st, t: 0, dur: 0.01, land: 0, apex: 0, delay: npc.fast ? 0 : 1.2, next };
           return;
         }
-        if (!onGreenView()) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.to.x - st.from.x, -(st.to.z - st.from.z)) * R2D);   // keep the trees out of the camera's way
+        if (!onGreenView() || npcStaged(st)) updateTreeClearance(st.from.x, st.from.z, Math.atan2(st.to.x - st.from.x, -(st.to.z - st.from.z)) * R2D);   // keep the trees out of the camera's way
         const club = npcClubFor(Math.round(d / YD), st.tee, HOLE.par);
         if (st.type === 'putt') toast(`${nick} putts from ${Math.max(1, Math.round(d / FT))} ft`, 1600);
         else if (live) toast(`${nick} · ${st.type === 'chip' ? 'chips' : 'plays'} from ${yd} yds to the pin`, 1600);
@@ -25422,8 +25455,15 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         npcTrailClear(st.type);
       }
       const npcV = new THREE.Vector3(), npcV2 = new THREE.Vector3(), npcDir = new THREE.Vector3();
-      // each frame: move his ball, draw the trail, end the stroke
+      // each frame: the layout his stroke needs (npcStageSync), then his ball; and when a stroke ended or the next began
+      // in this frame and that changed the layout, his ball again, where the new layout has it
       function updateNpc(dt) {
+        npcStageSync();
+        updateNpcStep(dt);
+        if (npcStageSync()) updateNpcStep(0);
+      }
+      // move his ball, draw the trail, end the stroke
+      function updateNpcStep(dt) {
         // (the rival of a career match, or the friend in a live 1v1: rivalOn)
         const show = rivalOn() && hp.on && !!npc.plan && !npc.holed;
         npcBall.visible = show; npcTrail.visible = npcTracer.group.visible = rivalOn() && hp.on && npcTurn;
@@ -25486,6 +25526,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // (his putt's camera, in his figure's frame: x toward the ball's far side, up, back; zoomAt: the ball's distance
       //  past which it zooms in. My picks)
       const NPC_PUTT_CAM = { x: 0.7, y: 1.6, z: 3.2, zoomAt: 6 };
+      const NPC_CUT = 12;               // (m: the camera farther than this from where it's wanted cuts there; nearer, it glides)
       function npcCameraPose(goalPos, goalLook) {
         const a = npc.anim;
         npcCamAddr = !!(a && a.tr && oppFig && oppFig.T.visible && a.t * a.tr.hz < a.tr.hit + a.tr.hz * 0.35);
@@ -27443,6 +27484,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       const camPos = new THREE.Vector3(0, 3, 6), camQuat = new THREE.Quaternion(), goalPos = new THREE.Vector3(), goalLook = new THREE.Vector3();
       const aimCam = new THREE.PerspectiveCamera();
       let camReady = false;
+      /*<tour>*/let camNpc = false;          // (the camera was on a rival last frame)
+      /*</tour>*/
       let fxAlpha = 0;           // 1 when the camera is settled in the address view, so the swing overlay lines up with the ball
       // HILLS: the terrain's height at the ball on a hole's full shots (the cameras that stand at a fixed height go up and
       // down with it; 0 off a hill, so the flat courses' cameras are where they were)
@@ -27494,7 +27537,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           // (hurried, user report 2026-12-09, "a few visual glitches" in the fast-forward: his swing at 4x is over in
           //  0.4 s, and the camera, gliding from where his last ball came down, was still 60 m off when he struck it, a
           //  speck down the fairway. Hurried, it cuts to him at address instead, as TV cuts between shots)
-          if (npc.fast && npcCamAddr && camPos.distanceTo(goalPos) > 3) camReady = false;
+          // (and unhurried from far off, NPC_CUT: the glide to a rival 130 yds back swept past him, his body filling the
+          //  picture, and through whatever stood between; from close by, his next putt, your shared tee, it still glides)
+          if (npcCamAddr && camPos.distanceTo(goalPos) > (npc.fast ? 3 : NPC_CUT)) camReady = false;
         } else /*</tour>*/if (isPutt()) {
           // The same three states, lower and closer: crouched behind the ball to read it, face-on over the putter to
           // stroke it, a turn of the head down the start line, then watch it roll from behind.
@@ -27594,11 +27639,17 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (hp.on && !onGreenView() && (hole.terr || (/*<tour>*/!npcTurn && /*</tour>*/!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
+        /*<tour>*/// (his turn over: back to you the same way, a cut from far off)
+        if (camNpc && !npcTurn && camPos.distanceTo(goalPos) > NPC_CUT) camReady = false;
+        camNpc = npcTurn;
+        // (his stroke shown on the course from your green view, npcStage: the same, through that layout's turn and level)
+        if (npcStage && hp.on && green && green.toSurface) { const G = green.toSurface(goalPos.x, goalPos.z); goalPos.y = Math.max(goalPos.y, holeG.position.y + groundH(G.x, G.z) + 0.6); }
+        /*</tour>*/
         // (a cut: the zoom too, at once, or a cut from a long flight's zoomed-in look would open on a close-up)
         if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; camera.fov = fovGoal; camera.updateProjectionMatrix(); }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
         fxAlpha = atAddress ? clamp(1.25 - camPos.distanceTo(goalPos) / 0.4, 0, 1) : 0;
-        const isOvh = onGreenView() && state.view === 'overhead';
+        const isOvh = onGreenView() && state.view === 'overhead'/*<tour>*/ && !npcTurn/*</tour>*/;       // (his turn: his camera, whatever view you were in)
         aimCam.up.set(0, isOvh ? 0 : 1, isOvh ? -1 : 0);
         aimCam.position.copy(isOvh ? goalPos : camPos); aimCam.lookAt(goalLook);
         camQuat.slerp(aimCam.quaternion, 1 - Math.exp(-kq * dt));
@@ -28166,7 +28217,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function drawSwingFx() {
         const W = window.innerWidth, H = window.innerHeight, g = fctx;
         g.clearRect(0, 0, W, H);
-        if (onGreenView() && (state.view === 'overhead' || state.view === 'scout')) drawPuttPlan(g, W, H);
+        // (not while a rival plays: your read's labels hung in the air of his picture, user report 2026-12-09)
+        if (onGreenView() && (state.view === 'overhead' || state.view === 'scout')/*<tour>*/ && !npcTurn/*</tour>*/) drawPuttPlan(g, W, H);
         if (swingReplay) drawSwingReplay(g, W, H);
         if (fxAlpha < 0.02) return;
         fxAnchor.set(0, rigY() + BALL_R + ballLift(), 0).project(camera);                 // where the ball sits on screen

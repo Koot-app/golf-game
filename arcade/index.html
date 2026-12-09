@@ -10748,7 +10748,9 @@
       const fmtToPin = (m) => m / YD >= 30 ? `${(m / YD).toFixed(0)} yds` : `${(m / FT).toFixed(0)} ft`;
 
       function layoutWorld() {
-        const putt = isPutt(), chip = isChip(), green3d = putt || chip, onHole = hp.on;
+        const putt = isPutt(), chip = isChip(), onHole = hp.on;
+        const stage = false;
+        const green3d = (putt || chip) && !stage;
         puttG.visible = green3d;
         const drop = putt ? -3 : chip ? chipBase - 0.05 : 0;
         rangeG.visible = !onHole; rangeG.position.y = drop;
@@ -10765,6 +10767,9 @@
             const ty = hole.terr ? hole.terr(b.x, b.z) : 0;
             const rise = putt ? hillRiseNear(b) : 0;
             holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), (putt ? -3.02 - rise : drop) - ty, -(-b.x * s + b.z * c));
+          } else if (stage) {
+            const be = hp.frame.beta, c = Math.cos(be), s = Math.sin(be);
+            holeG.rotation.y = be; holeG.position.set(-(b.x * c + b.z * s), -groundH(b.x, b.z), -(-b.x * s + b.z * c));
           } else { holeG.rotation.y = 0; holeG.position.set(-b.x, 0, -b.z); }
           holeGreenG.visible = !green3d;
           if (holeTufts) holeTufts.visible = !green3d;
