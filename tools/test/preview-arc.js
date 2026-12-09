@@ -77,6 +77,31 @@
   // (user report 2026-12-09: up there the marbles were lost, at Perception 13)
   const ratio = hiSize / lowSize, hRatio = g.chipLookH() / 3;
   say(bVis && bN > 0 && Math.abs(ratio - hRatio) < 0.01 && ratio > 1.9, `and the marbles stay in view up there: ${bN} of them, drawn ${ratio.toFixed(1)}× as big (${(hiSize * 100).toFixed(0)} cm), as much as the camera is higher`);
+  // ---- THE CHIP'S ARC (user request 2026-12-09: "the same design for chipping")
+  st.view = 'scout'; await sleep(1500);
+  const C = g.CHIP_ARC, CT = C.tr;
+  const onMarker = () => { const a = st.aim * Math.PI / 180, P = CT.pts, j = P.length - 3; return Math.hypot(P[j] - Math.sin(a) * st.markDist, P[j + 2] + Math.cos(a) * st.markDist); };
+  const apexOf = () => { let m = 0; for (let i = 1; i < CT.pts.length; i += 3) m = Math.max(m, CT.pts[i]); return m; };
+  const exactNow = () => { const cr = g.chipRead; return g.fmtYd(cr.lo) === g.fmtYd(cr.hi); };
+  const colNow = () => CT.core.material.color.getHex();
+  say(C.shown && CT.n > 10 && onMarker() < 0.05 && apexOf() > 0.8 && colNow() === (exactNow() ? g.ARC.exact : g.ARC.rough), `a chip shows its arc: ${CT.n} points, up to ${apexOf().toFixed(1)} m, coming down ${onMarker().toFixed(3)} m from the landing marker, ${exactNow() ? 'cyan (an exact read)' : 'amber (a band)'}`);
+  const fp = C.land.children[0].geometry.attributes.position.array;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
+  const ma = st.aim * Math.PI / 180, mkx = Math.sin(ma) * st.markDist, mkz = -Math.cos(ma) * st.markDist;
+  say(C.land.visible && mkx > x0 && mkx < x1 && mkz > z0 && mkz < z1, `and its landing area round the marker: ${(x1 - x0).toFixed(2)} × ${(z1 - z0).toFixed(2)} m`);
+  const d0 = st.markDist; g.clampChipMarker(st.aim, d0 + 3); await sleep(500);
+  say(onMarker() < 0.05 && CT.n > 10, `the marker moved 3 m on: the arc follows it (${onMarker().toFixed(3)} m off)`);
+  g.clampChipMarker(st.aim, d0); await sleep(300);
+  const per0 = st.perception; st.perception = 13; await sleep(500);
+  const hiCol = colNow(), hiExact = exactNow(); st.perception = 1; await sleep(500);
+  const loCol = colNow(), loExact = exactNow(); st.perception = per0; await sleep(300);
+  say(hiExact && hiCol === g.ARC.exact && !loExact && loCol === g.ARC.rough, 'Perception 13: an exact read, cyan; Perception 1: a band, amber');
+  const ccam = g.camera.position.clone(); g.tee.worldToLocal(ccam);
+  const cst = g.CLUBS[st.club].stand;
+  say(Math.abs(ccam.x + cst) < 0.2 && ccam.y > 2.5, `the chip's green read: the camera over the golfer's head (${(-ccam.x).toFixed(2)} m left, the golfer at ${cst.toFixed(2)}), ${ccam.y.toFixed(1)} m up`);
+  st.view = 'address'; await sleep(400);
+  const chipAddr = C.shown; st.view = 'scout'; await sleep(300);
+  say(!chipAddr, 'at address: no chip arc');
   out.push(`${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.filter((x) => /^(ok|FAIL)/.test(x)).length}`);
   return out.join('\n');
 })();

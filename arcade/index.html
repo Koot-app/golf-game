@@ -9491,6 +9491,80 @@
           for (const m of [fillM, rimM]) m.material.color.setHex(col);
         }
       }
+      const CHIP_ARC = { every: 120, n: 24, minR: 0.35, rim: 0.12, lift: 0.025, thin: 0.32, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false, spread: new Map() };
+      function chipLandSpread(bs, blurM) {
+        const key = `${chipKeyOf()}|${bs.toFixed(3)}|${swingHistVer}|${state.dex}|${state.composure}`;
+        let s = CHIP_ARC.spread.get(key);
+        if (!s) {
+          const flatG = flatChipView(green.stimp, 'green'), rnd = rng32(31337), su = { ...setup(), chipScale: state.chipScale }, P = [];
+          const landOf = (L) => { const f = createChip(flatG, L, { x: 0, z: 0 }); for (let n = 0; !f.land && f.phase !== 'stopped' && n < 4000; n++) stepChip(f, 1 / 120); return f.land || f.p; };
+          for (let i = 0; i < CHIP_ARC.n; i++) {
+            const sw = spreadSwing(rnd), r = computeImpact({ ...sw, bs: bs * sw.bs }, su, CLUBS[state.club], { ...env() }, rnd);
+            const q = landOf({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: 0 });
+            P.push({ x: q.x, z: q.z });
+          }
+          const nom = landOf(chipLaunch(bs));
+          const mx = P.reduce((a, p) => a + p.x, 0) / P.length, mz = P.reduce((a, p) => a + p.z, 0) / P.length;
+          let sxx = 0, szz = 0, sxz = 0;
+          for (const p of P) { sxx += (p.x - mx) ** 2; szz += (p.z - mz) ** 2; sxz += (p.x - mx) * (p.z - mz); }
+          s = { dx: mx - nom.x, dz: mz - nom.z, sxx: sxx / P.length, szz: szz / P.length, sxz: sxz / P.length };
+          if (CHIP_ARC.spread.size > 60) CHIP_ARC.spread.clear();
+          CHIP_ARC.spread.set(key, s);
+        }
+        return { ...s, ax: spreadAxes(s.sxx, s.szz + (blurM / 2) ** 2, s.sxz) };
+      }
+      function updateChipArc() {
+        const cr = chipRead;
+        const on = isChip() && !!green && !!cr && cr.reach && (['scout', 'overhead'].includes(state.view) || isPeeking()) && !swing.active && !(hp.on && hp.done);
+        if (!CHIP_ARC.tr) {
+          CHIP_ARC.tr = new Tracer(ARC.exact, CHIP_ARC.thin, { glow: ARC.exact, line: 0xffffff, glowOp: 0.2 }, 400);
+          CHIP_ARC.tr.core.material.opacity = 0.85; CHIP_ARC.tr.line.material.opacity = 0.5;
+          puttG.add(CHIP_ARC.tr.group);
+          const [fill, rim] = arcMats(ARC.exact);
+          CHIP_ARC.land = new THREE.Group();
+          for (const mt of [fill, rim]) { const me = new THREE.Mesh(new THREE.BufferGeometry(), mt); me.frustumCulled = false; me.renderOrder = 6; CHIP_ARC.land.add(me); }
+          puttG.add(CHIP_ARC.land);
+        }
+        CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = on;
+        if (!on) return;
+        const now = performance.now();
+        if (now - CHIP_ARC.at < CHIP_ARC.every) return;
+        CHIP_ARC.at = now;
+        const exact = fmtYd(cr.lo) === fmtYd(cr.hi), col = exact ? ARC.exact : ARC.rough, aim = state.aim * D2R, L = state.markDist;
+        const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
+        const key = `${chipSig}|${col}`;
+        if (key !== CHIP_ARC.key) {
+          CHIP_ARC.key = key; const T = CHIP_ARC.tr; T.clear();
+          for (const m of [T.core, T.glow, T.line]) m.material.color.setHex(m === T.line ? 0xffffff : col);
+          const f = createChip(green, { ...chipLaunch(cr.bsTrue), dir: state.aim }, { x: 0, z: 0 }), pts = [{ x: 0, y: 0, z: 0 }];
+          for (let n = 1; !f.land && f.phase !== 'stopped' && f.phase !== 'holed' && n < 4000; n++) { stepChip(f, 1 / 240); if (n % 6 === 0) pts.push({ x: f.p.x, y: f.p.y, z: f.p.z }); }
+          const e = f.land || f.p; pts.push({ x: e.x, y: e.y ?? f.p.y, z: e.z });
+          const el = Math.hypot(e.x, e.z) || 1, th = Math.atan2(mz, mx) - Math.atan2(e.z, e.x), c = Math.cos(th) * L / el, s = Math.sin(th) * L / el, dy = green.h(mx, mz) - pts[pts.length - 1].y;
+          for (const p of pts) { const u = Math.hypot(p.x, p.z) / el; T.add(p.x * c - p.z * s, Math.max(green.h(p.x * c - p.z * s, p.x * s + p.z * c) + 0.02, p.y + dy * u + BALL_R), p.x * s + p.z * c); }
+        }
+        const sp = chipLandSpread(cr.bsTrue, cr.hi - cr.lo), [a1, a2] = sp.ax, rot = (x, z) => ({ x: x * Math.cos(aim) - z * Math.sin(aim), z: x * Math.sin(aim) + z * Math.cos(aim) });
+        const lk = `${key}|${sp.sxx.toFixed(4)},${sp.szz.toFixed(4)},${sp.sxz.toFixed(4)}|${(cr.hi - cr.lo).toFixed(3)}`;
+        if (lk !== CHIP_ARC.landKey) {
+          CHIP_ARC.landKey = lk;
+          const grow = (w) => { const l = Math.hypot(w.x, w.z); return l < CHIP_ARC.minR ? (l > 1e-3 ? { x: w.x / l * CHIP_ARC.minR, z: w.z / l * CHIP_ARC.minR } : { x: CHIP_ARC.minR, z: 0 }) : w; };
+          const U = rot(...Object.values(grow(a1))), V = rot(...Object.values(grow(a2))), d0 = rot(sp.dx, sp.dz), cx = mx + d0.x, cz = mz + d0.z, N = 40;
+          const at = (t, k) => { const x = cx + k * (U.x * Math.cos(t) + V.x * Math.sin(t)), z = cz + k * (U.z * Math.cos(t) + V.z * Math.sin(t)); return [x, green.h(x, z) + CHIP_ARC.lift, z]; };
+          const pos = [], idx = [], rs = [0.001, 0.25, 0.5, 0.75, 1];
+          for (const k of rs) for (let i = 0; i < N; i++) pos.push(...at(i / N * Math.PI * 2, k));
+          for (let j = 0; j < rs.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; idx.push(a, a + N, b, b, a + N, b + N); }
+          const [fillM, rimM] = CHIP_ARC.land.children;
+          fillM.geometry.dispose(); fillM.geometry = new THREE.BufferGeometry(); fillM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fillM.geometry.setIndex(idx);
+          const rp = [], ri = [];
+          for (let i = 0; i < N; i++) {
+            const t = i / N * Math.PI * 2, ox = U.x * Math.cos(t) + V.x * Math.sin(t), oz = U.z * Math.cos(t) + V.z * Math.sin(t), l = Math.hypot(ox, oz) || 1, w = Math.min(CHIP_ARC.rim, l * 0.4);
+            const x1 = cx + ox, z1 = cz + oz, x0 = x1 - ox / l * w, z0 = z1 - oz / l * w;
+            rp.push(x0, green.h(x0, z0) + CHIP_ARC.lift, z0, x1, green.h(x1, z1) + CHIP_ARC.lift, z1);
+            ri.push(i * 2, i * 2 + 1, ((i + 1) % N) * 2, ((i + 1) % N) * 2, i * 2 + 1, ((i + 1) % N) * 2 + 1);
+          }
+          rimM.geometry.dispose(); rimM.geometry = new THREE.BufferGeometry(); rimM.geometry.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rimM.geometry.setIndex(ri);
+        }
+        for (const m of CHIP_ARC.land.children) m.material.color.setHex(col);
+      }
       const faceLine = lineOf([new THREE.Vector3(0, 0.05, -0.06), new THREE.Vector3(0, 0.05, -0.75)], new THREE.LineBasicMaterial({ color: 0xff5d6c, fog: false }));
       tee.add(faceLine);
       const teePeg = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.002, 0.04, 6), new THREE.MeshLambertMaterial({ color: 0xf2e9d0 }));
@@ -13574,7 +13648,7 @@
             const far = Math.max(dist, L), H = chipLookH();
             toWorld(goalPos.set(0, H, 3 + far * 0.1)); onGround(toWorld(goalLook.set(0, 0, -far * 0.55))); fovGoal = 55; kp = 3.5; kq = 8;
           }
-          else { toWorld(goalPos.set(0, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
+          else { toWorld(goalPos.set(-club.stand + SCOUT_CAM.dx, 3.0, 4.8)); onGround(toWorld(goalLook.set(0, 0, -Math.min(dist, Math.max(L, dist * 0.7))))); fovGoal = 50; }
           if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
           const b = ball.position, dist = Math.hypot(b.x, b.z);
@@ -14276,7 +14350,7 @@
         else updateShot(dt);
         animateApproachRead(now);
         animateFlags(now);
-        poseRig(); updateShapeLine();
+        poseRig(); updateShapeLine(); updateChipArc();
         pinBeam.position.set(PINS[state.pin].pos.x, 22, PINS[state.pin].pos.z);
         updateCamera(dt, now);
         if (rig.dbg && rig.dbg.cam) {
@@ -14342,7 +14416,7 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
-        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },
+        SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, CHIP_ARC, chipLandSpread, fmtYd, get chipRead() { return chipRead; }, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
         fullShotGreen, holeStimp, heightCapBallPos,lieFactor, spreadSwing, recordSwing, swingHist, CAL_MAX, renderBag, setMouseLock, flatChipView, treeDeflect, treePart, TREE, previewTrack, previewSide, spreadRatio, dexSpreadAt, lowRunnerHeight, fitApproachWedge, APPROACH,greenInReach, setGreenRead, get greenReadOpen() { return greenRead.open; },
