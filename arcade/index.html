@@ -9422,23 +9422,10 @@
       function lineOf(points, mat) {
         const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), mat); l.computeLineDistances(); return l;
       }
-      const targetLine = lineOf([new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)],
-        new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.85, fog: false }));
-      tee.add(targetLine);
       function teeGroundY(lx, lz) {
         if (!hp.on || !hole.terr || onGreenView()) return 0;
         const a = tee.rotation.y, c = Math.cos(a), s = Math.sin(a), b = hp.ball;
         return groundH(b.x + lx * c + lz * s, b.z - lx * s + lz * c) - rigY();
-      }
-      function dropAimLine() {
-        const on = hp.on && !!hole.terr && !onGreenView(), key = on ? `${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)},${tee.rotation.y.toFixed(4)},${hole.terrT && hole.terrT.green}` : '';
-        if (key === (targetLine.userData.key || '')) return;
-        targetLine.userData.key = key;
-        const pts = on ? Array.from({ length: 111 }, (_, i) => { const z = 0.6 - i * 3; return new THREE.Vector3(0, 0.06 + teeGroundY(0, z), z); })
-          : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
-        targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
-        targetLine.material.fog = on; targetLine.material.needsUpdate = true;
-        ARC.key = '';
       }
       const ARC = { exact: 0x35e0ff, rough: 0xffc24a, every: 120, minR: 1.6, rim: 0.9, grow: 0.08, lift: 0.12, tr: null, land: null, key: '', landKey: '', at: -1e9, shown: false };
       const SCOUT_CAM = { dx: 0, y: 2.6, z: 3.8 };
@@ -9464,7 +9451,7 @@
         ARC.at = now;
         const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tr = previewTrack(state.club);
         const col = r.exact ? ARC.exact : ARC.rough, look = greenLook();
-        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}`;
+        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}|${!!hole.terr}|${hole.terrT && hole.terrT.green}`;
         if (key !== ARC.key) {
           ARC.key = key; ARC.tr.clear();
           for (const m of [ARC.tr.core, ARC.tr.glow, ARC.tr.line]) m.material.color.setHex(m === ARC.tr.line ? 0xffffff : col);
@@ -13512,12 +13499,10 @@
         const stance = putt ? 0 : state.stance, face = putt ? 0 : state.face, ballPos = putt ? 0 : state.ballPos;
         tee.rotation.y = -(flying ? shot.aim : putt && puttRun ? puttRun.aim : state.aim) * D2R;
         tee.position.y = rigY();
-        dropAimLine();
         stanceG.position.set(-club.stand, 0, ballPos * 0.16);
         stanceG.rotation.y = -stance * D2R;
         stanceLine.visible = !putt && state.view === 'address';
         alignStick.visible = !putt;
-        targetLine.visible = !putt && !isChip();
         faceLine.visible = !putt && state.view !== 'flight';
         faceLine.rotation.y = -face * D2R;
         teePeg.visible = lift > 0.01 && !flying;

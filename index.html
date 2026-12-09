@@ -15252,26 +15252,15 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function lineOf(points, mat) {
         const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), mat); l.computeLineDistances(); return l;
       }
-      const targetLine = lineOf([new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)],
-        new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.2, gapSize: 1.2, transparent: true, opacity: 0.85, fog: false }));
-      tee.add(targetLine);
+      // (THE AIM LINE, a white dashed line straight down the aim from the ball, laid along the ground on a hill
+      //  (dropAimLine): removed at the user's request 2026-12-09, "Let's remove the straight dotted aim line", once the
+      //  preview arc showed the shot's own line)
       // HILLS: a point (lx, lz) in the tee's frame (turned to the aim) → the ground's height there, from the ball's (the tee
-      // group stands at it); 0 off a hill. The aim line is laid along the ground (dropAimLine), and the shape's track too.
+      // group stands at it); 0 off a hill. The preview arc comes down onto the ground with it.
       function teeGroundY(lx, lz) {
         if (!hp.on || !hole.terr || onGreenView()) return 0;
         const a = tee.rotation.y, c = Math.cos(a), s = Math.sin(a), b = hp.ball;
         return groundH(b.x + lx * c + lz * s, b.z - lx * s + lz * c) - rigY();
-      }
-      function dropAimLine() {
-        const on = hp.on && !!hole.terr && !onGreenView(), key = on ? `${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)},${tee.rotation.y.toFixed(4)},${hole.terrT && hole.terrT.green}` : '';
-        if (key === (targetLine.userData.key || '')) return;
-        targetLine.userData.key = key;
-        const pts = on ? Array.from({ length: 111 }, (_, i) => { const z = 0.6 - i * 3; return new THREE.Vector3(0, 0.06 + teeGroundY(0, z), z); })
-          : [new THREE.Vector3(0, 0.04, 0.6), new THREE.Vector3(0, 0.04, -330)];
-        targetLine.geometry.dispose(); targetLine.geometry = new THREE.BufferGeometry().setFromPoints(pts); targetLine.computeLineDistances();
-        // (on a hill the lines fade into the haze with the ground: unfogged, the far end ran up a distant bank, bright in the sky)
-        targetLine.material.fog = on; targetLine.material.needsUpdate = true;
-        ARC.key = '';                                                // (the preview arc laid again, on this ground)
       }
       // PREVIEW ARC (user request 2026-12-09: "rework the trajectory line when aiming ... a tracer style. So it's more of
       // a 3D look that shows you the trajectory that the ball would be on. And maybe we can show the landing area as well
@@ -15311,7 +15300,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         // ---- the arc (in the tee's frame: x right, -z down the aim line, from the ball)
         const r = lieRead(state.club), st = stockShot(state.club), k2 = st.carry > 0 ? r.carryMid / st.carry : 1, tr = previewTrack(state.club);
         const col = r.exact ? ARC.exact : ARC.rough, look = greenLook();
-        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}`;
+        const key = `${look}|${tr && tr.length}|${tr && tr[tr.length - 1].x.toFixed(2)}|${tr && tr[tr.length - 1].z.toFixed(2)}|${k2.toFixed(3)}|${col}|${hp.ball.x.toFixed(2)},${hp.ball.z.toFixed(2)}|${tee.rotation.y.toFixed(4)}|${hp.on}|${!!hole.terr}|${hole.terrT && hole.terrT.green}`;     // (and the ground under it)
         if (key !== ARC.key) {
           ARC.key = key; ARC.tr.clear();
           for (const m of [ARC.tr.core, ARC.tr.glow, ARC.tr.line]) m.material.color.setHex(m === ARC.tr.line ? 0xffffff : col);
@@ -27166,12 +27155,10 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const stance = putt ? 0 : state.stance, face = putt ? 0 : state.face, ballPos = putt ? 0 : state.ballPos;      // range-only setup
         tee.rotation.y = -(flying ? shot.aim : putt && puttRun ? puttRun.aim : state.aim) * D2R;
         tee.position.y = rigY();                                    // (BUNKER: standing down in a bunker's bowl)
-        dropAimLine();                                              // (HILLS: the aim line along the ground)
         stanceG.position.set(-club.stand, 0, ballPos * 0.16);      // ball forward in the stance = feet slide back
         stanceG.rotation.y = -stance * D2R;
         stanceLine.visible = !putt && state.view === 'address';
         alignStick.visible = !putt;
-        targetLine.visible = !putt && !isChip();          // chipping has the line to the landing marker instead
         faceLine.visible = !putt && state.view !== 'flight';
         faceLine.rotation.y = -face * D2R;
         teePeg.visible = lift > 0.01 && !flying;
