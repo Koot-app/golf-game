@@ -3836,6 +3836,28 @@
       letter-spacing: .08em;
     }
 
+    /* GRAND SLAM CHAMPION (slamTag): the title by a name, wherever it's shown */
+    .gs-tag {
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 8px;
+      padding: 2px 9px 2px 7px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #f7dc7a, #c9a253);
+      border: 1px solid #7a5a16;
+      color: #3a2a08;
+      font: 700 11px/1.4 Georgia, serif;
+      letter-spacing: .04em;
+      font-style: normal;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .5);
+    }
+
+    #clubhouse .ch-who .gs-tag {
+      font-size: 13px;
+      padding: 3px 11px 3px 8px;
+    }
+
     .ch-kpis {
       margin-left: auto;
       display: flex;
@@ -8922,6 +8944,27 @@
     #mcWin.on {
       display: flex;
       animation: ocIn .4s ease-out;
+    }
+
+    /* (the Grand Slam Champion title, under "Congratulations!") */
+    .mc-title {
+      margin: 2px 0 6px;
+      text-align: center;
+    }
+
+    .mc-title .gs-tag {
+      margin: 0;
+      font-size: 15px;
+      padding: 4px 14px 4px 11px;
+    }
+
+    .mc-title i {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: #8a7440;
     }
 
     #mcFx {
@@ -18974,7 +19017,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           setText('careerStatNote', `Career: ${career.name}'s stats — ${CAREER_STATS.map(([k, n]) => `${n} ${es[k]}${es[k] > career.stats[k] ? ` (+${es[k] - career.stats[k]} caddie)` : ''}`).join(' · ')}. The coach raises them.${cdn ? ` 🧢 ${cdn.short} is on your bag.` : ''}`);
         }
         if (!career) return;
-        setText('chWho', career.name);
+        $('chWho').innerHTML = escH(career.name) + slamTag(slamsOf(career));     // (a Grand Slam Champion's title by the name)
         $('chPw').style.display = session && !adminOk ? '' : 'none';
         $('chAdmin').classList.toggle('on', !!session && adminOk);      // (the server says who the admin is, never the browser)
         if (!session) $('chPwForm').classList.remove('on');
@@ -19485,6 +19528,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function newSeasonCareer(old, held) {
         const c = newCareer(old.name), wins = (old.history || []).filter((h) => h && h.npc && h.net > 0).length;
         c.seed = Number.isInteger(old.seed) ? old.seed : c.seed; c.pvpSeen = (old.pvpSeen || []).slice(-PVP_SEEN);
+        if (slamsOf(old)) c.slams = slamsOf(old);           // (a Grand Slam Champion stays one: slamTag)
         c.past = [...(old.past || []), { season: seasonOf(old), end: (season && season.start) || Date.now(), tierMax: old.tierMax || 1, cash: Math.round(old.cash || 0), rep: old.rep || 0,
           handicap: handicapOf(old), rounds: (old.rounds || []).length, wins, trophies: (old.trophies || []).length, titles: (old.titles || []).length, records: held }].slice(-40);
         return c;
@@ -20149,15 +20193,15 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         // cash you have right now: the server's figure for you is as of your last save). It was the friends you've
         // played the most first. Each friend's record against you is from your history, so it outlasts the list.
         const others = fr.players.filter((p) => p.name.toLowerCase() !== me), mine = fr.players.find((p) => p.name.toLowerCase() === me);
-        const self = { ...(mine || { name: session.name, handicap: handicapOf(career), tierMax: career.tierMax || career.tier || 1, rounds: 0 }), cash: career.cash, trophies: career.trophies || [], me: true };
+        const self = { ...(mine || { name: session.name, handicap: handicapOf(career), tierMax: career.tierMax || career.tier || 1, rounds: 0 }), cash: career.cash, trophies: career.trophies || [], slams: slamsOf(career), me: true };
         const ranked = moneyList(others.length ? [...others, self] : []), myPlace = (ranked.find((p) => p.me) || {}).place || 0;
         const pl = ranked.filter((p) => !p.me).map((p) => ({ ...p, rec: h2h(p.name.toLowerCase()) }));
         const recText = (r) => `${r.w}–${r.l}–${r.h}`;
         const plInfo = (p) => `<i>Handicap ${p.handicap === null || p.handicap === undefined ? `— (${p.rounds || 0} / ${HCP.min} rounds)` : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]}${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)} collection` : ''}</i>`;
         const players = ranked.map((q) => {
-          if (q.me) return `<div class="fr-pl me" data-place="${q.place}"><div>${placeHTML(q.place)}<b>${q.name}</b><span class="fr-you">You</span><em class="fr-cash">${worthHTML(q, '')}</em>${plInfo(q)}</div><div class="fr-btns"></div></div>`;
+          if (q.me) return `<div class="fr-pl me" data-place="${q.place}"><div>${placeHTML(q.place)}<b>${q.name}</b>${slamTag(q.slams, true)}<span class="fr-you">You</span><em class="fr-cash">${worthHTML(q, '')}</em>${plInfo(q)}</div><div class="fr-btns"></div></div>`;
           const p = pl.find((x) => x.name === q.name);
-          return `<div class="fr-pl" data-place="${p.place}"><div>${placeHTML(p.place)}<span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b><em class="fr-cash">${worthHTML(p, '')}</em>${plInfo(p)}`
+          return `<div class="fr-pl" data-place="${p.place}"><div>${placeHTML(p.place)}<span class="fr-dot${p.online ? ' on' : ''}" title="${p.online ? 'Online now' : 'Not online'}"></span><b>${p.name}</b>${slamTag(p.slams, true)}<em class="fr-cash">${worthHTML(p, '')}</em>${plInfo(p)}`
           + `${p.rec.n ? `<i>You vs ${p.name}: ${recText(p.rec)} (won–lost–halved) · <span class="${p.rec.money > 0 ? 'won' : p.rec.money < 0 ? 'lost' : ''}">${p.rec.money > 0 ? '+' : p.rec.money < 0 ? '−' : '±'}${money(Math.abs(p.rec.money))}</span></i>` : ''}</div>`
           + `<div class="fr-btns"><button data-act="visit" data-to="${p.name.toLowerCase()}" title="See ${p.name}'s collection and rivalry wall">🏆 Trophy room</button>`
           + `<button data-act="live" data-to="${p.name.toLowerCase()}" class="live" ${p.online ? `title="Play ${p.name} live, now"` : `disabled title="${p.name} isn't online: send a 1v1 instead"`}>⚡ Live</button>`
@@ -21179,7 +21223,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const keep = typed ? typed.value : '';
         $('hmRoster').innerHTML = L.map((p) => {
           const id = p.name.toLowerCase(), on = homeSel === id, fresh = !p.place;
-          return `<div class="hm-p${on ? ' on' : ''}" data-id="${id}" data-place="${p.place}">${placeHTML(p.place)}${avatarHTML(p.name)}<div><b>${p.name}</b>${p.admin ? '<span class="crown" title="admin">👑</span>' : ''}`
+          return `<div class="hm-p${on ? ' on' : ''}" data-id="${id}" data-place="${p.place}">${placeHTML(p.place)}${avatarHTML(p.name)}<div><b>${p.name}</b>${p.admin ? '<span class="crown" title="admin">👑</span>' : ''}${slamTag(p.slams, true)}`
             + `<i>${fresh ? 'New · no career yet' : `Handicap ${p.handicap === null || p.handicap === undefined ? '—' : fmtHcp(p.handicap)} · ${CAREER.tiers[p.tierMax || 1]} · ${p.rounds || 0} round${p.rounds === 1 ? '' : 's'}`}`
             + `${collectionOf(p.trophies).value ? ` · 🏆 ${money(collectionOf(p.trophies).value)}` : ''}${id === last ? ' · last on this PC' : ''}</i></div>`
             + `<div class="hm-hcp${fresh ? ' none' : ''}"><span>${p.col ? 'Cash + trophies' : 'In the bank'}</span>${fresh ? '<b>—</b>' : worthHTML(p, '')}</div>`
@@ -22261,6 +22305,19 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         { tag: 'ONE OF ONE', id: 'blazer', name: 'Champion\'s tartan blazer', era: 'one of one', price: 50000, art: 'blazer', note: 'From a members\' invitational, long ago. It almost fits.' },
         { tag: '24 CARAT', id: 'goldputter', name: 'The golden putter', era: 'commissioned', price: 75000, art: 'goldputter', note: 'Solid gold head, hand-milled face. It has never missed, because nobody dares putt with it.' },
       ];
+      // GRAND SLAM CHAMPION (user request 2026-12-09: "when you win all 5 invitationals in a row and get the merchandise
+      // deal, I also want you to have some kind of title in your name ... what they call in golf"). In golf, winning
+      // every major is the Grand Slam, so a player who's won every event of one run (merchAfterTour) is a Grand Slam
+      // Champion, "2× Grand Slam Champion" and so on after that. It goes with the name: the clubhouse, the sign-in
+      // screen, the Friends list, a trophy room (and its own trophy on the top shelf). For good: a new season keeps it
+      // (api/_career.js freshCareer; slamsOf is the same there). Mine: the name, the gold tag, keeping it for good.
+      function slamsOf(c) {
+        const n = c && Number.isFinite(c.slams) && c.slams > 0 ? c.slams : c && c.merch && Number.isFinite(c.merch.n) ? c.merch.n : 0;   // (a line from before the count: its own count)
+        return Math.min(99, Math.max(0, Math.floor(n)));
+      }
+      const slamTitle = (n) => (n > 0 ? `${n > 1 ? `${n}× ` : ''}Grand Slam Champion` : '');
+      // the title by a name: a gold tag (short: "Grand Slam" in the lists)
+      const slamTag = (n, short = false) => (n > 0 ? `<span class="gs-tag" title="${slamTitle(n)}: won all ${TOURS.length} invitationals of a run in a row${n > 1 ? `, ${n} times` : ''}">🏆 ${short ? `${n > 1 ? `${n}× ` : ''}Grand Slam` : slamTitle(n)}</span>` : '');
       const EARNED = [
         { id: 'firstwin', name: 'First rival beaten', art: 'cup-bronze', how: 'Win a match against a rival', got: (c) => (c.history || []).some((h) => h.npc && h.net > 0) },
         { id: 'resort', name: 'Club card', art: 'cup-silver', how: 'Open the club circuit', got: (c) => (c.tierMax || 1) >= 2 },
@@ -22270,6 +22327,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         { id: 'bigscore', name: 'The big score', art: 'cup-gold', how: 'Win $1,000 or more in one match or event', got: (c) => (c.history || []).some((h) => h.net >= 1000 && !h.sale) },
         { id: 'single', name: 'Single figures', art: 'cup-silver', how: 'Get your handicap under 10', got: (c) => { const h = handicapOf(c); return h !== null && h < 10; } },
         { id: 'scratch', name: 'Scratch golfer', art: 'cup-gold', how: 'Get your handicap to 0 or better', got: (c) => { const h = handicapOf(c); return h !== null && h <= 0; } },
+        { id: 'slam', name: 'Grand Slam', art: 'bigcup', how: 'Win all five invitationals of one run, in a row', got: (c) => slamsOf(c) > 0 },
       ];
       // the top shelf: the trophies above, then one for each invitational won (career.titles)
       const earnedList = () => [...EARNED, ...TOURS.map((T) => ({ id: `t-${T.id}`, name: `${T.short} champion`, art: T.art, how: `Win ${T.name.replace(/^The /, 'the ')}`,
@@ -22435,7 +22493,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const C = trophyView || career, visiting = !!trophyView;
         const own = C.trophies || [], col = collectionOf(own), earned = earnedList().filter((t) => t.got(C)).length;
         setText('trCash', visiting ? '' : money(career.cash));
-        setText('trLead', visiting ? `${C.name}'s trophy room` : 'The trophy room');
+        $('trLead').innerHTML = (visiting ? `${escH(C.name)}'s trophy room` : 'The trophy room') + slamTag(slamsOf(C));     // (a Grand Slam Champion's title)
         setText('trBagTag', visiting ? `🎒 ${C.name}'s bag` : '🎒 Your bag');     // the golf bag in the room
         $('trBagSpot').style.visibility = !visiting || (C.gear && C.gear.bag) ? '' : 'hidden';
         $('trBack').textContent = visiting ? 'Back to Friends (Esc)' : 'Back to the clubhouse (Esc)';
@@ -24471,6 +24529,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const out = { n: run.length, grew: run.length > before.length, lost: won ? 0 : before.length, start: false, more: false };
         if (won && run.length >= TOURS.length) {
           const m = career.merch;
+          career.slams = slamsOf(career) + 1;                  // (a Grand Slam Champion: the title by your name, slamTag)
           out.start = true; out.more = merchOn();
           if (out.more) { m.days += MERCH.days; m.n = (m.n || 1) + 1; }
           else career.merch = { at: Date.now(), days: MERCH.days, paid: 0, total: 0, n: ((m && m.n) || 0) + 1 };
@@ -24557,6 +24616,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         $('mcCard').innerHTML = `<div class="oc-kick">A clean sweep${T ? ` · after the ${T.short}` : ''}</div>`
           + `<div class="mc-cups">${TOURS.map((E, i) => `<div class="mc-cup" style="animation-delay:${(0.15 + i * 0.16).toFixed(2)}s">${artSvg(E.art)}<em>✓</em>${E.short}</div>`).join('')}</div>`
           + '<div class="oc-big">Congratulations!</div>'
+          + `<div class="mc-title">${slamTag(slamsOf(career))}<i>Your title, by your name for good</i></div>`
           + `<div class="oc-sub">${escH(career.name)}, you won all ${TOURS.length} invitationals in a row${c.more ? ', again' : ''}. ${c.more ? 'Your own line runs on' : 'Now your name goes on your own line'}:</div>`
           + `<div class="mc-kit"><div class="cer-rays"></div>${merchKit()}</div>`
           + `<div class="cer-plate">${escH(merchName())}</div>`
@@ -27949,7 +28009,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, slamsOf, slamTitle, slamTag, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         TRACE, luxInHand, ringOf, pureOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)

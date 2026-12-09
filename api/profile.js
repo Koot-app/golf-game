@@ -170,7 +170,7 @@ const signedIn = (id) => redis([['HSET', `golf:user:${id}`, 'lastLogin', String(
 // A small summary of each player (golf:sum:<id>), for the sign-in screen and Friends lists, so they no longer read every
 // player's whole career (up to 200 of them, each up to 250,000 characters) on every call. Written with each save here,
 // and by updateCareer (payouts, wall sales); a player without one yet gets it worked out once from their career.
-const { summaryOf } = require('./_career');
+const { summaryOf, slamsOf } = require('./_career');
 const putSummary = (id, c) => redis([['SET', `golf:sum:${id}`, JSON.stringify(summaryOf(c, id))]]);
 // (a summary from a season that has ended reads as a new career: its player hasn't been back since it started)
 const seasonSum = (s, S) => (s && (s.season || 1) < S.no ? { ...s, tierMax: 1, cash: FRESH.cash, rep: 0, handicap: null, rounds: 0, trophies: [], season: S.no } : s);
@@ -399,7 +399,7 @@ module.exports = async (req, res) => {
       const names = noSum.length ? await redis(noSum.map((p) => ['HGET', `golf:user:${p}`, 'name'])) : [];
       const players = list.map((p, i) => {
         const s = sums[i];
-        if (s) return NAME_RE.test(String(s.name)) ? { name: s.name, tierMax: s.tierMax, cash: s.cash, handicap: s.handicap, rounds: s.rounds, last: s.last, admin: isAdmin(p), trophies: s.trophies } : null;
+        if (s) return NAME_RE.test(String(s.name)) ? { name: s.name, tierMax: s.tierMax, cash: s.cash, handicap: s.handicap, rounds: s.rounds, last: s.last, admin: isAdmin(p), trophies: s.trophies, slams: s.slams || 0 } : null;
         const n = names[noSum.indexOf(p)];                   // (an admin who hasn't played yet: a name and nothing else)
         return NAME_RE.test(String(n)) ? { name: n, tierMax: 1, cash: null, handicap: null, rounds: 0, last: 0, admin: isAdmin(p) } : null;
       }).filter(Boolean);
@@ -586,7 +586,7 @@ module.exports = async (req, res) => {
           result: { kind: ch.result.kind, winner: ch.result.winner, loser: ch.result.loser, line: ch.result.line, net: ch.result.net } };
       });
       return send(200, { player: {
-        name: c.name, trophies: tro(c), titles: arr(c.titles).filter((x) => x && typeof x === 'object').slice(-40).map((x) => ({ id: String(x.id || '').slice(0, 40), date: num(x.date), score: num(x.score) })), tierMax: tierOf(c.tierMax),
+        name: c.name, trophies: tro(c), titles: arr(c.titles).filter((x) => x && typeof x === 'object').slice(-40).map((x) => ({ id: String(x.id || '').slice(0, 40), date: num(x.date), score: num(x.score) })), tierMax: tierOf(c.tierMax), slams: slamsOf(c),
         rounds: goodRounds(c).slice(-10).map((r) => ({ gross: r.gross, par: r.par, tier: r.tier, date: r.date })),
         history: hist, showcase: { hide: strs(sc.hide, 300), cards: cids, destroyed: strs(sc.destroyed, 300) }, cards,
         // their gear, for "their bag" (the clubs and models, the putter, the caddie and the stats; still no cash)
@@ -693,7 +693,7 @@ module.exports = async (req, res) => {
       // (online: for a live 1v1, the friend must be here now. One GET a player: the same "seen" the admin page reads)
       const [sums, seen] = await Promise.all([summaries(list), mget(list.map((p) => `golf:seen:${p}`))]), now = Date.now();
       const players = sums.map((s, i) => (s ? { ...s, online: +seen[i] > now - ONLINE_MS } : s)).filter((s) => s && NAME_RE.test(String(s.name)))     // (audit 3.3: the summaries)
-        .map((s) => ({ name: s.name, tierMax: s.tierMax, cash: s.cash, rep: s.rep, handicap: s.handicap, rounds: s.rounds, trophies: s.trophies, online: s.online }));
+        .map((s) => ({ name: s.name, tierMax: s.tierMax, cash: s.cash, rep: s.rep, handicap: s.handicap, rounds: s.rounds, trophies: s.trophies, online: s.online, slams: s.slams || 0 }));
       return send(200, { players });
     }
     if (action === 'password') {                             // change your password (audit 3.7)

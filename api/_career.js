@@ -53,10 +53,14 @@ function normCareer(c) {
   return c;
 }
 
+// GRAND SLAM CHAMPION (user request 2026-12-09: winning all five invitationals in a row, the merchandise line, should
+// put "some kind of title in your name"): how many times a career has done it (index.html slamsOf: the same). For
+// good: a new season keeps it (freshCareer). A career from before the count: its line's count (merch.n).
+const slamsOf = (c) => Math.min(99, Math.max(0, Math.floor(num(c && c.slams) || (obj(c && c.merch) ? num(c.merch.n) : 0))));
 // a player's summary for the lists (audit 3.3: the sign-in screen and Friends read these, not the whole careers)
 const summaryOf = (c, id) => ({
   id, name: plain(c.name).slice(0, 12), tierMax: tierOf(c.tierMax), cash: num(c.cash), rep: num(c.rep), handicap: handicapOf(c),
-  rounds: goodRounds(c).length, last: num(c.stamp), trophies: strs(c.trophies, 40), season: seasonOf(c),
+  rounds: goodRounds(c).length, last: num(c.stamp), trophies: strs(c.trophies, 40), season: seasonOf(c), slams: slamsOf(c),
 });
 
 // a settled challenge's result from one player's side: the word their history line starts with
@@ -114,7 +118,7 @@ const seasonLine = (c, end, held) => ({
 function freshCareer(old, S, held = []) {
   const now = Date.now();
   return {
-    v: 1, name: old.name, seed: Number.isInteger(old.seed) ? old.seed : (Math.random() * 2 ** 31) >>> 0, season: S.no,
+    v: 1, name: old.name, seed: Number.isInteger(old.seed) ? old.seed : (Math.random() * 2 ** 31) >>> 0, season: S.no, slams: slamsOf(old),
     past: [...arr(old.past).filter(obj), seasonLine(old, S.start || now, held)].slice(-40),
     cash: FRESH.cash, rep: FRESH.rep, tier: FRESH.tier, tierMax: FRESH.tier, stats: { ...FRESH.stats },
     bag: { ...FRESH.bag }, snapped: [], putter: FRESH.putter, out: [], putters: [FRESH.putter], spares: [],
@@ -154,5 +158,5 @@ function unbringTrophies(c) {
   return c;
 }
 
-module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, invPairs, COURSES,
+module.exports = { arr, num, tierOf, plain, strs, goodRounds, HCP, handicapOf, normCareer, outcomeFor, summaryOf, slamsOf, invPairs, COURSES,
   seasonOf, FRESH, freshCareer, recKey, TROPHY_BASE, TRO, troStart, troWeek, troPrice, troSell, unbringTrophies };

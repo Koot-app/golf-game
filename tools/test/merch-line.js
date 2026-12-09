@@ -42,6 +42,8 @@
   say(!!m && m.days === 10 && m.paid === 0 && !!C().mcCall && g.merchRun().length === 0 && g.merchOn(),
     `the fifth: the line starts (10 days, nothing paid yet), the agent is waiting, the run starts again · "${(r.msg.match(/👕.*/) || [''])[0]}"`);
   say(r.t.outcome.mc && r.t.outcome.mc.start, 'the payoff screen has it (outcome.mc)');
+  // GRAND SLAM CHAMPION (user request 2026-12-09: "some kind of title in your name"): the clean sweep makes you one
+  say(C().slams === 1 && g.slamsOf(C()) === 1 && g.slamTitle(1) === 'Grand Slam Champion', `the title: ${g.slamTitle(g.slamsOf(C()))}`);
   // ---- the clubhouse: the clean sweep's own screen (user request 2026-12-07: "some way to congratulate a player for
   //      winning all invitationals in a row and receiving the merchandise sponsor thing"), with the first day's royalties
   const cashWin = C().cash;
@@ -53,6 +55,9 @@
     `the clubhouse congratulates: "${$('mcCard').querySelector('.oc-big').textContent}" · "${$('mcCard').querySelector('.oc-sub').textContent}" · "${$('mcCard').querySelector('.cer-plate').textContent}"`);
   say($('mcCard').querySelectorAll('.mc-cup svg g').length === 5 && g.TOURS.every((T) => card.includes(T.short)) && !!$('mcCard').querySelector('.mc-kit svg text') && $('mcFx').children.length > 20,
     'the run\'s five trophies by name, the collection\'s shirt and cap with the initial on them, confetti');
+  const mt = $('mcCard').querySelector('.mc-title');
+  say(!!mt && /🏆 Grand Slam Champion/.test(mt.textContent) && /for good/.test(mt.textContent), `the screen gives you the title: "${mt ? mt.innerText.replace(/\s+/g, ' ') : ''}"`);
+  say(/Grand Slam Champion/.test($('chWho').textContent) && $('chWho').textContent.startsWith(C().name), `and it goes by your name in the clubhouse: "${$('chWho').innerText.replace(/\s+/g, ' ')}"`);
   say(C().cash - cashWin === 50000 && m.paid === 1 && !C().mcCall && /\+\$50,000 today · day 1 of 10/i.test(card), `the first day paid there and then: +${C().cash - cashWin}, day ${m.paid} of ${m.days}; shown once`);
   // (J in the lobby goes out to the range: not while this is up)
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true })); await sleep(300);
@@ -78,6 +83,7 @@
   // (its screen: "again", ten more days, and Enter puts it away)
   g.openClubhouse(); await sleep(1200);
   card = text();
+  say(C().slams === 2 && /2× Grand Slam Champion/.test($('mcCard').querySelector('.mc-title').textContent) && /2× Grand Slam Champion/.test($('chWho').textContent), 'twice: "2× Grand Slam Champion", on the screen and by the name');
   say(up() && /in a row, again\./.test(card) && /\+10 days/.test(card) && /17 still to come/i.test(card) && /adding 10 more days/.test(card) && /Keep it running/.test(card) && !C().mcCall, `the screen for it: "${$('mcCard').querySelector('.oc-sub').textContent}"`);
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true })); await sleep(300);
   const lifted = $('mcCard').classList.contains('lift'); await sleep(1300);
@@ -88,6 +94,10 @@
   const t = { id: 'palmproam', tier: 2, no: 99, salt: 7, holes: [], paid: true, settled: false };
   g.round.tour = t; g.confirmWithdraw(); g.round.tour = null;
   say(g.merchRun().length === 0, `a withdrawal ends the run: ${run()}`);
+  // the trophy room: the title by the name, the Grand Slam on the top shelf; a line from before the count still counts
+  g.openTrophies(); await sleep(400);
+  say(/2× Grand Slam Champion/.test($('trLead').textContent) && /Grand Slam\s*Win all five invitationals of one run, in a row/.test($('trList').innerText.replace(/\s+/g, ' ')), 'the trophy room: the title by the name, and the Grand Slam among the trophies earned');
+  say(g.slamsOf({ merch: { n: 1 } }) === 1 && g.slamsOf({}) === 0 && g.slamTag(0) === '' && /🏆 Grand Slam</.test(g.slamTag(1, true)), 'a career whose line came before the count is one too; none, no tag; the lists\' short tag');
   out.push(`(cash ${cash0} → ${C().cash})`);
   return out.join('\n');
 })()
