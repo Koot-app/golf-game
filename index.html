@@ -22366,8 +22366,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         ctLast.key = key;
         let t;
         if (mode === 'full') {
-          const { wind, pin } = caddieShotTalk(c, su, club), L = caddieLieTalk(c, su, club, !!pin && pin.ic === '🚩');
-          t = { lie: state.slope !== 'flat' && state.lie !== 'fairway' && LIES[state.lie] ? LIES[state.lie].name : '', head: L.head, rows: [L.row, wind, pin] };
+          const { wind, elev, pin } = caddieShotTalk(c, su, club), L = caddieLieTalk(c, su, club);
+          t = { lie: state.slope !== 'flat' && state.lie !== 'fairway' && LIES[state.lie] ? LIES[state.lie].name : '', head: L.head, rows: [L.row, wind, elev, pin] };
         } else t = mode === 'putt' ? caddiePuttTalk(c) : caddieChipTalk(c);
         if (!t) { el.classList.remove('talk'); return; }
         setText('ctWho', `🧢 ${c.short} ${caddieDots(caddieReadLv(c, mode !== 'full'))}${t.lie ? ` · ${t.lie}` : ''}`);
@@ -22399,58 +22399,101 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // (the wind relative to your line, as a tag: the arrow points where it blows, up the screen toward the target)
       const CT_WIND_WORDS = ['Into', 'Into, off R', 'From R', 'Helping, off R', 'Helping', 'Helping, off L', 'From L', 'Into, off L'];
       const CT_WIND_ARROW = ['↓', '↙', '←', '↖', '↑', '↗', '→', '↘'];
-      const ctYds = (n, unit = 'yds') => `${n < 0 ? '−' : '+'}${Math.abs(n)} ${unit}`;
+      // GENERAL TIPS, NOT ANSWERS (user request 2026-12-10: "Right now it's too accurate. I think I want it to be more
+      // general ... you're hitting uphill, or ... the pin is uphill from here, the pin's downhill ... That doesn't really
+      // tell the player exactly what to do ... any ideas for other general tips that might just kind of help the player
+      // rather than direct them ... in chipping right now, it's too good. In putting, it's probably too good. It does the
+      // work for you"). Every tip now says what the shot is like, in words, and never a number to set: no yards, feet or
+      // inches, no club to pick, no marker to move. The caddie's reads are still off by their tier (caddieErr) before
+      // they're put into words, so a cheap caddie can call a slight slope level, or a fair break a touch.
+      // A full shot: the lie, the wind, the ground to the target (caddieElevTalk) and the green (caddieGreenTalk).
       function caddieShotTalk(c, su, club) {
         const s = stockShot(state.club), r = caddieClubRead(c, state.club);
         const mph = Math.max(0, Math.round(state.windMph * (1 + caddieErr(c, 'wind')))), rel = (((state.windDir + 40 * caddieErr(c, 'windDir') - state.aim) % 360) + 360) % 360;
-        let dC = 0, dT = 0, wind;
+        let dT = 0, wind;
         if (!mph) wind = { ic: '💨', c: [ctC('Calm', 'good')] };
         else {
-          // (the dial already says where it's from: the caddie says what it does to the flight)
+          // (the dial already says where it's from: the caddie says what it does to the flight, in words)
           const { f } = stockFlightOf(state.club, su, 1, false, false, windVector(mph, rel));
-          dC = Math.round(f.carry / YD - s.carry); dT = Math.round(Math.hypot(f.p.x, f.p.z) / YD - s.total);
+          const dC = Math.round(f.carry / YD - s.carry); dT = Math.round(Math.hypot(f.p.x, f.p.z) / YD - s.total);
           const dS = Math.round(f.p.x / YD - s.side), dA = f.apex / YD - s.apex, k = Math.round(rel / 45) % 8;
           const moves = Math.abs(dC) >= 3 || Math.abs(dS) >= 2;
           wind = { ic: '💨', c: [ctC(`${CT_WIND_ARROW[k]} ${CT_WIND_WORDS[k]}`),
             !moves ? ctC('Hardly moves it', 'good') : null,
-            Math.abs(dC) >= 3 ? ctC(ctYds(dC), 'warn') : null,
-            Math.abs(dS) >= 2 ? ctC(`Drifts ${dS < 0 ? '←' : '→'} ${Math.abs(dS)} yds`, 'warn') : null,
+            dC <= -3 ? ctC(dC <= -10 ? 'Knocks it way down' : 'Knocks it down', 'warn') : dC >= 3 ? ctC(dC >= 10 ? 'Carries a lot further' : 'Carries further', 'warn') : null,
+            Math.abs(dS) >= 2 ? ctC(`Pushes it ${dS < 0 ? 'left' : 'right'}`, 'warn') : null,
             moves && dA >= 1 ? ctC('Balloons', 'warn') : moves && dA <= -1 ? ctC('Flies flatter') : null,
-            Math.abs(dS) >= 4 ? ctC(`Aim ${dS < 0 ? 'right' : 'left'}`, 'do') : null,
             dC <= -6 && state.height >= 0 ? ctC('Keep it low', 'do') : null] };
         }
-        const P = Math.round(pinDist() / YD), carry = Math.round(r.carry + dC), total = Math.round(r.total + dT);
-        let pin = null;
-        if (P <= total + 12) {           // going at it (holeAim's test, with the wind); judged on where it finishes, between carry and roll
-          const off = Math.round((carry + total) / 2 - P);
-          pin = { ic: '🚩', c: [ctC(`Pin ${P}`), ctC(`Carries ${carry}${carry < P - 6 && off >= -6 ? ' + runs up' : ''}`),
-            off < -6 ? ctC('▲ More club', 'do') : off > 6 ? ctC('▼ Less club', 'do') : ctC('✓ Good club', 'good')] };
-        } else if (wetOnLine(state.club)) pin = { ic: '💧', c: [ctC('Water in reach', 'bad'), ctC('Lay back', 'do')] };
-        else if (!(hp.onTee && HOLE.par > 3)) {         // short of it, and a club in the bag would get there
-          let reach = false;
-          for (let i = 0; i < state.club && !reach; i++) reach = canUseClub(i) && clubFit(CLUBS[i], state.lie, isTeed(CLUBS[i])).s <= 0.02 && caddieClubRead(c, i).total + dT + 12 >= P;
-          if (reach) pin = { ic: '🚩', c: [ctC(`Pin ${P}`), ctC(`Carries ~${carry}`), ctC('▲ More club', 'do')] };
-        }
-        return { wind, pin };
+        // going at the pin (holeAim's test, with the wind): its ground and the green; laying up: its landing's ground
+        const goingAt = pinDist() / YD <= r.total + dT + 12, total = (r.total + dT) * YD;
+        const a = heading(state.aim), target = goingAt ? hole.pin : { x: hp.ball.x + a.x * total, z: hp.ball.z + a.z * total };
+        const elev = caddieElevTalk(c, target, goingAt);
+        const pin = goingAt ? caddieGreenTalk(c) : wetOnLine(state.club) ? { ic: '💧', c: [ctC('Water in reach', 'bad')] } : null;
+        return { wind, elev, pin };
       }
-      // the lie: { head, row }. (pinTalk: the pin's row says the club, so the lie's row leaves out the carry and its own
-      // more or less club, which the pin's row has counted)
-      function caddieLieTalk(c, su, club, pinTalk) {
+      // THE GROUND TO THE TARGET (the user's own example, 2026-12-10): how much higher or lower the pin (or, laying up,
+      // where the ball comes down) stands than the ball, as the caddie reads it, in words: level under CT_ELEV[0] m, then
+      // slightly, then up- or downhill, then well up- or downhill past CT_ELEV[2], and what it does: plays longer or
+      // shorter. Nothing on a flat course.
+      const CT_ELEV = [1.5, 4, 10];
+      function caddieElevTalk(c, T, atPin) {
+        if (!hole.terr) return null;
+        const b = hp.ball, dh = (groundH(T.x, T.z) - groundH(b.x, b.z)) * (1 + caddieErr(c, 'elev')) + 0.8 * caddieErr(c, 'elev2'), h = Math.abs(dh);
+        const what = atPin ? 'Pin' : 'Landing';
+        if (h < CT_ELEV[0]) return { ic: '⛰', c: [ctC(`${what} level with you`, 'good')] };
+        const up = dh > 0, how = h < CT_ELEV[1] ? 'slightly ' : h >= CT_ELEV[2] ? 'well ' : '';
+        return { ic: up ? '⬈' : '⬊', c: [ctC(`${what} ${how}${up ? 'uphill' : 'downhill'}`), ctC(up ? 'Plays longer' : 'Plays shorter', 'warn'),
+          !up && h >= CT_ELEV[1] && atPin ? ctC('Hangs in the air', 'warn') : null] };
+      }
+      // THE GREEN, going at the pin: where the pin sits on it (front, back, left, right, from where you stand), what's
+      // around it (sand, water, out of bounds), and the safe side to miss on: where there's no trouble, the green's
+      // bigger side first. (The kind of thing a caddie says: "pin's tucked left behind the bunker, bail out right")
+      function caddieGreenTalk(c) {
+        const g = hole.green, P = hole.pin, b = hp.ball, d = Math.hypot(P.x - b.x, P.z - b.z) || 1;
+        const fx = (P.x - b.x) / d, fz = (P.z - b.z) / d, rx = -fz, rz = fx;              // toward the pin, and to its right
+        const sides = { short: [-fx, -fz], long: [fx, fz], left: [-rx, -rz], right: [rx, rz] };
+        const edge = ([ux, uz]) => { let k = 0; while (k < 80 && inEllipse(g, P.x + ux * k, P.z + uz * k) < 1) k += 0.5; return k; };
+        const E = Object.fromEntries(Object.entries(sides).map(([k, v]) => [k, edge(v)]));
+        // trouble on each side: within 7 m of the green's edge, either side of straight out by up to 30°
+        const trouble = {};
+        for (const [k, [ux, uz]] of Object.entries(sides)) {
+          for (const off of [-30, -15, 0, 15, 30]) {
+            const cs = Math.cos(off * D2R), sn = Math.sin(off * D2R), vx = ux * cs - uz * sn, vz = ux * sn + uz * cs;
+            for (let m = 1; m <= E[k] + 7; m += 1) {
+              const s = surfaceAt(P.x + vx * m, P.z + vz * m);
+              const t = s === 'water' ? 'water' : s === 'ob' ? 'ob' : s === 'bunker' || s === 'fbunker' ? 'sand' : null;
+              if (t && (!trouble[k] || t !== 'sand')) trouble[k] = t;
+            }
+          }
+        }
+        // where the pin sits: its distance in from each edge against the green's size that way
+        const along = (E.long - E.short) / Math.max(1, E.long + E.short), across = (E.right - E.left) / Math.max(1, E.left + E.right);
+        const spot = [along < -0.3 ? 'back' : along > 0.3 ? 'front' : '', across < -0.3 ? 'right' : across > 0.3 ? 'left' : ''].filter(Boolean).join('-');
+        const tagOf = { sand: 'Sand', water: 'Water', ob: 'OB' };
+        const tr = ['short', 'long', 'left', 'right'].filter((k) => trouble[k]).map((k) => ctC(`${tagOf[trouble[k]]} ${k}`, trouble[k] === 'sand' ? 'warn' : 'bad'));
+        // the safe side: no trouble there, the green's roomier side first
+        const safe = Object.keys(sides).filter((k) => !trouble[k]).sort((p, q) => E[q] - E[p])[0];
+        const tucked = spot && spot.split('-').some((k) => trouble[{ back: 'long', front: 'short', left: 'left', right: 'right' }[k]]);
+        return { ic: '🚩', c: [ctC(spot ? `Pin ${tucked ? 'tucked ' : ''}${spot}` : 'Pin in the middle', tucked ? 'warn' : ''), ...tr,
+          !tr.length ? ctC('No trouble round it', 'good') : safe ? ctC(`Miss ${safe}`, 'do') : ctC('Trouble all round', 'bad')] };
+      }
+      // the lie: { head, row }. (2026-12-10: in words only, no yards and no club to take)
+      function caddieLieTalk(c, su, club) {
         // a flat lie (user 2026-12-04, "I don't see the caddy tips": sloped lies are only 1 in 10 on most courses, so
-        // the caddie reads every full shot): the kind of lie, what it does, and this club's carry from it
+        // the caddie reads every full shot): the kind of lie and what it does
         if (state.slope === 'flat' || !SLOPES[state.slope]) {
-          const r = caddieClubRead(c, state.club), carry = pinTalk ? null : ctC(`Carries ${state.lie === 'fairway' ? '' : '~'}${Math.round(r.carry)}`);
           const sand = [ctC('Ball first', 'do'), ctC('Quiet legs', 'do')];
           const FLAT = {
             fairway: hp.onTee ? ['On the tee', '⛳', [ctC('Teed up', 'good')]] : ['Fairway, flat', '✓', [ctC('Good lie', 'good')]],
             light: ['Light rough', '🌿', [ctC('Less spin', 'warn'), ctC('Comes out hot, runs', 'warn')]],
-            heavy: ['Heavy rough', '🌾', [ctC('Slow and low', 'warn'), ...(club.loft < 30 ? [ctC('Too much club', 'bad'), ctC('Get it back in play', 'do')] : [pinTalk ? null : ctC('More club', 'do')])]],
+            heavy: ['Heavy rough', '🌾', [ctC('Slow and low', 'warn'), ...(club.loft < 30 ? [ctC('Long clubs struggle', 'bad'), ctC('Get it back in play', 'do')] : [ctC('Comes up short', 'warn')])]],
             hardpan: ['Tight lie', '▦', [ctC('Pick it clean', 'do'), ctC('Ball first', 'do')]],
             fbunker: ['Fairway bunker', '⛱', sand],
             bunker: ['In the sand', '⛱', sand],
           };
           const [head, ic, tags] = FLAT[state.lie] || FLAT.fairway;
-          return { head, row: { ic, c: [...tags, carry] } };
+          return { head, row: { ic, c: tags } };
         }
         // this club's stock shot off this lie, against the same swing off a flat one (yds)
         const s = stockShot(state.club), { f } = stockFlightOf(state.club, su, 1, false, true), k = 1 + caddieErr(c, 'slope');     // (k: the caddie's read)
@@ -22460,83 +22503,57 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         let head, ic, tags;
         if (cat === 'up') {
           head = 'Uphill lie'; ic = '↗';
-          tags = [ctC('Flies high, lands soft'), dC < -1 ? ctC(ctYds(dC), 'warn') : null, dC <= -5 && !pinTalk ? ctC('More club', 'do') : null];
+          tags = [ctC('Flies high, lands soft'), dC <= -3 ? ctC('Plays longer', 'warn') : null];
         } else if (cat === 'down') {
           head = 'Downhill lie'; ic = '↘';
-          tags = [ctC('Low, runs'), dC < -2 ? ctC(ctYds(dC, 'carry'), 'warn') : dT > 1 ? ctC(ctYds(dT), 'warn') : null,
-            dC >= -2 && dT >= 5 && !pinTalk ? ctC('Less club', 'do') : null, ctC('Stay down', 'do')];
+          tags = [ctC('Low, runs'), dC < -2 ? ctC('Carries less', 'warn') : dT > 1 ? ctC('Runs out', 'warn') : null, ctC('Stay down', 'do')];
         } else {
           const above = cat === 'above';
           head = `Ball ${above ? 'above' : 'below'} feet`; ic = above ? '↰' : '↱';
-          tags = [ctC(above ? 'Starts left, draws' : 'Starts right, fades', 'warn'), Math.abs(dS) >= 1 ? ctC(`${above ? '←' : '→'} ${Math.abs(dS)} yds`, 'warn') : null,
-            ctC(`Aim ${above ? 'right' : 'left'}`, 'do')];
+          tags = [ctC(above ? 'Starts left, draws' : 'Starts right, fades', 'warn'), ctC(`Aim ${above ? 'right' : 'left'}`, 'do')];
         }
         // the other way the ground runs, when it's enough to matter
-        if ((cat === 'up' || cat === 'down') && Math.abs(dS) >= 3) tags.push(ctC(`Drifts ${dS < 0 ? '←' : '→'} ${Math.abs(dS)} yds`, 'warn'));
-        else if ((cat === 'above' || cat === 'below') && Math.abs(sd.up) >= 2 && Math.abs(dC) >= 3) tags.push(sd.up > 0 ? ctC(`Uphill too: ${ctYds(-Math.abs(dC))}`, 'warn') : ctC('Downhill too: runs', 'warn'));
+        if ((cat === 'up' || cat === 'down') && Math.abs(dS) >= 3) tags.push(ctC(`Drifts ${dS < 0 ? 'left' : 'right'}`, 'warn'));
+        else if ((cat === 'above' || cat === 'below') && Math.abs(sd.up) >= 2 && Math.abs(dC) >= 3) tags.push(sd.up > 0 ? ctC('Uphill too: plays longer', 'warn') : ctC('Downhill too: runs', 'warn'));
         return { head: `${head} · ${how}`, row: { ic, c: tags } };
       }
-      // THE CADDIE ON A CHIP (user request 2026-12-04: "have the caddy give tips for chipping and putting as well"): this
-      // landing spot, club and chip, struck as stock, played through the real green (its slopes, the fringe, the
-      // flagstick) and the wind as the caddie reads it: where it finishes against the pin, and where to land it instead
-      // (the spot moved by the miss, a few times over). Their read of the finish and of the move is off by their greens
-      // read (caddieErr).
+      // THE CADDIE ON A CHIP (user request 2026-12-04: "have the caddy give tips for chipping and putting as well"; made
+      // general 2026-12-10, "in chipping right now, it's too good ... it does the work for you": it played your landing
+      // spot through the green and told you where it finished and how far to move it). Now a read of the green, in
+      // words: the run in to the hole (up or down, the last few metres), the break at the hole, how much green there is
+      // to land on, the lie and a bunker's lip, and the green's speed. Where to land it is yours to judge. The slopes are
+      // the caddie's read (caddieErr, greens), so a cheap caddie can miss a slight one.
       const CT_CHIP_LIE = {
         light: { ic: '🌿', c: [ctC('Less spin', 'warn'), ctC('Releases', 'warn')] }, heavy: { ic: '🌾', c: [ctC('Comes out dead', 'warn')] },
         hardpan: { ic: '▦', c: [ctC('Nip it', 'do'), ctC('Ball first', 'do')] },
         bunker: { ic: '⛱', c: [ctC('Sand behind it', 'do'), ctC('Keep it moving', 'do')] }, fbunker: { ic: '⛱', c: [ctC('Sand behind it', 'do'), ctC('Keep it moving', 'do')] },
       };
+      // (grades in %: CT_SLOPE[0] or less reads level, under [1] slight, past [2] a lot; the room on the green in metres)
+      const CT_SLOPE = [1.2, 3, 5], CT_ROOM = [4, 12];
+      const ctGreenSpeed = (g) => (g.stimp >= 12.5 ? { ic: '⚡', c: [ctC('Quick green', 'warn'), ctC('Die it in', 'do')] }
+        : g.stimp && g.stimp <= 10.5 ? { ic: '🐢', c: [ctC('Slow green', 'warn'), ctC('Be firm', 'do')] } : null);
       function caddieChipTalk(c) {
         const g = green, cr = chipRead;
         if (!cr || !g || !g.chip || !g.hole) return null;
-        const D = Math.hypot(g.hole.x, g.hole.z), ux = g.hole.x / D, uz = g.hole.z / D;
-        const K = chipScaleMax(), rows = chipTable(K), err = (w) => caddieErr(c, w, true);
-        const wind = windVector(state.windMph * (1 + err('wind')), state.windDir + 40 * err('windDir') - frameBeta());
-        const finish = (m, aim, w = wind) => {
-          const t = bsForCarry(rows, m);
-          if (!t.reach) return null;
-          const L = chipLaunch(t.bs, K), f = runChip(g, { ...L, dir: aim + L.dir }, w), dx = f.p.x - g.hole.x, dz = f.p.z - g.hole.z;     // (the lie's side push with it)
-          return { long: dx * ux + dz * uz, side: dx * -uz + dz * ux, holed: f.holed, roll: Math.max(0, Math.hypot(f.p.x, f.p.z) - (f.carry || 0)) };
-        };
-        const lie = CHIP_NAME[g.surfAt(0, 0)] || '', name = CLUBS[state.club].name, now = finish(state.markDist, state.aim);
-        if (!now) return { lie, head: `✗ The ${name} won't land it there`, rows: [{ ic: '🎯', c: [ctC('More club', 'do'), ctC('or land it shorter', 'do')] }] };
-        if (cr.face && cr.face.stays) return { lie, head: '✗ That stays in the bunker', rows: [{ ic: '🎯', c: [ctC('Land it past the lip', 'do'), ctC('or play it higher', 'do')] }, CT_CHIP_LIE.bunker] };
-        // the spot that finishes at the hole: move the landing by the miss (by the share of the chip that's carry) and
-        // the line by its angle, keeping the closest
-        let best = { m: state.markDist, a: state.aim, r: now }, m = best.m, a = best.a, r = now;
-        for (let i = 0; i < 5 && !r.holed && Math.hypot(r.long, r.side) > 0.15; i++) {
-          m = clamp(m - r.long * m / Math.max(0.5, m + r.roll), 0.8, Math.max(8, D + 18)); a = clamp(a - Math.atan2(r.side, D) * R2D, -40, 40);
-          const r2 = finish(m, a);
-          if (!r2) break;
-          r = r2;
-          if (r.holed || Math.hypot(r.long, r.side) < Math.hypot(best.r.long, best.r.side)) best = { m, a, r };
-        }
-        const ft = (x) => Math.max(1, Math.round(Math.abs(x) / FT));
-        const long = now.long * (1 + err('long')) + 0.08 * D * err('long2'), side = now.side * (1 + err('side')) + 0.05 * D * err('side2');
-        const near = now.holed || Math.hypot(long, side) < 0.45;
-        const at = [Math.abs(long) >= 0.3 ? `${ft(long)} ft ${long > 0 ? 'past' : 'short'}` : '', Math.abs(side) >= 0.3 ? `${ft(side)} ft ${side > 0 ? 'right' : 'left'}` : ''].filter(Boolean);
-        const head = near ? '✓ That\'s the spot' : `Finishes ${at.join(', ') || 'close'}`;
-        const roll = ctC(`Runs ${Math.max(1, Math.round(now.roll / YD))} yds`);
-        let land, sugg = { m: state.markDist, a: state.aim };     // (sugg: where the caddie says to land it, for the tests)
-        if (near) land = { ic: '🎯', c: [ctC('Commit', 'good'), roll] };
-        else {
-          // (off by their read: a share of the move, and a share of the chip's length, so a short move isn't read exact)
-          const dm = (best.m - state.markDist) * (1 + err('move')) + 0.06 * D * err('move2');
-          const dsFt = (Math.tan((best.a - state.aim) * D2R) * best.m * (1 + err('move')) + 0.03 * D * err('moveSide')) / FT, mv = [];
-          sugg = { m: state.markDist + dm, a: state.aim + Math.atan2(dsFt * FT, best.m) * R2D };
-          if (Math.abs(dm) >= 0.3) mv.push(ctC(`Land ${Math.max(0.5, Math.round(Math.abs(dm) / YD * 2) / 2)} yd${Math.abs(dm) >= 1.2 * YD ? 's' : ''} ${dm < 0 ? 'shorter' : 'further'}`, 'do'));
-          if (Math.abs(dsFt) >= 1) mv.push(ctC(`${dsFt > 0 ? '→' : '←'} ${Math.round(Math.abs(dsFt))} ft ${dsFt > 0 ? 'right' : 'left'}`, 'do'));
-          land = { ic: '🎯', c: [...(mv.length ? mv : [ctC(`Land a touch ${long < 0 ? 'further' : 'shorter'}`, 'do')]), roll] };
-        }
-        const rowsOut = [land, CT_CHIP_LIE[state.lie]];
-        if (state.windMph >= 5) {           // what the wind is worth on this chip (the caddie's wind against none)
-          const calm = finish(state.markDist, state.aim, { x: 0, z: 0 });
-          if (calm) {
-            const wl = now.long - calm.long, ws = now.side - calm.side;
-            if (Math.hypot(wl, ws) >= 1.5 * FT) rowsOut.push({ ic: '💨', c: [ctC(`Wind: ${ft(Math.hypot(wl, ws))} ft ${Math.abs(wl) >= Math.abs(ws) ? (wl > 0 ? 'longer' : 'shorter') : ws > 0 ? 'right' : 'left'}`, 'warn')] });
-          }
-        }
-        return { lie, head, rows: rowsOut.filter(Boolean), sugg };
+        const H = g.hole, D = Math.hypot(H.x, H.z), ux = H.x / D, uz = H.z / D, rx = -uz, rz = ux, err = (w) => caddieErr(c, w, true);
+        const lie = CHIP_NAME[g.surfAt(0, 0)] || '';
+        const h = (k, s = 0) => g.h(H.x - ux * k + rx * s, H.z - uz * k + rz * s);          // k metres short of the hole, s to its right
+        // the run in: the last few metres to the hole (+: up to it); the break there (ground higher on the right: it goes left)
+        const run = clamp(D * 0.5, 1, 4);
+        const grade = (h(0) - h(run)) / run * 100 * (1 + err('grade')) + 0.8 * err('grade2');
+        const cross = (h(0.6, 1.2) - h(0.6, -1.2)) / 2.4 * 100 * (1 + err('cross')) + 0.8 * err('cross2');
+        // the green to land on: from where the line first reaches it to the hole
+        let kIn = null;
+        for (let k = 0; k <= D; k += 0.25) if (g.surfAt(ux * k, uz * k) === 'green') { kIn = k; break; }
+        const room = kIn === null ? 0 : D - kIn, G = Math.abs(grade), X = Math.abs(cross);
+        const head = G <= CT_SLOPE[0] ? 'Flat to the pin' : `${G < CT_SLOPE[1] ? 'Slightly ' : ''}${grade > 0 ? 'uphill' : 'downhill'} to the pin`.replace(/^./, (x) => x.toUpperCase());
+        const runIn = { ic: '🎯', c: [room < CT_ROOM[0] ? ctC('Little green to work with', 'warn') : room > CT_ROOM[1] ? ctC('Lots of green', 'good') : null,
+          G <= CT_SLOPE[0] ? null : grade > 0 ? ctC('It\'ll check up') : ctC(G >= CT_SLOPE[2] ? 'It\'ll run and run' : 'It\'ll keep rolling', 'warn')] };
+        const brk = { ic: '↔', c: X <= CT_SLOPE[0] ? [ctC('Straight at the hole', 'good')]
+          : [ctC(`Breaks ${cross > 0 ? 'R → L' : 'L → R'}`), ctC(X < CT_SLOPE[1] ? 'a touch' : X >= CT_SLOPE[2] ? 'a lot' : 'a fair bit', X >= CT_SLOPE[2] ? 'warn' : '')] };
+        const lip = cr.face ? { ic: '⛱', c: [ctC(cr.face.ft >= 3 ? 'Steep lip' : 'Lip to clear', 'warn'), ctC('Get it up quickly', 'do')] } : null;
+        const rows = [runIn.c.some(Boolean) ? runIn : null, brk, lip || CT_CHIP_LIE[state.lie], ctGreenSpeed(g)];
+        return { lie, head, rows: rows.filter(Boolean), read: { grade, cross, room } };      // (read: for the tests)
       }
       // THE CADDIE ON A PUTT: the line and pace that hole it (dying PUTT.diePastFt past), found by rolling it on the real
       // green and correcting the aim by the miss at the hole and the pace by the miss in length; kept for the green and
@@ -22565,29 +22582,29 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         puttSolveCache.key = key; puttSolveCache.v = best;
         return best;
       }
+      // THE CADDIE ON A PUTT (made general 2026-12-10, "In putting, it's probably too good ... it does the work for
+      // you": it gave the aim in inches, what it plays like in feet and where to put the marker). Now the read in
+      // words: which way it breaks and how much (a touch, a fair bit, a lot), up or downhill and what that asks of the
+      // stroke, and the green's speed. The line and the pace are the solver's (puttSolve), put through the caddie's
+      // read (caddieErr, greens) before they're put into words; where the marker goes is yours to judge.
+      // (break in inches at the hole: under CT_BREAK[0] straight, then a touch, a fair bit, past [2] a lot; the slope:
+      //  what the putt plays like against its length, under CT_UP[0] flat, under [1] slightly)
+      const CT_BREAK = [1.5, 4, 10], CT_UP = [0.05, 0.15];
       function caddiePuttTalk(c) {
         const g = green;
         if (!g || !g.hole || !g.decel) return null;
         const s = puttSolve(g), D = Math.hypot(g.hole.x, g.hole.z), dist = D / FT, err = (w) => caddieErr(c, w, true);
-        const hd = Math.atan2(g.hole.x, -g.hole.z) * R2D, fmt = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+        const hd = Math.atan2(g.hole.x, -g.hole.z) * R2D;
         const aimIn = Math.tan((s.aim - hd) * D2R) * D / INCH * (1 + err('break')) + 2 * err('break2');
         const plays = Math.max(0.5, dist + (s.flat - (dist + PUTT.diePastFt)) * (1 + err('pace')) + 0.06 * dist * err('pace2'));
-        const up = plays - dist, cups = Math.abs(aimIn) / 4.25;
-        const head = `${Math.abs(aimIn) < 1.5 ? 'Straight' : `Breaks ${aimIn > 0 ? 'R → L' : 'L → R'}`}${Math.abs(up) >= 0.6 ? ` · ${up > 0 ? 'uphill' : 'downhill'}` : ''}`;
-        const line = { ic: '↔', c: Math.abs(aimIn) < 1.5 ? [ctC('Inside the cup', 'good'), ctC('Start it straight')]
-          : [ctC(`Aim ${Math.round(Math.abs(aimIn))} in ${aimIn > 0 ? 'right' : 'left'}`, 'do'), cups >= 1.5 ? ctC(`${Math.round(cups * 2) / 2} cups`) : null] };
-        // (user report 2026-12-04: the marker goes a foot and a half past what it plays like, PUTT.diePastFt, the pace the
-        // line was solved for; at what it plays like, a perfect stroke died at the lip, and only 22 of 57 of a 5's reads dropped)
-        const at = plays + PUTT.diePastFt;
-        const pace = { ic: '📏', c: [Math.abs(up) < 0.6 ? ctC('Flat') : ctC(`Plays ${fmt(plays)} ft`, 'warn'), ctC(`Marker ${fmt(at)} ft`, 'do')] };
-        // the player's marker against that read
-        const markIn = Math.tan((state.aim - hd) * D2R) * D / INCH, markFt = state.markDist / FT, dIn = aimIn - markIn, dFt = at - markFt, mv = [];
-        if (Math.abs(dIn) >= 1.5) mv.push(ctC(`${dIn > 0 ? '→' : '←'} ${Math.round(Math.abs(dIn))} in ${dIn > 0 ? 'right' : 'left'}`, 'do'));
-        if (Math.abs(dFt) >= Math.max(0.5, 0.05 * dist)) mv.push(ctC(`${fmt(Math.abs(dFt))} ft ${dFt > 0 ? 'longer' : 'shorter'}`, 'do'));
-        const rows = [line, pace, { ic: '📍', c: mv.length ? [ctC('Move marker'), ...mv] : [ctC('✓ On it: roll it', 'good')] }];
-        if (g.stimp >= 12.5) rows.push({ ic: '⚡', c: [ctC('Quick green', 'warn'), ctC('Die it in', 'do')] });
-        else if (g.stimp <= 10.5) rows.push({ ic: '🐢', c: [ctC('Slow green', 'warn'), ctC('Be firm', 'do')] });
-        return { lie: '', head, rows, aimDeg: hd + Math.atan2(aimIn * INCH, D) * R2D, plays, markFt: at };     // (the read itself, for the tests)
+        const up = (plays - dist) / Math.max(dist, 3), B = Math.abs(aimIn), U = Math.abs(up);
+        const size = B < CT_BREAK[0] ? '' : B < CT_BREAK[1] ? 'a touch' : B < CT_BREAK[2] ? 'a fair bit' : 'a lot';
+        const slope = U < CT_UP[0] ? '' : `${U < CT_UP[1] ? 'slightly ' : ''}${up > 0 ? 'uphill' : 'downhill'}`;
+        const head = `${size ? `Breaks ${aimIn > 0 ? 'R → L' : 'L → R'}` : 'Straight'}${slope ? ` · ${slope}` : ''}`;
+        const line = { ic: '↔', c: size ? [ctC(`Breaks ${size}`, size === 'a lot' ? 'warn' : ''), dist >= 15 ? ctC('Most of it near the hole') : null] : [ctC('Holds its line', 'good')] };
+        // (the headline already says up or downhill: this row is what it asks of the stroke)
+        const pace = { ic: '📏', c: !slope ? [ctC('Flat', 'good'), ctC('Your normal stroke')] : up > 0 ? [ctC('Give it a rap', 'do')] : [ctC('Just touch it', 'do')] };
+        return { lie: '', head, rows: [line, pace, ctGreenSpeed(g)].filter(Boolean), read: { aimIn, up } };     // (read: for the tests)
       }
       function openCaddies() {
         clearDemo();
@@ -28638,7 +28655,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get courseV() { return courseV; }, variantDef, courseFor, setCourse, npcTakeTurns, caddieBonus, renderCaddies, openCaddies, refreshCareerView, closeRoundIntro,
         PING_IDLE_MS, PING_MS, FRESH_MS, pingNow, chApi, get lastInput() { return lastInput; }, set lastInput(v) { lastInput = v; },     // (the idle ping: tools/test/ping-idle.js)
         get season() { return season; }, takeSeason, checkSeason, noticeSeason, newSeasonCareer, renderSeason, openAdmin, closeAdmin, get sync() { return sync; },/*</tour>*/
-        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, slamsOf, slamTitle, slamTag, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, APPLAUSE, applauseFor, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
+        /*<tour>*/npc, npcPlan, npcHoleScore, npcHurry, condAvg, NPCS, npcRating, npcPresses, closeToss, caddieErr, puttSolve, caddiePuttTalk, caddieChipTalk, caddieShotTalk, caddieLieTalk, caddieElevTalk, caddieGreenTalk, CT_READ_ERR, SPONSOR, SPONSORS, sponsorOf, sponsorFee, sponsorLevel, sponsorSign, sponsorPay, sponsorAllows, sponsorSwaps, sponsorCall, sponsorCaller, MERCH, merchRun, merchPay, merchCall, merchOn, slamsOf, slamTitle, slamTag, confirmWithdraw, windShifts, shotWindDir, setupNextShot, galleryOn, galleryInfo, galleryShow, gallery, FIGS, galleryLOD, CROWD, crowdReact, crowdPlay, crowdTick, crowdBufs, APPLAUSE, applauseFor, clubhouseCalls, ceremonyShow, get cerOpen() { return cerOpen; }, invRun, openSponsors, renderSponsors, settleTour, renderShop, maybeShowOutcome, settleMatch, creditLeft, tourWait, TOURS, openTours, tourOpen, tourEarned, tourNeeds, tourAt, tourRunOn, merchRun, get session() { return session; }, sync, syncNow, syncLoad, careerSave, fr, loadFriends, openFriends, openInvForm, openClubhouse, holeStrokes, submitPvp, playFriend, startFriendRound, showSharedCard, closeSharedCard, checkNewResults, h2h, moneyList, roster, loadRoster, renderRoster, renderFriends,/*</tour>*/openHome, closeHome, get homeOpen() { return homeOpen; }, devOn,/*<tour>*/get npcTurn() { return npcTurn; }, get tossOpen() { return tossOpen; },/*</tour>*/
         sk, skLb, chipLaunch, get SKILLS() { return SKILLS; }, SK_SETS, SK, skNext, startSkills, endSkills, skShotDone, skAttempt, PINS, PIN_RAD, get trailCount() { return trails.length; },      // (the skills challenge: tools/test/skills.js)
         TRACE, luxInHand, ringOf, pureOf, get trails() { return trails; }, get rollTrail() { return rollTrail; },     // (the cabinet's gold: tools/test/lux-tracer.js)
         // (tools/tutorial: a world point's spot on the screen, in CSS px, for cropping pictures and placing their marks)
