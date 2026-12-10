@@ -16087,7 +16087,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // Not the rival's shots, nor a friend's in a live round. My choices, told to the user: every number here.
       // (the lens: `fov` from widest to tightest; the ball no more than `over` degrees above the middle of the picture;
       //  the pin at least `keep` degrees inside its bottom edge; never so tight that `flag` metres of flagstick are cut)
-      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 1.8, minAt: 0.9, minShow: 1.5,
+      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 2.8, minAt: 0.9, minShow: 1.5,
         back: [9, 7, 5.5, 4], up: [1.7, 2.6, 3.6], side: [18, -18, 36, -36], edge: 6, fov: [18, 52], over: 12, keep: 10, flag: 1.9 };
       // mk: a fresh copy of the flight (launch's own); pin: the pin from the ball; hb: the ball on the hole
       function appCamPlan(mk, pin, hb) {

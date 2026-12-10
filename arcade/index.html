@@ -10066,7 +10066,7 @@
         const c = Math.cos(PIN_CAM.side * D2R), s = Math.sin(PIN_CAM.side * D2R);
         return { at, ux: (ux * c - uz * s) / d, uz: (ux * s + uz * c) / d, cut: false, holed: !!sim.holed, left };
       }
-      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 1.8, minAt: 0.9, minShow: 1.5,
+      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 2.8, minAt: 0.9, minShow: 1.5,
         back: [9, 7, 5.5, 4], up: [1.7, 2.6, 3.6], side: [18, -18, 36, -36], edge: 6, fov: [18, 52], over: 12, keep: 10, flag: 1.9 };
       function appCamPlan(mk, pin, hb) {
         const f = mk(), H = 1 / 120, fake = { flight: f, pinRel: pin, holed: false }, track = [];
