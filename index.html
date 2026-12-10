@@ -4709,6 +4709,11 @@
       display: block;
     }
 
+    /* (the approach cam, APP_CAM: the ball and the pin are in the middle of the screen, under this card) */
+    body.appcam #greenCard {
+      display: none !important;
+    }
+
     #greenCard .card-h {
       padding: 7px 12px 5px;
     }
@@ -10986,6 +10991,8 @@
       function clubFit(club, lieKey, teed) {
         const lie = LIES[lieKey];
         if (teed || !lie || !lie.need) return { s: 0, mishit: 0, power: 1 };
+        // (DRIVER OFF THE DECK, the coach's lesson: from the fairway only; the only clubs short of its loft are drivers)
+        if (lieKey === 'fairway' && club.loft < lie.need && deckLearned()) return { s: 0, mishit: 0, power: 1 };
         const s = clamp((lie.need - (club.loft + (lie.rough ? club.rescue || 0 : 0))) / lie.span, 0, 1);
         return { s, mishit: TUNE.fitMishit * s * s, power: 1 - TUNE.fitPower * s };
       }
@@ -12642,7 +12649,8 @@
         m.customProgramCacheKey = () => 'flagWave';
         return m;
       }
-      let holeFlag = null, holeTufts = null;              // (the hole view's flag and grass tufts, buildHole)
+      let holeFlag = null, holeTufts = null, holeBeam = null;              // (the hole view's flag, grass tufts and the pin's beam, buildHole)
+      let appCamShown = false;          // (THE APPROACH CAM is on now, APP_CAM: the pin's beam and the green read are out of its way)
       // by the tee (the hole's own ground, the ball at the origin, the hole ahead down -z): [model, x, z, turned]. Off to
       // the sides, the bench facing the tee box (±3.5 m), and inside the 14 m the trees keep clear of
       const PROP_TEE = [['prop_washer', 4.9, 1.4, -0.4], ['prop_bench', -5.8, 2.6, Math.PI / 2]];
@@ -15003,7 +15011,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const flagM = new THREE.Mesh(flagGeo(0.55 / 0.9), flagMaterial()); flagM.scale.setScalar(0.9); flagM.position.set(hole.pin.x, 2.3, hole.pin.z); holeFlag = flagM;
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 40, 10, 1, true),      // so the pin can be found from 500 yards
           new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-        beam.position.set(hole.pin.x, 20, hole.pin.z);
+        beam.position.set(hole.pin.x, 20, hole.pin.z); holeBeam = beam; beam.visible = !appCamShown;
         holeGreenG.add(pole, flagM, beam);
         buildApproachRead();                                                                           // (the marbles on the green, for the approach)
 
@@ -16064,6 +16072,69 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const c = Math.cos(PIN_CAM.side * D2R), s = Math.sin(PIN_CAM.side * D2R);
         return { at, ux: (ux * c - uz * s) / d, uz: (ux * s + uz * c) / d, cut: false, holed: !!sim.holed, left };
       }
+      // ---- THE APPROACH CAM (user request 2026-12-09, the pin cam's idea for "some other shots. So maybe an approach
+      // shot. If it's going to be very close to the pin, you could change camera angles"). A full shot on a hole has no
+      // luck left in it once struck either, unless it meets a tree: at the strike a copy is flown to the end (launch). One
+      // that drops, or stops on the green or its collar within APP_CAM.nearK of the shot's length from the pin (no less
+      // than nearMin, no more than nearMax: 6 ft from 100 yds, 9 ft from 150, 12 ft from 200 on), is watched from a
+      // camera by the green, on the far side of the pin from the player: `back` metres behind the pin, `up` above the
+      // ground, `side` degrees off the line in so the flagstick isn't in front of the ball (the first of those with no
+      // tree or rise in the way, and no more than `edge` metres off the green: the gallery's ring starts 10 m off it).
+      // It cuts `lead` seconds before the ball comes down (never in the first `minAt` s) and stays to the finish: the
+      // green and the pin in the picture from the first frame, the ball dropping into it from the top, then the ball
+      // and the pin together, the lens tightening as they close (updateCamera's appCamPose). R then cuts back to you
+      // (advanceHole). While it's on, the pin's beam and the green read's card are out of the way (appCamShown).
+      // Not the rival's shots, nor a friend's in a live round. My choices, told to the user: every number here.
+      // (the lens: `fov` from widest to tightest; the ball no more than `over` degrees above the middle of the picture;
+      //  the pin at least `keep` degrees inside its bottom edge; never so tight that `flag` metres of flagstick are cut)
+      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 1.8, minAt: 0.9, minShow: 1.5,
+        back: [9, 7, 5.5, 4], up: [1.7, 2.6, 3.6], side: [18, -18, 36, -36], edge: 6, fov: [18, 52], over: 12, keep: 10, flag: 1.9 };
+      // mk: a fresh copy of the flight (launch's own); pin: the pin from the ball; hb: the ball on the hole
+      function appCamPlan(mk, pin, hb) {
+        const f = mk(), H = 1 / 120, fake = { flight: f, pinRel: pin, holed: false }, track = [];
+        let tLand = null;
+        for (let n = 0; f.phase !== 'stopped' && n < 120 * 70; n++) {
+          stepFlight(f, H); checkHoleOut(fake);                 // (as updateShot steps the real one)
+          if (f.treeHits) return null;                          // (a tree: where it goes from there is luck)
+          if (tLand === null && (f.land || f.g || f.phase === 'roll')) tLand = f.t;
+          if (n % 6 === 0) track.push({ t: f.t, x: f.p.x, y: f.p.y, z: f.p.z });
+        }
+        const T = f.t, D = Math.hypot(pin.x, pin.z), left = Math.hypot(f.p.x - pin.x, f.p.z - pin.z), holed = fake.holed || !!f.holed;
+        const near = clamp(D * APP_CAM.nearK, APP_CAM.nearMin, APP_CAM.nearMax), surf = holeChipSurf(hb.x + f.p.x, hb.z + f.p.z);
+        if (tLand === null || D < 1 || !(holed || (left <= near && (surf === 'green' || surf === 'fringe')))) return null;
+        const at = Math.max(tLand - APP_CAM.lead, APP_CAM.minAt);
+        if (T - at < APP_CAM.minShow) return null;
+        // where the camera stands: the heights are the hole's ground (the terrain and the bunkers' bowls)
+        const ux = pin.x / D, uz = pin.z / D, gy = (x, z) => groundH(hb.x + x, hb.z + z), py = gy(pin.x, pin.z), g = hole.green;
+        const when = (t) => track.find((s) => s.t >= t) || track[track.length - 1];
+        // is b in sight from a: no tree and no ground in between
+        const clear = (a, b) => {
+          const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 1.2));
+          for (let i = 0; i <= n; i++) {
+            const m = i / n, x = a.x + (b.x - a.x) * m, y = a.y + (b.y - a.y) * m, z = a.z + (b.z - a.z) * m;
+            if (treeAt(hb.x + x, y, hb.z + z) >= 0 || (i > 0 && i < n && y < gy(x, z) + 0.1)) return false;
+          }
+          return true;
+        };
+        // how far off the green's edge (0 on it), going toward its middle
+        const offGreen = (x, z) => {
+          const X = hb.x + x, Z = hb.z + z, dx = g.x - X, dz = g.z - Z, d = Math.hypot(dx, dz) || 1;
+          for (let m = 0; m < d; m += 0.5) if (inEllipse(g, X + dx / d * m, Z + dz / d * m) < 1) return m;
+          return d;
+        };
+        const pinP = { x: pin.x, y: py + 1.0, z: pin.z }, endP = { x: f.p.x, y: gy(f.p.x, f.p.z) + 0.05, z: f.p.z }, sky = [when(tLand), when(at)];
+        let cam = null;
+        pick: for (const up of APP_CAM.up) for (const back of APP_CAM.back) for (const sd of APP_CAM.side) {
+          const c = Math.cos(sd * D2R), s = Math.sin(sd * D2R), x = pin.x + (ux * c - uz * s) * back, z = pin.z + (ux * s + uz * c) * back;
+          if (offGreen(x, z) > APP_CAM.edge) continue;
+          const p = { x, y: Math.max(gy(x, z), py - 0.5) + up, z };
+          if (!clear(p, pinP) || !clear(p, endP)) continue;
+          if (sky.every((k) => clear(p, k))) { cam = p; break pick; }      // (the ball in sight on its way down too)
+          cam = cam || p;
+        }
+        if (!cam) return null;
+        return { at, x: cam.x, y: cam.y, z: cam.z, px: pinP.x, py: pinP.y, pz: pinP.z, cut: false, holed, left, near, T, tLand };
+      }
       function updatePutt(dt) {
         if (!puttRun || puttRun.done) return;
         puttRun.age += dt; puttRun.acc += dt;
@@ -16895,17 +16966,19 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (isChip()) return launchChip(res, badAtImpact);
         const dir = state.aim + res.hla;
         const hb = hp.on ? { x: hp.ball.x, z: hp.ball.z } : null;      // on the hole, the ground under the ball depends on where it comes down
-        const flight = createFlight({
+        const wind = windVector(state.windMph, state.windDir), y0 = rigY() + Math.max(0, ballLift());      // (BUNKER: from down on the sand)
+        const mk = () => createFlight({
           ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release,
           ground: hb ? (x, z) => SURF[surfaceAt(hb.x + x, hb.z + z)] : null,
           obstacle: hb ? (x, y, z) => treeAt(hb.x + x, y, hb.z + z) : null,      // the trees on the hole
           obstaclePart: hb ? (id, x, y, z) => treePart(holeTrees[id], hb.x + x, y, hb.z + z) : null,      // (S3.5: trunk or branches)
           green: hb ? fullShotGreen(hb) : null,                                  // a landing on the green plays as a chip's (S8.1)
-        }, windVector(state.windMph, state.windDir), rigY() + Math.max(0, ballLift()));      // (BUNKER: from down on the sand)
-        const tracer = newTracer();
+        }, wind, y0);
+        const flight = mk();
+        const tracer = newTracer(), pinRel = hb ? { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z } : null;
         shot = {
           flight, tracer, res, badAtImpact, age: 0, acc: 0, done: false, dir, aim: state.aim, pin: state.pin, summary: null, marked: false,
-          pinRel: hb ? { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z } : null, holed: false
+          pinRel, holed: false, appCam: hb ? appCamPlan(mk, pinRel, hb) : null,          // (THE APPROACH CAM)
         };
         if (hb) { hp.strokes++; saveHoleProgress(); }       // (saved as it's hit: audit 1.4)
         skAttempt();
@@ -17345,6 +17418,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         const fl = shot.flight;
         while (fl.phase !== 'stopped') { stepFlight(fl, 1 / 120); checkHoleOut(shot); }
         if (!shot.done) updateShot(0);
+        if (shot.appCam && shot.appCam.cut) camReady = false;       // (THE APPROACH CAM: a cut back to you, not a glide across the green)
         const nb = { x: hp.ball.x + fl.p.x, z: hp.ball.z + fl.p.z };
         holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, 0, hp.ball.z);      // the trail stays where it was hit
         if (shot.holed) { landBall(nb); return finishHole(); }
@@ -17676,7 +17750,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       let facesKey = '', facesHTML = '';
       function tipsFaces(club) {
         const e = env(), s = setup();
-        const key = [state.club, JSON.stringify(s), JSON.stringify(e)].join('|');
+        const key = [state.club, JSON.stringify(s), JSON.stringify(e), deckLearned()].join('|');
         if (key === facesKey) return facesHTML;
         const stockEnv = { ...e, lie: 'fairway', slope: 'flat', power: e.power, badStreak: 0 };
         const stockSetup = { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 };
@@ -17765,6 +17839,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
             chip && '<b>Wedge bounce</b> helps it skim through sand and thick grass',
             state.lie !== 'fairway' && `The ${chip ? 'landing read' : 'bag'} shows a <b>range</b> of distances from here, not an exact number`,
             fit.s > 0.02 && `<span class="con">${club.name}: ${fit.s >= 0.5 ? 'wrong club' : 'risky'} from this lie</span> (⚠ / ✕ in the bag)`,
+            /*<tour>*/fit.s > 0.02 && state.lie === 'fairway' && shotLocked('deck') && '🔒 <b>Driver off the deck</b>: learn it from the coach and your driver is clean from the fairway',/*</tour>*/
             hp.on && underTree(hp.ball.x, hp.ball.z) && 'Under a tree — keep it low, or take a drop (<b>U</b>)',
           ], fit.s >= 0.5 ? 'bad' : fit.s > 0.02 || state.lie === 'heavy' ? 'warn' : '');
         };
@@ -17851,7 +17926,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
               'Spin control is strongest on pitches and chips: a full swing changes a wedge\'s spin only a little',
             ] : [`<b>Spin (B):</b> none with the ${CLUBS[state.club].name} — a long club can't change its spin much, so its height (W / S) does that job`]),
             'Each one adds difficulty — the more you ask, the more it adds',
-            /*<tour>*/careerOn && ['draw', 'fade', 'stinger', 'high', 'spin'].some(shotLocked) && `<span class="con">🔒 Still to learn from the coach:</span> ${['draw', 'fade', 'stinger', 'high', 'spin'].filter(shotLocked).map((k) => COACH.unlocks[k].name.toLowerCase()).join(', ')}`,
+            /*<tour>*/careerOn && ['draw', 'fade', 'stinger', 'high', 'spin', 'deck'].some(shotLocked) && `<span class="con">🔒 Still to learn from the coach:</span> ${['draw', 'fade', 'stinger', 'high', 'spin', 'deck'].filter(shotLocked).map((k) => COACH.unlocks[k].name.toLowerCase()).join(', ')}`,
             /*</tour>*/
             ((sh === 'draw' && h > 0) || (sh === 'fade' && h < 0)) && '<span class="con">High draw / low fade fight the shape — extra difficulty</span>',
           ]);
@@ -19192,7 +19267,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           v: 1, name, seed: (Math.random() * 2 ** 31) >>> 0,
           cash: CAREER.cash, rep: CAREER.rep, tier: CAREER.tier, stats: { ...CAREER.stats },
           bag: { ...CAREER.bag }, snapped: [], putter: CAREER.putter, out: [], putters: [CAREER.putter], spares: [],
-          unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false },
+          unlocks: { draw: false, fade: false, stinger: false, high: false, flop: false, spin: false, deck: false },
           match: null, history: [], rounds: [], pvpSeen: [], trophies: [], titles: [], created: Date.now(), stamp: 0, tierMax: 1,
           season: seasonNo(), past: [],                      // (seasons: this one, and how each one before it finished)
           sponsor: null, issued: [],                         // (sponsors: the contract, and the clubs a sponsor gave you)
@@ -22024,9 +22099,13 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           high: { name: 'The high ball', price: 300, what: 'High 2 (S twice) and the High Soft chip: drops softly out of the sky' },
           spin: { name: 'Spin control', price: 350, what: 'B: more spin to check it up, less to let it run' },
           flop: { name: 'The flop shot', price: 400, what: 'Chip type 4: straight up and stops dead (needs a 50°+ wedge)' },
+          // (user request 2026-12-09: "driver off the deck. Hitting your driver while in the fairway ... only off the
+          //  fairway, can't do out of the rough still, or the sand". clubFit: learned, the fairway's loft rule lets the
+          //  driver off, so it's struck as from the tee, only not teed up; rough, sand and hardpan as before)
+          deck: { name: 'Driver off the deck', price: 500, what: 'Your driver from the fairway, struck clean (not from the rough, sand or hardpan)' },
         },
         // (user request 2026-12-01: the shots get dearer as you learn them, so the order you pick them in is a choice:
-        //  each one learned adds shotStep of its own price to every shot still to learn; the 6th costs 3.5x its price)
+        //  each one learned adds shotStep of its own price to every shot still to learn; the 7th costs 4x its price)
         shotStep: 0.5,
       };
       // what a shot costs now: its price, + shotStep of it for each shot already learned (to the nearest $5)
@@ -22037,9 +22116,12 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       /*</tour>*/
       /*<tour>*/
       const shotLocked = (k) => careerOn && !!career && k in COACH.unlocks && !career.unlocks[k];
+      // driver off the deck: only a career that has learned it (it's new, so everywhere else it stays as it was)
+      function deckLearned() { return careerOn && !!career && !!career.unlocks.deck; }
       /*</tour>*/
       /*arcade:
       const shotLocked = () => false;
+      function deckLearned() { return false; }
       */
       /*<tour>*/
       // swing audit S7.1: a full ball-position move is a height level, so while the stinger (Low 2) or the high ball (High 2)
@@ -26609,7 +26691,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       function landSpread(ci, fine = false, suIn = null) {         // (suIn: another setup, e.g. the stock shot's for S9.2)
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
         const env0 = { lie: state.lie, slope: state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
-        const key = [ci, club.model || '', club.loft, JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');     // (the model and loft: a demo shares its slot)
+        const key = [ci, club.model || '', club.loft, JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine, deckLearned()].join('|');     // (the model and loft: a demo shares its slot; deck: the coach's driver off the deck)
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
         for (let i = 0; i < n; i++) {
@@ -26695,7 +26777,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           const sg = SHOT_SHAPES[state.shotShape].sign;
           su = { ...su, ...(sg ? solveShape(ci, sg) : { face: 0, stance: 0 }), ballPos: 0 };
         }
-        const key = `${ci}|${club.model || ''}@${club.loft}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;     // (the model: a demo club and your own share a slot)
+        const key = `${ci}|${club.model || ''}@${club.loft}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${deckLearned()}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;     // (the model: a demo club and your own share a slot)
         if (!stockCache.has(key)) {
           const { r, f, pts } = stockFlightOf(ci, su, bs, bs === 1);
           if (stockCache.size > 600) stockCache.clear();
@@ -26735,7 +26817,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       };
       const shapeCache = new Map();
       function solveShape(ci, sign) {             // sign -1 = draw, +1 = fade -> { face, stance } for the current height and spin
-        const key = `${ci}|${CLUBS[ci].model || ''}|${sign}|${state.height}|${state.spinCtl}|${state.lie}|${state.power}|${state.dex}|${isTeed(CLUBS[ci])}`;
+        const key = `${ci}|${CLUBS[ci].model || ''}|${sign}|${state.height}|${state.spinCtl}|${state.lie}|${state.power}|${state.dex}|${isTeed(CLUBS[ci])}|${deckLearned()}`;
         if (shapeCache.has(key)) return shapeCache.get(key);
         const base = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const carry = stockFlightOf(ci, base, 1, false, true).f.carry;      // (on the flat: stockFlightOf)
@@ -26827,11 +26909,11 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
       // fairway, so the fairway's own number (a perfect strike) stays the reference.
       const lieFactorCache = new Map();
       function lieFactor(ci) {
-        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception].join('|');
+        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception, deckLearned()].join('|');
         if (lieFactorCache.has(key)) return lieFactorCache.get(key);
         const su = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const batch = (lie, stock) => {
-          const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock].join('|')}` : null;
+          const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock, deckLearned()].join('|')}` : null;
           if (fkey && lieFactorCache.has(fkey)) return lieFactorCache.get(fkey);       // the fairway half is the same for every lie
           const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: false, stock };
           let c = 0; const n = stock ? 1 : 100;          // (carry only: each flight stops where it lands)
@@ -26896,7 +26978,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           const mid = /*<tour>*/careerOn ? career.bag[i] : /*</tour>*/arcadeBagOn() ? ARCADE_BAG[i] : null;      // (the arcade's set shows its models too)
           const model = mid && CLUB_MODELS[mid] ? modelName(mid) : '';
           const tip = /*<tour>*/snapped ? ' title="Snapped: repair it in the pro shop"'
-            : /*</tour>*/fit.s > 0.02 ? ` title="${model ? `${model} · ` : ''}From this lie: ${Math.round(fit.mishit * 100)}% chance of a topped or fat shot, about ${Math.round((1 - fit.power) * 100)}% less ball speed, much wider dispersion"`
+            : /*</tour>*/fit.s > 0.02 ? ` title="${model ? `${model} · ` : ''}From this lie: ${Math.round(fit.mishit * 100)}% chance of a topped or fat shot, about ${Math.round((1 - fit.power) * 100)}% less ball speed, much wider dispersion${/*<tour>*/state.lie === 'fairway' && shotLocked('deck') ? ' · 🔒 Driver off the deck: learn it from the coach' : /*</tour>*/''}"`
             : model ? ` title="${model}: ${CLUB_MODELS[mid].note}"` : '';
           const lux = /*<tour>*/careerOn && isLux(career.bag[i]) && !(demo && demo.idx === i && demo.on)/*</tour>*//*arcade:false*/;
           // (user request, 2026-11-20: the make and model beside each club, on a hole and on the range; the year is left off)
@@ -27552,6 +27634,27 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           goalLook.set(hx + bx * m, 0, hz + bz * m); goalLook.y = green.h(goalLook.x, goalLook.z);
           fovGoal = PIN_CAM.fov; kp = 6; kq = 3.5;
         };
+        // THE APPROACH CAM (APP_CAM, appCamPlan): a cut to the camera by the green, the ball coming down toward it. It
+        // looks between the pin and the ball, and as the two close (th, the angle between them from here) the lens
+        // tightens, so the finish is the ball and the pin, close up
+        // (w: how far from the pin toward the ball it looks: halfway, or far enough that the ball is no more than
+        //  APP_CAM.over degrees above the middle of the picture; the lens never so tight that the flag is cut off)
+        const appCamPose = (ac) => {
+          if (!ac.cut) { ac.cut = true; camReady = false; }
+          appOn = true;
+          const b = ball.position, ax = b.x - ac.x, ay = b.y - ac.y, az = b.z - ac.z, qx = ac.px - ac.x, qy = ac.py - ac.y, qz = ac.pz - ac.z, dPin = Math.hypot(qx, qy, qz) || 1;
+          const th = Math.acos(clamp((ax * qx + ay * qy + az * qz) / ((Math.hypot(ax, ay, az) || 1) * dPin), -1, 1)) * R2D;
+          const w = clamp(1 - APP_CAM.over / Math.max(th, 1), 0.5, 0.85);
+          goalPos.set(ac.x, ac.y, ac.z);
+          goalLook.set(ac.px + (b.x - ac.px) * w, ac.py + (b.y - ac.py) * w, ac.pz + (b.z - ac.pz) * w);
+          fovGoal = clamp(Math.max(th * 1.5 + 14, 2 * Math.atan(APP_CAM.flag / dPin) * R2D), APP_CAM.fov[0], APP_CAM.fov[1]); kp = 6; kq = 5;
+          // (never tilted up so far that the pin leaves the bottom of the picture: a steep shot is nearly overhead until
+          //  the last second, and following it was a picture of nothing but sky. The green and the pin stay in it, as a
+          //  greenside TV camera's does, and the ball drops in from the top)
+          const top = Math.atan2(qy, Math.hypot(qx, qz)) + (fovGoal / 2 - APP_CAM.keep) * D2R;
+          goalLook.y = Math.min(goalLook.y, ac.y + Math.hypot(goalLook.x - ac.x, goalLook.z - ac.z) * Math.tan(top));
+        };
+        let appOn = false;
         /*<tour>*/if (npcTurn) {                                          // a career match: watching the rival play
           fovGoal = npcCameraPose(goalPos, goalLook) || 50; kp = 2.6; kq = 6;
           // (hurried, user report 2026-12-09, "a few visual glitches" in the fast-forward: his swing at 4x is over in
@@ -27615,7 +27718,8 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
           if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
           const b = ball.position, dist = Math.hypot(b.x, b.z);
-          if (shot.age < 0.15) addressPose();                    // hold on the turf, then go with the ball
+          if (shot.appCam && shot.flight.t >= shot.appCam.at) appCamPose(shot.appCam);     // (THE APPROACH CAM, whichever flight cam is picked)
+          else if (shot.age < 0.15) addressPose();               // hold on the turf, then go with the ball
           else if (state.flightCam === 'player') {               // (user request, 2026-11-20) from where you stand: a third-person view
             // just behind the golfer, down the line, at about eye height; it stays put and turns (and gently zooms) to keep the
             // ball in view, so you watch it fly the way you would on the tee
@@ -27659,6 +27763,9 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         if (hp.on && !onGreenView() && (hole.terr || (/*<tour>*/!npcTurn && /*</tour>*/!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
+        // (THE APPROACH CAM: from by the green the pin's 40 m beam is a wall of light across the picture, and the green
+        //  read's card lies over the ball and the pin: both are out while the camera is there)
+        if (appOn !== appCamShown) { appCamShown = appOn; if (holeBeam) holeBeam.visible = !appOn; document.body.classList.toggle('appcam', appOn); }
         /*<tour>*/// (his turn over: back to you the same way, a cut from far off)
         if (camNpc && !npcTurn && camPos.distanceTo(goalPos) > NPC_CUT) camReady = false;
         camNpc = npcTurn;
@@ -28479,6 +28586,7 @@ varying vec3 vCrowd;`).replace('vec4 diffuseColor = vec4( diffuse, opacity );', 
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,     // (the approach's green read: tools/test/approach-read.js)
         FLAG, flagHitT,     // (the flagstick: tools/test/flagstick.js)
         PIN_CAM, pinCamPlan, strikePutt, launchChip,     // (the pin cam: tools/test/pin-cam.js)
+        APP_CAM, appCamPlan, holeChipSurf,     // (the approach cam: tools/test/approach-cam.js)
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, CHIP_ARC, chipLandSpread, fmtYd, get chipRead() { return chipRead; }, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },     // (the sound of the strike: tools/test/sfx.js; the aim arc: tools/test/preview-arc.js)
         /*<tour>*/TRO, TROPHIES, troWeek, troPrice, troSell, troOwn, loadTroOwners, collectionOf, moneyList, openTrophies, get trophyView() { return trophyView; },     // (the trophy race: tools/test/trophy-race.js)
         /*</tour>*/

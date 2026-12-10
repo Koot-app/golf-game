@@ -2804,6 +2804,10 @@
       display: block;
     }
 
+    body.appcam #greenCard {
+      display: none !important;
+    }
+
     #greenCard .card-h {
       padding: 7px 12px 5px;
     }
@@ -6304,6 +6308,7 @@
       function clubFit(club, lieKey, teed) {
         const lie = LIES[lieKey];
         if (teed || !lie || !lie.need) return { s: 0, mishit: 0, power: 1 };
+        if (lieKey === 'fairway' && club.loft < lie.need && deckLearned()) return { s: 0, mishit: 0, power: 1 };
         const s = clamp((lie.need - (club.loft + (lie.rough ? club.rescue || 0 : 0))) / lie.span, 0, 1);
         return { s, mishit: TUNE.fitMishit * s * s, power: 1 - TUNE.fitPower * s };
       }
@@ -7524,7 +7529,8 @@
         m.customProgramCacheKey = () => 'flagWave';
         return m;
       }
-      let holeFlag = null, holeTufts = null;
+      let holeFlag = null, holeTufts = null, holeBeam = null;
+      let appCamShown = false;
       const PROP_TEE = [['prop_washer', 4.9, 1.4, -0.4], ['prop_bench', -5.8, 2.6, Math.PI / 2]];
       const TUFT = { n: 4500, tries: 6000, reach: 26, fescue: 2, fescueMax: 700, sink: 0.03, lift: 1.12 };
       function animateFlags(now) {
@@ -9202,7 +9208,7 @@
         const flagM = new THREE.Mesh(flagGeo(0.55 / 0.9), flagMaterial()); flagM.scale.setScalar(0.9); flagM.position.set(hole.pin.x, 2.3, hole.pin.z); holeFlag = flagM;
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 40, 10, 1, true),
           new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
-        beam.position.set(hole.pin.x, 20, hole.pin.z);
+        beam.position.set(hole.pin.x, 20, hole.pin.z); holeBeam = beam; beam.visible = !appCamShown;
         holeGreenG.add(pole, flagM, beam);
         buildApproachRead();
 
@@ -10060,6 +10066,50 @@
         const c = Math.cos(PIN_CAM.side * D2R), s = Math.sin(PIN_CAM.side * D2R);
         return { at, ux: (ux * c - uz * s) / d, uz: (ux * s + uz * c) / d, cut: false, holed: !!sim.holed, left };
       }
+      const APP_CAM = { nearK: 0.02, nearMin: 2 * YD, nearMax: 4 * YD, lead: 1.8, minAt: 0.9, minShow: 1.5,
+        back: [9, 7, 5.5, 4], up: [1.7, 2.6, 3.6], side: [18, -18, 36, -36], edge: 6, fov: [18, 52], over: 12, keep: 10, flag: 1.9 };
+      function appCamPlan(mk, pin, hb) {
+        const f = mk(), H = 1 / 120, fake = { flight: f, pinRel: pin, holed: false }, track = [];
+        let tLand = null;
+        for (let n = 0; f.phase !== 'stopped' && n < 120 * 70; n++) {
+          stepFlight(f, H); checkHoleOut(fake);
+          if (f.treeHits) return null;
+          if (tLand === null && (f.land || f.g || f.phase === 'roll')) tLand = f.t;
+          if (n % 6 === 0) track.push({ t: f.t, x: f.p.x, y: f.p.y, z: f.p.z });
+        }
+        const T = f.t, D = Math.hypot(pin.x, pin.z), left = Math.hypot(f.p.x - pin.x, f.p.z - pin.z), holed = fake.holed || !!f.holed;
+        const near = clamp(D * APP_CAM.nearK, APP_CAM.nearMin, APP_CAM.nearMax), surf = holeChipSurf(hb.x + f.p.x, hb.z + f.p.z);
+        if (tLand === null || D < 1 || !(holed || (left <= near && (surf === 'green' || surf === 'fringe')))) return null;
+        const at = Math.max(tLand - APP_CAM.lead, APP_CAM.minAt);
+        if (T - at < APP_CAM.minShow) return null;
+        const ux = pin.x / D, uz = pin.z / D, gy = (x, z) => groundH(hb.x + x, hb.z + z), py = gy(pin.x, pin.z), g = hole.green;
+        const when = (t) => track.find((s) => s.t >= t) || track[track.length - 1];
+        const clear = (a, b) => {
+          const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 1.2));
+          for (let i = 0; i <= n; i++) {
+            const m = i / n, x = a.x + (b.x - a.x) * m, y = a.y + (b.y - a.y) * m, z = a.z + (b.z - a.z) * m;
+            if (treeAt(hb.x + x, y, hb.z + z) >= 0 || (i > 0 && i < n && y < gy(x, z) + 0.1)) return false;
+          }
+          return true;
+        };
+        const offGreen = (x, z) => {
+          const X = hb.x + x, Z = hb.z + z, dx = g.x - X, dz = g.z - Z, d = Math.hypot(dx, dz) || 1;
+          for (let m = 0; m < d; m += 0.5) if (inEllipse(g, X + dx / d * m, Z + dz / d * m) < 1) return m;
+          return d;
+        };
+        const pinP = { x: pin.x, y: py + 1.0, z: pin.z }, endP = { x: f.p.x, y: gy(f.p.x, f.p.z) + 0.05, z: f.p.z }, sky = [when(tLand), when(at)];
+        let cam = null;
+        pick: for (const up of APP_CAM.up) for (const back of APP_CAM.back) for (const sd of APP_CAM.side) {
+          const c = Math.cos(sd * D2R), s = Math.sin(sd * D2R), x = pin.x + (ux * c - uz * s) * back, z = pin.z + (ux * s + uz * c) * back;
+          if (offGreen(x, z) > APP_CAM.edge) continue;
+          const p = { x, y: Math.max(gy(x, z), py - 0.5) + up, z };
+          if (!clear(p, pinP) || !clear(p, endP)) continue;
+          if (sky.every((k) => clear(p, k))) { cam = p; break pick; }
+          cam = cam || p;
+        }
+        if (!cam) return null;
+        return { at, x: cam.x, y: cam.y, z: cam.z, px: pinP.x, py: pinP.y, pz: pinP.z, cut: false, holed, left, near, T, tLand };
+      }
       function updatePutt(dt) {
         if (!puttRun || puttRun.done) return;
         puttRun.age += dt; puttRun.acc += dt;
@@ -10639,17 +10689,19 @@
         if (isChip()) return launchChip(res, badAtImpact);
         const dir = state.aim + res.hla;
         const hb = hp.on ? { x: hp.ball.x, z: hp.ball.z } : null;
-        const flight = createFlight({
+        const wind = windVector(state.windMph, state.windDir), y0 = rigY() + Math.max(0, ballLift());
+        const mk = () => createFlight({
           ballSpeed: res.ballSpeed, vla: res.vla, dir, spin: res.spin, axis: res.axis, release: res.release,
           ground: hb ? (x, z) => SURF[surfaceAt(hb.x + x, hb.z + z)] : null,
           obstacle: hb ? (x, y, z) => treeAt(hb.x + x, y, hb.z + z) : null,
           obstaclePart: hb ? (id, x, y, z) => treePart(holeTrees[id], hb.x + x, y, hb.z + z) : null,
           green: hb ? fullShotGreen(hb) : null,
-        }, windVector(state.windMph, state.windDir), rigY() + Math.max(0, ballLift()));
-        const tracer = newTracer();
+        }, wind, y0);
+        const flight = mk();
+        const tracer = newTracer(), pinRel = hb ? { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z } : null;
         shot = {
           flight, tracer, res, badAtImpact, age: 0, acc: 0, done: false, dir, aim: state.aim, pin: state.pin, summary: null, marked: false,
-          pinRel: hb ? { x: hole.pin.x - hb.x, z: hole.pin.z - hb.z } : null, holed: false
+          pinRel, holed: false, appCam: hb ? appCamPlan(mk, pinRel, hb) : null,
         };
         if (hb) { hp.strokes++; saveHoleProgress(); }
         skAttempt();
@@ -11001,6 +11053,7 @@
         const fl = shot.flight;
         while (fl.phase !== 'stopped') { stepFlight(fl, 1 / 120); checkHoleOut(shot); }
         if (!shot.done) updateShot(0);
+        if (shot.appCam && shot.appCam.cut) camReady = false;
         const nb = { x: hp.ball.x + fl.p.x, z: hp.ball.z + fl.p.z };
         holeG.add(shot.tracer.group); shot.tracer.group.position.set(hp.ball.x, 0, hp.ball.z);
         if (shot.holed) { landBall(nb); return finishHole(); }
@@ -11291,7 +11344,7 @@
       let facesKey = '', facesHTML = '';
       function tipsFaces(club) {
         const e = env(), s = setup();
-        const key = [state.club, JSON.stringify(s), JSON.stringify(e)].join('|');
+        const key = [state.club, JSON.stringify(s), JSON.stringify(e), deckLearned()].join('|');
         if (key === facesKey) return facesHTML;
         const stockEnv = { ...e, lie: 'fairway', slope: 'flat', power: e.power, badStreak: 0 };
         const stockSetup = { face: 0, ballPos: 0, stance: 0, traj: 0, spinCtl: 0 };
@@ -12275,6 +12328,7 @@
       }
       
       const shotLocked = () => false;
+      function deckLearned() { return false; }
       
       
       function heightCapBallPos() { return false; }
@@ -12972,7 +13026,7 @@
       function landSpread(ci, fine = false, suIn = null) {
         const club = CLUBS[ci], teed = isTeed(club), su = suIn || setup();
         const env0 = { lie: state.lie, slope: state.slope, slopeDeg: state.slopeDeg, power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed };
-        const key = [ci, club.model || '', club.loft, JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine].join('|');
+        const key = [ci, club.model || '', club.loft, JSON.stringify(su), JSON.stringify(env0), swingHistVer, fine, deckLearned()].join('|');
         if (spreadCache.has(key)) return spreadCache.get(key);
         const rnd = rng32(90210), P = [], C = [], n = fine ? (ci === 0 ? SPREAD.fineDriver : SPREAD.fine) : ci === 0 ? SPREAD.nDriver : SPREAD.n;
         for (let i = 0; i < n; i++) {
@@ -13041,7 +13095,7 @@
           const sg = SHOT_SHAPES[state.shotShape].sign;
           su = { ...su, ...(sg ? solveShape(ci, sg) : { face: 0, stance: 0 }), ballPos: 0 };
         }
-        const key = `${ci}|${club.model || ''}@${club.loft}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
+        const key = `${ci}|${club.model || ''}@${club.loft}|${state.power}|${state.dex}|${bs}|${state.lie}|${slopeKey()}|${teed}|${deckLearned()}|${su.face}|${su.ballPos}|${su.stance}|${su.traj}|${su.spinCtl}`;
         if (!stockCache.has(key)) {
           const { r, f, pts } = stockFlightOf(ci, su, bs, bs === 1);
           if (stockCache.size > 600) stockCache.clear();
@@ -13066,7 +13120,7 @@
       };
       const shapeCache = new Map();
       function solveShape(ci, sign) {
-        const key = `${ci}|${CLUBS[ci].model || ''}|${sign}|${state.height}|${state.spinCtl}|${state.lie}|${state.power}|${state.dex}|${isTeed(CLUBS[ci])}`;
+        const key = `${ci}|${CLUBS[ci].model || ''}|${sign}|${state.height}|${state.spinCtl}|${state.lie}|${state.power}|${state.dex}|${isTeed(CLUBS[ci])}|${deckLearned()}`;
         if (shapeCache.has(key)) return shapeCache.get(key);
         const base = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const carry = stockFlightOf(ci, base, 1, false, true).f.carry;
@@ -13141,11 +13195,11 @@
       }
       const lieFactorCache = new Map();
       function lieFactor(ci) {
-        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception].join('|');
+        const club = CLUBS[ci], key = [ci, club.model || '', club.loft, state.lie, state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, state.perception, deckLearned()].join('|');
         if (lieFactorCache.has(key)) return lieFactorCache.get(key);
         const su = { face: 0, ballPos: 0, stance: 0, traj: state.height, spinCtl: state.spinCtl };
         const batch = (lie, stock) => {
-          const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock].join('|')}` : null;
+          const fkey = lie === 'fairway' ? `fw|${key.split('|').slice(0, 3).join('|')}|${[state.power, state.dex, state.composure, state.badStreak, state.height, state.spinCtl, swingHistVer, stock, deckLearned()].join('|')}` : null;
           if (fkey && lieFactorCache.has(fkey)) return lieFactorCache.get(fkey);
           const rnd = rng32(31415 + ci), env0 = { lie, slope: 'flat', power: state.power, dex: state.dex, composure: state.composure, perception: state.perception, badStreak: state.badStreak, teed: false, stock };
           let c = 0; const n = stock ? 1 : 100;
@@ -13201,7 +13255,7 @@
           const fit = clubFit(c, state.lie, isTeed(c)), risk = fit.s >= 0.5 ? ' risk2' : fit.s > 0.02 ? ' risk1' : '';
           const mid = arcadeBagOn() ? ARCADE_BAG[i] : null;
           const model = mid && CLUB_MODELS[mid] ? modelName(mid) : '';
-          const tip = fit.s > 0.02 ? ` title="${model ? `${model} · ` : ''}From this lie: ${Math.round(fit.mishit * 100)}% chance of a topped or fat shot, about ${Math.round((1 - fit.power) * 100)}% less ball speed, much wider dispersion"`
+          const tip = fit.s > 0.02 ? ` title="${model ? `${model} · ` : ''}From this lie: ${Math.round(fit.mishit * 100)}% chance of a topped or fat shot, about ${Math.round((1 - fit.power) * 100)}% less ball speed, much wider dispersion${''}"`
             : model ? ` title="${model}: ${CLUB_MODELS[mid].note}"` : '';
           const lux = false;
           const shown = null;
@@ -13625,6 +13679,19 @@
           goalLook.set(hx + bx * m, 0, hz + bz * m); goalLook.y = green.h(goalLook.x, goalLook.z);
           fovGoal = PIN_CAM.fov; kp = 6; kq = 3.5;
         };
+        const appCamPose = (ac) => {
+          if (!ac.cut) { ac.cut = true; camReady = false; }
+          appOn = true;
+          const b = ball.position, ax = b.x - ac.x, ay = b.y - ac.y, az = b.z - ac.z, qx = ac.px - ac.x, qy = ac.py - ac.y, qz = ac.pz - ac.z, dPin = Math.hypot(qx, qy, qz) || 1;
+          const th = Math.acos(clamp((ax * qx + ay * qy + az * qz) / ((Math.hypot(ax, ay, az) || 1) * dPin), -1, 1)) * R2D;
+          const w = clamp(1 - APP_CAM.over / Math.max(th, 1), 0.5, 0.85);
+          goalPos.set(ac.x, ac.y, ac.z);
+          goalLook.set(ac.px + (b.x - ac.px) * w, ac.py + (b.y - ac.py) * w, ac.pz + (b.z - ac.pz) * w);
+          fovGoal = clamp(Math.max(th * 1.5 + 14, 2 * Math.atan(APP_CAM.flag / dPin) * R2D), APP_CAM.fov[0], APP_CAM.fov[1]); kp = 6; kq = 5;
+          const top = Math.atan2(qy, Math.hypot(qx, qz)) + (fovGoal / 2 - APP_CAM.keep) * D2R;
+          goalLook.y = Math.min(goalLook.y, ac.y + Math.hypot(goalLook.x - ac.x, goalLook.z - ac.z) * Math.tan(top));
+        };
+        let appOn = false;
         if (isPutt()) {
           const dist = green.distFt * FT;
           const puttAddress = () => { atAddress = true; fovGoal = 40; toWorld(goalPos.set(1.75, 1.05, 0)); toWorld(goalLook.set(-0.05, 0.1, 0)); };
@@ -13666,7 +13733,8 @@
           if (state.view !== 'overhead' && !pinOn) goalPos.y = Math.max(goalPos.y, green.h(goalPos.x, goalPos.z) + 0.6);
         } else if (state.view === 'flight' && shot) {
           const b = ball.position, dist = Math.hypot(b.x, b.z);
-          if (shot.age < 0.15) addressPose();
+          if (shot.appCam && shot.flight.t >= shot.appCam.at) appCamPose(shot.appCam);
+          else if (shot.age < 0.15) addressPose();
           else if (state.flightCam === 'player') {
             toWorld(goalPos.set(0.15, 2.0 + hillY(), 5.0)); goalLook.set(b.x, b.y * 0.55 + hillY() * 0.45, b.z);
             fovGoal = clamp(50 * 80 / Math.max(80, dist), 30, 50);
@@ -13698,6 +13766,7 @@
         if (hp.on && !onGreenView() && (hole.terr || (!(state.view === 'flight' && shot && shot.age >= 0.15)))) {
           goalPos.y = Math.max(goalPos.y, groundH(hp.ball.x + goalPos.x, hp.ball.z + goalPos.z) + 0.6);
         }
+        if (appOn !== appCamShown) { appCamShown = appOn; if (holeBeam) holeBeam.visible = !appOn; document.body.classList.toggle('appcam', appOn); }
         if (!camReady) { camPos.copy(goalPos); kq = 1e3; camReady = true; camera.fov = fovGoal; camera.updateProjectionMatrix(); }
         camPos.lerp(goalPos, 1 - Math.exp(-kp * dt));
         fxAlpha = atAddress ? clamp(1.25 - camPos.distanceTo(goalPos) / 0.4, 0, 1) : 0;
@@ -14441,6 +14510,7 @@
         get apBeads() { return apBeads; }, get apBase() { return apBase; }, APPROACH_READ,
         FLAG, flagHitT,
         PIN_CAM, pinCamPlan, strikePutt, launchChip,
+        APP_CAM, appCamPlan, holeChipSurf,
         SFX, sfxInit, sfxPlay, sfxStrike, sfxClub, setSound, ARC, CHIP_ARC, chipLandSpread, fmtYd, get chipRead() { return chipRead; }, SCOUT_CAM, chipLook, chipLookH, beads, greenLook, landArea, isChip, get tee() { return tee; },
         LIES, SLOPES, AERO, windVector, windRead, clubFit, solveShape, powerMult, runChip, computePutt, analyzePutt,
         createPutt, stepPutt, puttTarget, rollDecel, puttGate, rng32,setup,
