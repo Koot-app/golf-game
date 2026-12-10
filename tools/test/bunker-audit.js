@@ -43,7 +43,9 @@
           st.club = club; g.applyChipType(ty, true); g.resetChipMarker();
           const cr = g.chipRead;
           const r = g.computeImpact({ bs: cr.bsTrue, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, g.setup(), C[st.club], { ...g.env(), stock: true }, () => 0.5);
-          const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim, spin: r.spin, axis: r.axis, release: r.release });
+          // (dir: with the strike's own start, r.hla: off a side slope, as a bunker's bowl mostly is, the ball starts off
+          //  the aim line; it was flown dead straight, 2026-12-09)
+          const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim + r.hla, spin: r.spin, axis: r.axis, release: r.release });
           const ok = g.green.surfAt(f.p.x, f.p.z) !== 'bunker';
           okBy[nm] = (okBy[nm] || 0) + (ok ? 1 : 0);
           if (ok) any = true;

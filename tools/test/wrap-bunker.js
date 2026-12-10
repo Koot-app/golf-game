@@ -61,7 +61,7 @@
     n++; st.club = LW; g.applyChipType('flop', true); g.resetChipMarker();
     const cr = g.chipRead;
     const r = g.computeImpact({ bs: cr.bsTrue, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, g.setup(), C[st.club], { ...g.env(), stock: true }, () => 0.5);
-    const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim, spin: r.spin, axis: r.axis, release: r.release });
+    const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim + r.hla, spin: r.spin, axis: r.axis, release: r.release });     // (the strike's own start: off a side slope it's off the aim line)
     if (g.green.surfAt(f.p.x, f.p.z) === 'bunker') { stays++; bad.push(`${b}°/${t}`); }
   }
   ok(n > 50 && stays === 0, `the flop gets out from every spot (${n} spots${stays ? `; stays in from ${bad.join(', ')}` : ''})`);

@@ -7735,7 +7735,8 @@
         const aim = (puttRun ? puttRun.aim : isChip() && shot ? shot.aim : state.aim) * D2R, L = Math.max(0.15, state.markDist), ap = aimLine.geometry.attributes.position.array;
         rollPrev.visible = rollPrevBack.visible = rollEnd.visible = isChip() && !!chipRead && chipRead.reach && state.view !== 'flight' && chipRead.rollM > 0.2;
         if (rollPrev.visible) {
-          const R = chipRead.rollM, sx = Math.sin(aim), sz = -Math.cos(aim), px = -sz, pz = sx;
+          const at = aim + chipRead.push * D2R;
+          const R = chipRead.rollM, sx = Math.sin(at), sz = -Math.cos(at), px = -sz, pz = sx;
           const dashes = clamp(Math.round(R / 0.45), 4, PREV_SEGS), seg = R / dashes;
           const fill = (mesh, w, lift) => {
             const rp = mesh.geometry.attributes.position.array;
@@ -9498,7 +9499,7 @@
         let s = CHIP_ARC.spread.get(key);
         if (!s) {
           const flatG = flatChipView(green.stimp, 'green'), rnd = rng32(31337), su = { ...setup(), chipScale: state.chipScale }, P = [];
-          const landOf = (L) => { const f = createChip(flatG, L, { x: 0, z: 0 }); for (let n = 0; !f.land && f.phase !== 'stopped' && n < 4000; n++) stepChip(f, 1 / 120); return f.land || f.p; };
+          const landOf = (L) => chipFlatLand(L, flatG);
           for (let i = 0; i < CHIP_ARC.n; i++) {
             const sw = spreadSwing(rnd), r = computeImpact({ ...sw, bs: bs * sw.bs }, su, CLUBS[state.club], { ...env() }, rnd);
             const q = landOf({ ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: 0 });
@@ -9536,12 +9537,12 @@
         CHIP_ARC.shown = on; CHIP_ARC.tr.group.visible = on; CHIP_ARC.land.visible = landOn;
         if (!landOn) return;
         const exact = fmtYd(cr.lo) === fmtYd(cr.hi), col = exact ? ARC.exact : ARC.rough, aim = state.aim * D2R, L = state.markDist;
-        const sx = Math.sin(aim), sz = -Math.cos(aim), mx = sx * L, mz = sz * L;
+        const { x: mx, z: mz } = chipSpot();
         const key = `${chipSig}|${col}`;
         if (on && key !== CHIP_ARC.key) {
           CHIP_ARC.key = key; const T = CHIP_ARC.tr; T.clear();
           for (const m of [T.core, T.glow, T.line]) m.material.color.setHex(m === T.line ? 0xffffff : col);
-          const f = createChip(green, { ...chipLaunch(cr.bsTrue), dir: state.aim }, { x: 0, z: 0 }), pts = [{ x: 0, y: 0, z: 0 }];
+          const Ls = chipLaunch(cr.bsTrue), f = createChip(green, { ...Ls, dir: state.aim + Ls.dir }, { x: 0, z: 0 }), pts = [{ x: 0, y: 0, z: 0 }];
           for (let n = 1; !f.land && f.phase !== 'stopped' && f.phase !== 'holed' && n < 4000; n++) { stepChip(f, 1 / 240); if (n % 6 === 0) pts.push({ x: f.p.x, y: f.p.y, z: f.p.z }); }
           const e = f.land || f.p; pts.push({ x: e.x, y: e.y ?? f.p.y, z: e.z });
           const el = Math.hypot(e.x, e.z) || 1, th = Math.atan2(mz, mx) - Math.atan2(e.z, e.x), c = Math.cos(th) * L / el, s = Math.sin(th) * L / el, dy = green.h(mx, mz) - pts[pts.length - 1].y;
@@ -10282,8 +10283,14 @@
       const chipKeyOf = (scale = state.chipScale) => { const s = setup(); return [state.club, CLUBS[state.club].model || '', CLUBS[state.club].loft, state.power, state.lie, slopeKey(), s.face, s.ballPos, s.stance, s.traj, s.spinCtl, state.chipType, green.stimp, scale].join('|'); };
       function chipLaunch(bs, scale = state.chipScale) {
         const r = computeImpact(stockSwing(bs), { ...setup(), chipScale: scale }, CLUBS[state.club], { ...env(), stock: true }, () => 0.5);
-        return { ballSpeed: r.ballSpeed, vla: r.vla, dir: 0, spin: r.spin, axis: 0, release: 0 };
+        return { ballSpeed: r.ballSpeed, vla: r.vla, dir: r.hla, spin: r.spin, axis: r.axis, release: 0 };
       }
+      function chipFlatLand(L, flatG = flatChipView(green.stimp, 'green')) {
+        const f = createChip(flatG, L, { x: 0, z: 0 });
+        for (let n = 0; !f.land && f.phase !== 'stopped' && n < 4000; n++) stepChip(f, 1 / 120);
+        return f.land || f.p;
+      }
+      const chipSpot = (aimDeg = state.aim, distM = state.markDist) => { const hd = heading(aimDeg + (chipRead ? chipRead.push : 0)); return { x: hd.x * distM, z: hd.z * distM }; };
       const chipScaleMax = () => (CHIP_TYPES[state.chipType].flop && CLUBS[state.club].loft >= CHIP.flopMinLoft ? 1 : CHIP.swing);
       function chipTable(scale = state.chipScale) {
         const key = chipKeyOf(scale);
@@ -10325,8 +10332,9 @@
         const hd = heading(state.aim), surf = green.surfAt(hd.x * c, hd.z * c);
         const f = runChip(flatChipView(green.stimp, surf), chipLaunch(mid.bs));
         const d = green.distFt * FT;
+        const Lt = chipLaunch(t.bs), q = Lt.dir || Lt.axis ? chipFlatLand(Lt) : null, push = q ? Math.atan2(q.x, -q.z) * R2D : 0;
         chipRead = {
-          carryM: c, lo, hi, bsTrue: t.bs, bsLo: a.bs, bsHi: b.bs, reach: t.reach, reachHi: b.reach, bias, half, mult, surf, rows,
+          carryM: c, lo, hi, bsTrue: t.bs, bsLo: a.bs, bsHi: b.bs, reach: t.reach, reachHi: b.reach, bias, half, mult, surf, rows, push,
           rollM: Math.max(0, Math.hypot(f.p.x, f.p.z) - (f.carry || 0)), pinLo: d * (1 + bias - half), pinHi: d * (1 + bias + half),
           face: bunkerFaceRead(t),
         };
@@ -10335,7 +10343,7 @@
         if (!t.reach) return null;
         const lip = bunkerLip();
         if (!lip) return null;
-        const f = runChip(green, { ...chipLaunch(t.bs), dir: state.aim });
+        const L = chipLaunch(t.bs), f = runChip(green, { ...L, dir: state.aim + L.dir });
         return { ft: lip.top / FT, stays: green.surfAt(f.p.x, f.p.z) === 'bunker', short: state.markDist < lip.k + BUNKER.landPastLip, lipM: lip.k + BUNKER.landPastLip };
       }
       function bunkerLip(aim = state.aim) {
@@ -10522,7 +10530,7 @@
           y = green.h(x, z);
         }
         if (z > -0.15) z = -0.15;
-        if (isChip()) clampChipMarker(Math.atan2(x, -z) * R2D, Math.hypot(x, z));
+        if (isChip()) clampChipMarker(Math.atan2(x, -z) * R2D - (chipRead ? chipRead.push : 0), Math.hypot(x, z));
         else clampMarkerToGreen(Math.atan2(x, -z) * R2D, Math.hypot(x, z));
       }
 
@@ -12668,7 +12676,7 @@
         }
         g.setLineDash([]);
         if (isChip() && !hp.done && state.view !== 'flight' && green.chip) {
-          const a = heading(state.aim), m = green.toSurface(a.x * state.markDist, a.z * state.markDist);
+          const sp = chipSpot(), m = green.toSurface(sp.x, sp.z);
           g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(X(hole.pin.x, hole.pin.z), Y(hole.pin.x, hole.pin.z)); g.stroke(); g.setLineDash([]);
           g.strokeStyle = '#35e0ff'; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(bx, by); g.lineTo(X(m.x, m.z), Y(m.x, m.z)); g.stroke(); g.setLineDash([]);
           g.fillStyle = '#35e0ff'; g.beginPath(); g.arc(X(m.x, m.z), Y(m.x, m.z), 3, 0, 7); g.fill();
@@ -14090,7 +14098,7 @@
             g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = width + 3; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.stroke();
             g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.stroke();
           };
-          const hd = heading(state.aim), L = state.markDist;
+          const hd = heading(state.aim + (chip && chipRead ? chipRead.push : 0)), L = state.markDist;
           const pb = P(0, 0), pm = P(hd.x * L, hd.z * L), pc = P(green.hole.x, green.hole.z);
           if (chip && chipRead && chipRead.reach && chipRead.rollM > 0.2) {
             const R = L + chipRead.rollM;
@@ -14134,7 +14142,7 @@
             g.fillText(c.txt, p.x, p.y);
           }
         }
-        const a = heading(state.aim), mx = a.x * state.markDist, mz = a.z * state.markDist, my = green.h(mx, mz);
+        const a = heading(state.aim + (chip && chipRead ? chipRead.push : 0)), mx = a.x * state.markDist, mz = a.z * state.markDist, my = green.h(mx, mz);
         const fixedSpot = state.view === 'overhead' || (chip && state.view === 'scout');
         const mp = fixedSpot ? { x: W / 2, y: H - 92 } : project(mx, my + 0.52, mz);
         if (mp) {

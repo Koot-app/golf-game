@@ -23,7 +23,9 @@
     st.club = LW; g.applyChipType('flop', true); g.resetChipMarker();
     const cr = g.chipRead;
     const r = g.computeImpact({ bs: cr.bsTrue, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, g.setup(), C[st.club], { ...g.env(), stock: true }, () => 0.5);
-    const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim, spin: r.spin, axis: r.axis, release: r.release });
+    // (dir: with the strike's own start, r.hla: off a side slope, as a bunker's bowl mostly is, the ball starts off the
+    //  aim line, a flop most of all; it was flown dead straight, 2026-12-09. window.__straight: as it was)
+    const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim + (window.__straight ? 0 : r.hla), spin: r.spin, axis: r.axis, release: r.release });
     const rest = g.green.surfAt(f.p.x, f.p.z);
     if (rest !== 'bunker') continue;
     fails++;
@@ -43,7 +45,7 @@
       }
       out.push('      sweep (land at → rests, yd from the ball): ' + sw.join(' · '));
     }
-    out.push(`  ball (${f1(p.x / YD)}, ${f1(p.z / YD)}) yd, pin ${f1(pinYd)} yd · ${f1(g.bunkerH(p.x, p.z) / FT)} ft down · ${st.slope} lie · face ${cr.face ? f1(cr.face.ft) + ' ft, lip ' + f1((cr.face.lipM || 0) / YD) + ' yd' + (cr.face.stays ? ' (read: STAYS)' : ' (read: clears)') : '—'} · marker ${f1(st.markDist / YD)} yd (read ${f1(cr.lo / YD)}–${f1(cr.hi / YD)}, reach ${cr.reach}) · bs ${f1(cr.bsTrue * 100)}% · launch ${f1(r.vla)}° · ${f1(r.ballSpeed)} mph · lands on ${f.landSurf} · rests in the sand ${f1(Math.hypot(f.p.x, f.p.z) / YD)} yd from where it was`);
+    out.push(`  ball (${f1(p.x / YD)}, ${f1(p.z / YD)}) yd, pin ${f1(pinYd)} yd · ${f1(g.bunkerH(p.x, p.z) / FT)} ft down · ${st.slope} lie · face ${cr.face ? f1(cr.face.ft) + ' ft, lip ' + f1((cr.face.lipM || 0) / YD) + ' yd' + (cr.face.stays ? ' (read: STAYS)' : ' (read: clears)') : '—'} · marker ${f1(st.markDist / YD)} yd (read ${f1(cr.lo / YD)}–${f1(cr.hi / YD)}, reach ${cr.reach}) · bs ${f1(cr.bsTrue * 100)}% · launch ${f1(r.vla)}°, ${f1(r.hla)}° off the line${st.slopeDeg ? ` (side slope ${f1(st.slopeDeg.side)}°)` : ''} · ${f1(r.ballSpeed)} mph · lands on ${f.landSurf} · rests in the sand ${f1(Math.hypot(f.p.x, f.p.z) / YD)} yd from where it was`);
   }
   out.unshift(`Hole ${(window.__hole || 0) + 1} bunker #${window.__dip || 0}: ${f1(d.D / FT)} ft deep, lip ${f1(d.L / FT)} ft · ${n} spots · the flop stays in from ${fails}`);
   return out.join('\n');

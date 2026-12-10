@@ -128,6 +128,24 @@
   const fmt = (s) => `${(2 * s[0]).toFixed(1)} × ${(2 * s[1]).toFixed(1)} m`;
   say(size.bunker[0] > size.fairway[0] * 1.15 && size.heavy[0] > size.fairway[0] * 1.15 && size.heavy[1] > size.fairway[1] * 1.3,
     `a bad lie widens it: fairway ${fmt(size.fairway)}, heavy rough ${fmt(size.heavy)}, bunker ${fmt(size.bunker)}`);
+  // (user report 2026-12-09, a bunker chip off a side slope: "What's that blue ellipses to the right of my ball trajectory
+  //  and landing area?" It was the area, where the chips really land: across a slope the face turns and the ball starts
+  //  off the aim line. The arc was flown dead straight, so it came down on the aim line beside the area.)
+  {
+    const slope0 = st.slope, deg0 = st.slopeDeg;
+    st.lie = 'bunker'; st.slope = 'below'; st.slopeDeg = { up: 0, side: -8 }; await sleep(700);
+    const cr = g.chipRead, P = CT.pts, j = P.length - 3, ex = P[j], ez = P[j + 2], E = C.ell;
+    const dx = ex - E.cx, dz = ez - E.cz, det = E.U.x * E.V.z - E.U.z * E.V.x, u = (dx * E.V.z - dz * E.V.x) / det, v = (E.U.x * dz - E.U.z * dx) / det;     // (in the area's own axes)
+    // the real stock chip from here, through the real green
+    const r = g.computeImpact({ bs: cr.bsTrue, ds: 1, thetaMouse: 0, sigma: 0, lateSign: 1, vImpact: 1, vPeak: 1, miss: 0 }, { ...g.setup(), chipScale: st.chipScale }, g.CLUBS[st.club],
+      { lie: st.lie, slope: st.slope, slopeDeg: st.slopeDeg, power: st.power, dex: st.dex, composure: st.composure, perception: st.perception, badStreak: 0, teed: false, stock: true }, () => 0.5);
+    const f = g.runChip(g.green, { ballSpeed: r.ballSpeed, vla: r.vla, dir: st.aim + r.hla, spin: r.spin, axis: r.axis, release: r.release });
+    const a = st.aim * Math.PI / 180, right = (x, z) => x * Math.cos(a) + z * Math.sin(a), ar = right(ex, ez), fr = right(f.land.x, f.land.z);
+    say(Math.hypot(u, v) < 1 && ar > 0.5 && Math.abs(ar - fr) < 0.25 && cr.push > 2,
+      `ball 8° below the feet in sand: the arc comes down ${ar.toFixed(2)} m right of the aim line, inside the landing area, where the stock chip really lands (${fr.toFixed(2)} m right)`);
+    st.lie = chipLie0; st.slope = slope0; st.slopeDeg = deg0; await sleep(500);
+    say(Math.abs(g.chipRead.push) < 0.01 ? onMarker() < 0.05 : true, `back on its own lie: the arc ${onMarker().toFixed(3)} m from the marker (the lie's push ${g.chipRead.push.toFixed(2)}°)`);
+  }
   out.push(`${out.filter((x) => x.startsWith('FAIL')).length} failed of ${out.filter((x) => /^(ok|FAIL)/.test(x)).length}`);
   return out.join('\n');
 })();
